@@ -338,13 +338,29 @@ app.post('/api/book-appointment', async (req, res) => {
     }
 });
 
-// Delegate /api/send-booking-sms to the serverless handler
-try {
-    const sendSmsHandler = require('./api/send-booking-sms.js');
-    app.all('/api/send-booking-sms', (req, res) => sendSmsHandler(req, res));
-} catch (e) {
-    console.warn('API handler load notice:', e.message);
+// Delegate /api/send-booking-sms and /api/send-order-sms to Cloudflare Pages Functions
+async function invokePagesPostFunction(modulePath, req, res) {
+    if (req.method !== 'POST') {
+        return res.status(405).json({ ok: false, error: 'METHOD_NOT_ALLOWED', message: 'Method not allowed. Use POST.' });
+    }
+    try {
+        const mod = await import(modulePath);
+        const webReq = new Request(`http://${req.headers.host || 'localhost'}${req.originalUrl}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(req.body || {})
+        });
+        const webRes = await mod.onRequestPost({ request: webReq, env: process.env });
+        const text = await webRes.text();
+        res.status(webRes.status).type(webRes.headers.get('content-type') || 'application/json').send(text);
+    } catch (err) {
+        console.error('[LOCAL_PAGES_FN_ERROR]', err.message);
+        res.status(500).json({ ok: false, error: 'FUNCTION_EXECUTION_ERROR', message: err.message });
+    }
 }
+
+app.all('/api/send-booking-sms', (req, res) => invokePagesPostFunction('./functions/api/send-booking-sms.js', req, res));
+app.all('/api/send-order-sms', (req, res) => invokePagesPostFunction('./functions/api/send-order-sms.js', req, res));
 
 // Image Upload Endpoint with Cloudflare R2 & Magic-Byte Inspection
 try {

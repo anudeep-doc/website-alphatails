@@ -1159,6 +1159,38 @@ async function handlePlaceOrder() {
     console.warn("Error saving to local storage orders:", e);
   }
 
+  // 2.5. Dispatch Order Placed SMS Notification for COD orders (non-blocking)
+  if (selectedPaymentMethod === "COD") {
+    try {
+      const smsRes = await fetch("/api/send-order-sms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderId: orderRef,
+          customerName: name,
+          phone: phone,
+          totalAmount: finalGrandTotal,
+          items: cartItems,
+          orderTime: orderPayload.created_at,
+          paymentMethod: "COD"
+        })
+      });
+      const smsData = await smsRes.json().catch(() => ({}));
+      if (smsData && smsData.skipped && smsData.reason === "TWILIO_NOT_CONFIGURED") {
+        console.info("[ORDER_SMS] Skipped: Twilio not configured on server.");
+      } else if (!smsRes.ok || !smsData.ok) {
+        console.warn("[ORDER_SMS] Non-blocking SMS dispatch notice:", {
+          httpStatus: smsRes.status,
+          twilioStatus: smsData.twilioStatus,
+          twilioCode: smsData.twilioCode,
+          message: smsData.message || smsData.error
+        });
+      }
+    } catch (smsErr) {
+      console.warn("[ORDER_SMS] Non-blocking network notice:", smsErr.message || smsErr);
+    }
+  }
+
   // 3. Clear cart
   try {
     localStorage.setItem("alphatails_cart", "[]");

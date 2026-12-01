@@ -1,4 +1,4 @@
-import { getCashfreeConfig, jsonResponse, updateSupabaseOrderStatus } from "./_shared.js";
+import { getCashfreeConfig, jsonResponse, sendOrderSmsOnceForPaidOrder, updateSupabaseOrderStatus } from "./_shared.js";
 
 async function verifyOrder(orderId, env) {
   if (!orderId || orderId.length < 3 || orderId.length > 64) {
@@ -54,6 +54,7 @@ async function verifyOrder(orderId, env) {
     const isPaid = cfData.order_status === "PAID";
     if (isPaid) {
       await updateSupabaseOrderStatus(env, orderId, "Paid", "Processing");
+      await sendOrderSmsOnceForPaidOrder(env, orderId).catch(() => {});
     }
 
     return jsonResponse(

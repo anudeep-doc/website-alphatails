@@ -1,4 +1,4 @@
-import { getCashfreeConfig, jsonResponse, updateSupabaseOrderStatus } from "./_shared.js";
+import { getCashfreeConfig, jsonResponse, sendOrderSmsOnceForPaidOrder, updateSupabaseOrderStatus } from "./_shared.js";
 
 /**
  * Constant-time string comparison to prevent timing side-channels.
@@ -147,6 +147,7 @@ export async function onRequestPost(context) {
     ) {
       const syncRes = await updateSupabaseOrderStatus(env, orderId, "Paid", "Processing");
       synced = syncRes.ok;
+      await sendOrderSmsOnceForPaidOrder(env, orderId).catch(() => {});
     }
 
     return jsonResponse(

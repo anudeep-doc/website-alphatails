@@ -298,6 +298,87 @@ async function runTwilioSmsContractSuite() {
       assert.strictEqual(data.twilioCode, 20003);
       assert(data.message.includes("Authenticate: Invalid account"));
     });
+
+    // --- Group 5: Order Placed SMS (functions/api/send-order-sms.js) ---
+    console.log("\n[Group 5: Order Placed SMS Formatting & E.164 Dispatch]");
+    const orderSmsMod = await import(
+      pathToFileURL(path.resolve(__dirname, "../functions/api/send-order-sms.js")).href
+    );
+
+    await test("formatOrderSmsBody formats Order ID, IST time, Rs. total, and capped items", async () => {
+      const body = orderSmsMod.formatOrderSmsBody({
+        customerName: "Ananya",
+        orderId: "AT-889900",
+        orderTime: "2026-12-01T19:45:00.000Z",
+        totalAmount: 1499,
+        items: [
+          { name: "Royal Canin Maxi Adult", qty: 1 },
+          { name: "Tick & Flea Shampoo", qty: 2 }
+        ],
+        paymentMethod: "COD"
+      });
+      assert(body.includes("#AT-889900"));
+      assert(body.includes("IST"));
+      assert(body.includes("Rs. 1,499"));
+      assert(body.includes("Royal Canin Maxi Adult x1"));
+      assert(body.includes("Tick & Flea Shampoo x2"));
+    });
+
+    await test("send-order-sms rejects invalid phone number with 400 INVALID_PHONE_FORMAT", async () => {
+      const req = new Request("https://alphatails.in/api/send-order-sms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderId: "AT-123456",
+          customerName: "Ananya",
+          phone: "12345",
+          totalAmount: 499,
+          items: [{ name: "Collar", qty: 1 }]
+        })
+      });
+      const res = await orderSmsMod.onRequestPost({ request: req, env: {} });
+      assert.strictEqual(res.status, 400);
+      const data = await res.json();
+      assert.strictEqual(data.error, "INVALID_PHONE_FORMAT");
+    });
+
+    await test("send-order-sms normalizes 10-digit Indian phone & dispatches via Twilio fetch()", async () => {
+      let sentParams = null;
+      globalThis.fetch = async (url, opts) => {
+        sentParams = new URLSearchParams(opts.body);
+        return new Response(JSON.stringify({ sid: "SM_ORDER_123", status: "queued" }), { status: 201 });
+      };
+
+      const req = new Request("https://alphatails.in/api/send-order-sms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderId: "AT-776655",
+          customerName: "Karthik",
+          phone: "09876543210",
+          totalAmount: 2499,
+          items: [{ name: "Orthopedic Dog Bed", qty: 1 }],
+          paymentMethod: "ONLINE"
+        })
+      });
+
+      const res = await orderSmsMod.onRequestPost({
+        request: req,
+        env: {
+          TWILIO_ACCOUNT_SID: "AC11112222333344445555666677778888",
+          TWILIO_AUTH_TOKEN: "test_token",
+          TWILIO_FROM_NUMBER: "+15551234567"
+        }
+      });
+
+      assert.strictEqual(res.status, 200);
+      const data = await res.json();
+      assert.strictEqual(data.ok, true);
+      assert.strictEqual(data.sid, "SM_ORDER_123");
+      assert.strictEqual(sentParams.get("To"), "+919876543210");
+      assert(sentParams.get("Body").includes("#AT-776655"));
+      assert(sentParams.get("Body").includes("Rs. 2,499"));
+    });
   } finally {
     globalThis.fetch = originalFetch;
   }

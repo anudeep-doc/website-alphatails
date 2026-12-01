@@ -1,7 +1,19 @@
 // login.js - Authentication Page Controller (Externalized for Strict CSP)
 
-let mode = 'login';
+let mode = 'login'; // 'login' | 'signup' | 'otp'
+let otpStep = 'request'; // 'request' | 'verify'
+let otpResendTimer = null;
 const urlParams = new URLSearchParams(window.location.search);
+
+function normalizeIndianPhoneE164(raw) {
+    if (!raw || typeof raw !== 'string') return null;
+    const cleaned = raw.replace(/[\s().-]/g, '');
+    if (/^\+[1-9]\d{6,14}$/.test(cleaned)) return cleaned;
+    if (/^[6-9]\d{9}$/.test(cleaned)) return `+91${cleaned}`;
+    if (/^0[6-9]\d{9}$/.test(cleaned)) return `+91${cleaned.slice(1)}`;
+    if (/^91[6-9]\d{9}$/.test(cleaned)) return `+${cleaned}`;
+    return null;
+}
 
 function escapeHtml(str) {
     if (str === null || str === undefined) return '';
@@ -45,8 +57,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 1. Tab switching event listeners
     const tabLogin = document.getElementById('tabLogin');
     const tabSignup = document.getElementById('tabSignup');
+    const tabOtp = document.getElementById('tabOtp');
+    const resendOtpBtn = document.getElementById('resendOtpBtn');
     if (tabLogin) tabLogin.addEventListener('click', () => switchTab('login'));
     if (tabSignup) tabSignup.addEventListener('click', () => switchTab('signup'));
+    if (tabOtp) tabOtp.addEventListener('click', () => switchTab('otp'));
+    if (resendOtpBtn) resendOtpBtn.addEventListener('click', () => requestMobileOtp(true));
 
     // 2. Form submission listener
     const authForm = document.getElementById('authForm');
@@ -120,33 +136,261 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 });
 
+function startOtpResendCountdown() {
+    const resendBtn = document.getElementById('resendOtpBtn');
+    if (!resendBtn) return;
+    if (otpResendTimer) clearInterval(otpResendTimer);
+    let remaining = 30;
+    resendBtn.disabled = true;
+    resendBtn.textContent = `Resend OTP (${remaining}s)`;
+    otpResendTimer = setInterval(() => {
+        remaining -= 1;
+        if (remaining <= 0) {
+            clearInterval(otpResendTimer);
+            otpResendTimer = null;
+            resendBtn.disabled = false;
+            resendBtn.textContent = 'Resend OTP';
+        } else {
+            resendBtn.textContent = `Resend OTP (${remaining}s)`;
+        }
+    }, 1000);
+}
+
 function switchTab(selectedMode) {
     mode = selectedMode;
+    otpStep = 'request';
+    if (otpResendTimer) {
+        clearInterval(otpResendTimer);
+        otpResendTimer = null;
+    }
+
     const nameField = document.getElementById('nameField');
+    const nameOptionalTag = document.getElementById('nameOptionalTag');
+    const emailField = document.getElementById('emailField');
+    const passwordField = document.getElementById('passwordField');
+    const phoneField = document.getElementById('phoneField');
+    const otpCodeField = document.getElementById('otpCodeField');
     const submitBtn = document.getElementById('authSubmitBtn');
     const tabLogin = document.getElementById('tabLogin');
     const tabSignup = document.getElementById('tabSignup');
+    const tabOtp = document.getElementById('tabOtp');
     const authMessage = document.getElementById('authMessage');
     const authName = document.getElementById('authName');
+    const authEmail = document.getElementById('authEmail');
+    const authPassword = document.getElementById('authPassword');
+    const authPhone = document.getElementById('authPhone');
+    const authOtpCode = document.getElementById('authOtpCode');
+
     if (authMessage) authMessage.textContent = '';
 
-    if (mode === 'signup') {
+    const activeCls = "py-2.5 text-xs sm:text-sm font-bold rounded-lg bg-white text-[#0f766e] shadow-sm transition";
+    const idleCls = "py-2.5 text-xs sm:text-sm font-bold rounded-lg text-slate-500 hover:text-[#023047] transition";
+
+    if (tabLogin) tabLogin.className = mode === 'login' ? activeCls : idleCls;
+    if (tabSignup) tabSignup.className = mode === 'signup' ? activeCls : idleCls;
+    if (tabOtp) tabOtp.className = mode === 'otp' ? activeCls : idleCls;
+
+    if (mode === 'otp') {
         if (nameField) nameField.classList.remove('hidden');
+        if (nameOptionalTag) nameOptionalTag.classList.remove('hidden');
+        if (emailField) emailField.classList.add('hidden');
+        if (passwordField) passwordField.classList.add('hidden');
+        if (phoneField) phoneField.classList.remove('hidden');
+        if (otpCodeField) otpCodeField.classList.add('hidden');
+        if (authName) authName.required = false;
+        if (authEmail) authEmail.required = false;
+        if (authPassword) authPassword.required = false;
+        if (authPhone) authPhone.required = true;
+        if (authOtpCode) {
+            authOtpCode.required = false;
+            authOtpCode.value = '';
+        }
+        if (submitBtn) submitBtn.innerHTML = `<i class="fa-solid fa-mobile-screen-button mr-1.5"></i> Send Mobile OTP`;
+    } else if (mode === 'signup') {
+        if (nameField) nameField.classList.remove('hidden');
+        if (nameOptionalTag) nameOptionalTag.classList.add('hidden');
+        if (emailField) emailField.classList.remove('hidden');
+        if (passwordField) passwordField.classList.remove('hidden');
+        if (phoneField) phoneField.classList.add('hidden');
+        if (otpCodeField) otpCodeField.classList.add('hidden');
         if (authName) authName.required = true;
+        if (authEmail) authEmail.required = true;
+        if (authPassword) authPassword.required = true;
+        if (authPhone) authPhone.required = false;
+        if (authOtpCode) authOtpCode.required = false;
         if (submitBtn) submitBtn.textContent = 'Create Account';
-        if (tabSignup) tabSignup.className = "py-2.5 text-xs sm:text-sm font-bold rounded-lg bg-white text-[#0f766e] shadow-sm transition";
-        if (tabLogin) tabLogin.className = "py-2.5 text-xs sm:text-sm font-bold rounded-lg text-slate-500 hover:text-[#023047] transition";
     } else {
         if (nameField) nameField.classList.add('hidden');
+        if (nameOptionalTag) nameOptionalTag.classList.add('hidden');
+        if (emailField) emailField.classList.remove('hidden');
+        if (passwordField) passwordField.classList.remove('hidden');
+        if (phoneField) phoneField.classList.add('hidden');
+        if (otpCodeField) otpCodeField.classList.add('hidden');
         if (authName) authName.required = false;
+        if (authEmail) authEmail.required = true;
+        if (authPassword) authPassword.required = true;
+        if (authPhone) authPhone.required = false;
+        if (authOtpCode) authOtpCode.required = false;
         if (submitBtn) submitBtn.textContent = 'Login to AlphaTails';
-        if (tabLogin) tabLogin.className = "py-2.5 text-xs sm:text-sm font-bold rounded-lg bg-white text-[#0f766e] shadow-sm transition";
-        if (tabSignup) tabSignup.className = "py-2.5 text-xs sm:text-sm font-bold rounded-lg text-slate-500 hover:text-[#023047] transition";
+    }
+}
+
+async function requestMobileOtp(isResend = false) {
+    const rawPhone = document.getElementById('authPhone')?.value.trim() || '';
+    const fullName = document.getElementById('authName')?.value.trim() || '';
+    const msgEl = document.getElementById('authMessage');
+    const btn = document.getElementById('authSubmitBtn');
+    const otpCodeField = document.getElementById('otpCodeField');
+    const authOtpCode = document.getElementById('authOtpCode');
+
+    const normalizedPhone = normalizeIndianPhoneE164(rawPhone);
+    if (!normalizedPhone) {
+        if (msgEl) {
+            msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
+            msgEl.textContent = "Please enter a valid 10-digit Indian mobile number (e.g. 9876543210).";
+        }
+        return;
+    }
+
+    const sb = (typeof window.ensureSupabaseClient === 'function' ? await window.ensureSupabaseClient() : null) || window.supabaseClient || getSupabase();
+    if (!sb) {
+        if (msgEl) {
+            msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
+            msgEl.textContent = "Authentication service unavailable. Please check your network.";
+        }
+        return;
+    }
+
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-2"></i> ${isResend ? 'Resending OTP...' : 'Sending OTP...'}`;
+    }
+    if (msgEl) msgEl.textContent = '';
+
+    try {
+        const otpOptions = fullName ? { data: { full_name: fullName } } : undefined;
+        const { error } = await sb.auth.signInWithOtp({
+            phone: normalizedPhone,
+            ...(otpOptions ? { options: otpOptions } : {})
+        });
+        if (error) throw error;
+
+        otpStep = 'verify';
+        if (otpCodeField) otpCodeField.classList.remove('hidden');
+        if (authOtpCode) {
+            authOtpCode.required = true;
+            authOtpCode.focus();
+        }
+        startOtpResendCountdown();
+
+        if (msgEl) {
+            msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
+            msgEl.textContent = `OTP sent to ${normalizedPhone}. Enter the 6-digit code below.`;
+        }
+        if (btn) {
+            btn.innerHTML = `<i class="fa-solid fa-shield-check mr-1.5"></i> Verify OTP & Continue`;
+        }
+    } catch (err) {
+        if (msgEl) {
+            msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
+            msgEl.textContent = err.message || 'Unable to send OTP. Ensure Phone Auth is enabled in Supabase.';
+        }
+        if (btn && otpStep === 'request') {
+            btn.innerHTML = `<i class="fa-solid fa-mobile-screen-button mr-1.5"></i> Send Mobile OTP`;
+        }
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+async function verifyMobileOtp() {
+    const rawPhone = document.getElementById('authPhone')?.value.trim() || '';
+    const fullName = document.getElementById('authName')?.value.trim() || '';
+    const token = document.getElementById('authOtpCode')?.value.trim() || '';
+    const msgEl = document.getElementById('authMessage');
+    const btn = document.getElementById('authSubmitBtn');
+
+    const normalizedPhone = normalizeIndianPhoneE164(rawPhone);
+    if (!normalizedPhone) {
+        if (msgEl) {
+            msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
+            msgEl.textContent = "Invalid mobile number.";
+        }
+        return;
+    }
+    if (!/^\d{6}$/.test(token)) {
+        if (msgEl) {
+            msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
+            msgEl.textContent = "Please enter the 6-digit OTP code.";
+        }
+        return;
+    }
+
+    const sb = (typeof window.ensureSupabaseClient === 'function' ? await window.ensureSupabaseClient() : null) || window.supabaseClient || getSupabase();
+    if (!sb) return;
+
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-2"></i> Verifying OTP...`;
+    }
+
+    try {
+        const { data, error } = await sb.auth.verifyOtp({
+            phone: normalizedPhone,
+            token,
+            type: 'sms'
+        });
+        if (error) throw error;
+
+        const user = data?.user || data?.session?.user;
+        if (user) {
+            const profilePayload = {
+                id: user.id,
+                phone: normalizedPhone,
+                updated_at: new Date().toISOString()
+            };
+            if (fullName) {
+                profilePayload.full_name = fullName;
+            }
+            const { error: profileErr } = await sb
+                .from('customer_profiles')
+                .upsert([profilePayload], { onConflict: 'id' });
+            if (profileErr) {
+                console.warn('[OTP/PROFILE_UPSERT_NOTICE]', profileErr.message);
+            }
+        }
+
+        if (msgEl) {
+            msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
+            msgEl.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i> Mobile verified! Redirecting...`;
+        }
+
+        const safeTarget = getSafeRedirect(urlParams.get('redirect') || '');
+        let target = safeTarget && safeTarget !== '/login' ? safeTarget : '/profile';
+        if (target.includes('/booking') && !target.includes('resumed=')) {
+            target += (target.includes('?') ? '&' : '?') + 'resumed=1';
+        }
+        setTimeout(() => { window.location.href = target; }, 700);
+    } catch (err) {
+        if (msgEl) {
+            msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
+            msgEl.textContent = err.message || 'Invalid or expired OTP code.';
+        }
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = `<i class="fa-solid fa-shield-check mr-1.5"></i> Verify OTP & Continue`;
+        }
     }
 }
 
 async function handleAuth(event) {
     event.preventDefault();
+    if (mode === 'otp') {
+        if (otpStep === 'verify') {
+            return verifyMobileOtp();
+        }
+        return requestMobileOtp(false);
+    }
     const email = document.getElementById('authEmail').value.trim();
     const password = document.getElementById('authPassword').value;
     const fullName = document.getElementById('authName').value.trim();

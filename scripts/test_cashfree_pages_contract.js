@@ -205,10 +205,12 @@ async function run() {
       const data = await res.json();
       assert.strictEqual(data.is_paid, true);
       assert.strictEqual(data.payment_status, "Paid");
-      assert.strictEqual(calls.length, 2);
+      assert.strictEqual(calls.length, 3);
       assert.strictEqual(calls[0].url, "https://api.cashfree.com/pg/orders/ORD-1003");
       assert.strictEqual(calls[1].method, "PATCH");
       assert(calls[1].url.includes("/rest/v1/shop_orders?order_ref=eq.ORD-1003"));
+      assert.strictEqual(calls[2].method, "GET");
+      assert(calls[2].url.includes("/rest/v1/shop_orders?order_ref=eq.ORD-1003"));
     });
 
     // --- 4. webhook.js ---

@@ -34,6 +34,8 @@ async function ensureSupabaseClient() {
 
     _supabaseInitPromise = (async () => {
         if (typeof window === 'undefined' || typeof window.supabase === 'undefined' || !window.supabase.createClient) {
+            showSupabaseConfigError('Supabase client SDK failed to load. Please refresh the page.');
+            _supabaseInitPromise = null;
             return null;
         }
 
@@ -48,12 +50,14 @@ async function ensureSupabaseClient() {
                     showSupabaseConfigError(
                         data.message || 'Server configuration error: Supabase credentials are missing from /api/config.'
                     );
+                    _supabaseInitPromise = null;
                     return null;
                 }
                 url = data.supabaseUrl;
                 anonKey = data.supabaseAnonKey;
             } catch (err) {
                 showSupabaseConfigError('Unable to load application configuration from /api/config.');
+                _supabaseInitPromise = null;
                 return null;
             }
         }

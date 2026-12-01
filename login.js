@@ -1,7 +1,7 @@
 // login.js - Authentication Page Controller (Externalized for Strict CSP)
 
-let mode = 'login'; // 'login' | 'signup' | 'otp'
-let otpStep = 'request'; // 'request' | 'verify'
+let mode = 'login'; // 'login' | 'signup'
+let signupOtpSent = false;
 let otpResendTimer = null;
 const urlParams = new URLSearchParams(window.location.search);
 
@@ -28,7 +28,6 @@ function escapeHtml(str) {
 // Strict Open-Redirect Defense: only permit approved relative paths
 function getSafeRedirect(rawTarget) {
     if (!rawTarget) return '/profile';
-    // Disallow protocol-relative, javascript:, data:, or any absolute URL
     if (rawTarget.startsWith('//') || /^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(rawTarget) || rawTarget.includes('\\')) {
         return '/profile';
     }
@@ -54,28 +53,34 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (typeof window.ensureSupabaseClient === 'function') {
         await window.ensureSupabaseClient();
     }
+
     // 1. Tab switching event listeners
     const tabLogin = document.getElementById('tabLogin');
     const tabSignup = document.getElementById('tabSignup');
-    const tabOtp = document.getElementById('tabOtp');
+    const getOtpBtn = document.getElementById('getOtpBtn');
     const resendOtpBtn = document.getElementById('resendOtpBtn');
+
     if (tabLogin) tabLogin.addEventListener('click', () => switchTab('login'));
     if (tabSignup) tabSignup.addEventListener('click', () => switchTab('signup'));
-    if (tabOtp) tabOtp.addEventListener('click', () => switchTab('otp'));
-    if (resendOtpBtn) resendOtpBtn.addEventListener('click', () => requestMobileOtp(true));
+    if (getOtpBtn) getOtpBtn.addEventListener('click', () => requestSignupOtp(false));
+    if (resendOtpBtn) resendOtpBtn.addEventListener('click', () => requestSignupOtp(true));
 
     // 2. Form submission listener
     const authForm = document.getElementById('authForm');
     if (authForm) authForm.addEventListener('submit', handleAuth);
 
-    // 3. Resend email click listener (event delegation on authMessage)
+    // 3. Delegated click listeners on authMessage (Resend email / Switch to Login)
     const authMessage = document.getElementById('authMessage');
     if (authMessage) {
         authMessage.addEventListener('click', (e) => {
-            const btn = e.target.closest('[data-resend-email]');
-            if (btn) {
-                const email = btn.getAttribute('data-resend-email');
-                resendConfirmation(email);
+            const resendBtn = e.target.closest('[data-resend-email]');
+            if (resendBtn) {
+                resendConfirmation(resendBtn.getAttribute('data-resend-email'));
+                return;
+            }
+            const switchLoginBtn = e.target.closest('[data-switch-login]');
+            if (switchLoginBtn) {
+                switchTab('login');
             }
         });
     }
@@ -88,7 +93,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch (e) {}
 
     if (isAdminRequested) {
-        // Configure UI specifically for Administrator Login
         const adminNoticeBanner = document.getElementById('adminNoticeBanner');
         const authSubtitle = document.getElementById('authSubtitle');
         const authSubmitBtn = document.getElementById('authSubmitBtn');
@@ -117,19 +121,25 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         }
 
-        // Pre-fill email or name if saved in draft
         if (bookingDraft) {
-            const emailInput = document.getElementById('authEmail');
+            const idInput = document.getElementById('authIdentifier');
             const nameInput = document.getElementById('authName');
-            if (emailInput && !emailInput.value && bookingDraft.email) {
-                emailInput.value = bookingDraft.email;
+            const phoneInput = document.getElementById('authPhone');
+            const emailInput = document.getElementById('authEmail');
+            if (idInput && !idInput.value && (bookingDraft.phone || bookingDraft.email)) {
+                idInput.value = bookingDraft.phone || bookingDraft.email;
             }
             if (nameInput && !nameInput.value && bookingDraft.name) {
                 nameInput.value = bookingDraft.name;
             }
+            if (phoneInput && !phoneInput.value && bookingDraft.phone) {
+                phoneInput.value = bookingDraft.phone;
+            }
+            if (emailInput && !emailInput.value && bookingDraft.email) {
+                emailInput.value = bookingDraft.email;
+            }
         }
 
-        // If user was prompted for signup
         if (urlParams.get('mode') === 'signup') {
             switchTab('signup');
         }
@@ -158,27 +168,27 @@ function startOtpResendCountdown() {
 
 function switchTab(selectedMode) {
     mode = selectedMode;
-    otpStep = 'request';
+    signupOtpSent = false;
     if (otpResendTimer) {
         clearInterval(otpResendTimer);
         otpResendTimer = null;
     }
 
     const nameField = document.getElementById('nameField');
-    const nameOptionalTag = document.getElementById('nameOptionalTag');
-    const emailField = document.getElementById('emailField');
-    const passwordField = document.getElementById('passwordField');
+    const loginIdentifierField = document.getElementById('loginIdentifierField');
     const phoneField = document.getElementById('phoneField');
+    const emailField = document.getElementById('emailField');
     const otpCodeField = document.getElementById('otpCodeField');
     const submitBtn = document.getElementById('authSubmitBtn');
     const tabLogin = document.getElementById('tabLogin');
     const tabSignup = document.getElementById('tabSignup');
-    const tabOtp = document.getElementById('tabOtp');
     const authMessage = document.getElementById('authMessage');
+
     const authName = document.getElementById('authName');
+    const authIdentifier = document.getElementById('authIdentifier');
+    const authPhone = document.getElementById('authPhone');
     const authEmail = document.getElementById('authEmail');
     const authPassword = document.getElementById('authPassword');
-    const authPhone = document.getElementById('authPhone');
     const authOtpCode = document.getElementById('authOtpCode');
 
     if (authMessage) authMessage.textContent = '';
@@ -188,66 +198,89 @@ function switchTab(selectedMode) {
 
     if (tabLogin) tabLogin.className = mode === 'login' ? activeCls : idleCls;
     if (tabSignup) tabSignup.className = mode === 'signup' ? activeCls : idleCls;
-    if (tabOtp) tabOtp.className = mode === 'otp' ? activeCls : idleCls;
 
-    if (mode === 'otp') {
+    if (mode === 'signup') {
         if (nameField) nameField.classList.remove('hidden');
-        if (nameOptionalTag) nameOptionalTag.classList.remove('hidden');
-        if (emailField) emailField.classList.add('hidden');
-        if (passwordField) passwordField.classList.add('hidden');
+        if (loginIdentifierField) loginIdentifierField.classList.add('hidden');
         if (phoneField) phoneField.classList.remove('hidden');
+        if (emailField) emailField.classList.remove('hidden');
         if (otpCodeField) otpCodeField.classList.add('hidden');
-        if (authName) authName.required = false;
-        if (authEmail) authEmail.required = false;
-        if (authPassword) authPassword.required = false;
+
+        if (authName) authName.required = true;
+        if (authIdentifier) authIdentifier.required = false;
         if (authPhone) authPhone.required = true;
+        if (authEmail) authEmail.required = false;
+        if (authPassword) authPassword.required = true;
         if (authOtpCode) {
             authOtpCode.required = false;
             authOtpCode.value = '';
         }
-        if (submitBtn) submitBtn.innerHTML = `<i class="fa-solid fa-mobile-screen-button mr-1.5"></i> Send Mobile OTP`;
-    } else if (mode === 'signup') {
-        if (nameField) nameField.classList.remove('hidden');
-        if (nameOptionalTag) nameOptionalTag.classList.add('hidden');
-        if (emailField) emailField.classList.remove('hidden');
-        if (passwordField) passwordField.classList.remove('hidden');
-        if (phoneField) phoneField.classList.add('hidden');
-        if (otpCodeField) otpCodeField.classList.add('hidden');
-        if (authName) authName.required = true;
-        if (authEmail) authEmail.required = true;
-        if (authPassword) authPassword.required = true;
-        if (authPhone) authPhone.required = false;
-        if (authOtpCode) authOtpCode.required = false;
-        if (submitBtn) submitBtn.textContent = 'Create Account';
+        if (submitBtn) submitBtn.textContent = 'Get OTP & Create Account';
     } else {
         if (nameField) nameField.classList.add('hidden');
-        if (nameOptionalTag) nameOptionalTag.classList.add('hidden');
-        if (emailField) emailField.classList.remove('hidden');
-        if (passwordField) passwordField.classList.remove('hidden');
+        if (loginIdentifierField) loginIdentifierField.classList.remove('hidden');
         if (phoneField) phoneField.classList.add('hidden');
+        if (emailField) emailField.classList.add('hidden');
         if (otpCodeField) otpCodeField.classList.add('hidden');
+
         if (authName) authName.required = false;
-        if (authEmail) authEmail.required = true;
-        if (authPassword) authPassword.required = true;
+        if (authIdentifier) authIdentifier.required = true;
         if (authPhone) authPhone.required = false;
-        if (authOtpCode) authOtpCode.required = false;
+        if (authEmail) authEmail.required = false;
+        if (authPassword) authPassword.required = true;
+        if (authOtpCode) {
+            authOtpCode.required = false;
+            authOtpCode.value = '';
+        }
         if (submitBtn) submitBtn.textContent = 'Login to AlphaTails';
     }
 }
 
-async function requestMobileOtp(isResend = false) {
-    const rawPhone = document.getElementById('authPhone')?.value.trim() || '';
+function showAlreadyExistsMessage(msgEl) {
+    if (!msgEl) return;
+    msgEl.className = "text-xs text-center font-bold text-amber-800 mt-2";
+    msgEl.innerHTML = `
+        <div class="p-3 bg-amber-50 border border-amber-200 rounded-xl space-y-1.5">
+            <p>Mobile number already exists. Please login.</p>
+            <button type="button" data-switch-login="true" class="text-xs font-extrabold text-[#0f766e] underline">
+                Switch to Login &rarr;
+            </button>
+        </div>
+    `;
+}
+
+async function requestSignupOtp(isResend = false) {
     const fullName = document.getElementById('authName')?.value.trim() || '';
+    const rawPhone = document.getElementById('authPhone')?.value.trim() || '';
+    const optionalEmail = document.getElementById('authEmail')?.value.trim() || '';
+    const password = document.getElementById('authPassword')?.value || '';
     const msgEl = document.getElementById('authMessage');
-    const btn = document.getElementById('authSubmitBtn');
+    const getOtpBtn = document.getElementById('getOtpBtn');
+    const submitBtn = document.getElementById('authSubmitBtn');
     const otpCodeField = document.getElementById('otpCodeField');
     const authOtpCode = document.getElementById('authOtpCode');
+
+    if (!fullName || fullName.length < 2) {
+        if (msgEl) {
+            msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
+            msgEl.textContent = "Please enter your full name.";
+        }
+        return;
+    }
 
     const normalizedPhone = normalizeIndianPhoneE164(rawPhone);
     if (!normalizedPhone) {
         if (msgEl) {
             msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
             msgEl.textContent = "Please enter a valid 10-digit Indian mobile number (e.g. 9876543210).";
+        }
+        return;
+    }
+
+    if (!password || password.length < 6) {
+        if (msgEl) {
+            msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
+            msgEl.textContent = "Password is mandatory and must be at least 6 characters.";
         }
         return;
     }
@@ -261,21 +294,47 @@ async function requestMobileOtp(isResend = false) {
         return;
     }
 
-    if (btn) {
-        btn.disabled = true;
-        btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-2"></i> ${isResend ? 'Resending OTP...' : 'Sending OTP...'}`;
+    if (getOtpBtn) {
+        getOtpBtn.disabled = true;
+        getOtpBtn.textContent = isResend ? 'Resending...' : 'Sending...';
     }
+    if (submitBtn) submitBtn.disabled = true;
     if (msgEl) msgEl.textContent = '';
 
     try {
-        const otpOptions = fullName ? { data: { full_name: fullName } } : undefined;
-        const { error } = await sb.auth.signInWithOtp({
-            phone: normalizedPhone,
-            ...(otpOptions ? { options: otpOptions } : {})
-        });
-        if (error) throw error;
+        if (isResend && signupOtpSent) {
+            const { error: resendErr } = await sb.auth.resend({
+                type: 'sms',
+                phone: normalizedPhone
+            });
+            if (resendErr) throw resendErr;
+        } else {
+            const userData = { full_name: fullName, role: 'customer' };
+            if (optionalEmail) userData.email = optionalEmail;
 
-        otpStep = 'verify';
+            const { data, error } = await sb.auth.signUp({
+                phone: normalizedPhone,
+                password,
+                options: { data: userData }
+            });
+
+            if (error) {
+                const lower = (error.message || '').toLowerCase();
+                if (lower.includes('already registered') || lower.includes('already exists') || lower.includes('duplicate')) {
+                    showAlreadyExistsMessage(msgEl);
+                    return;
+                }
+                throw error;
+            }
+
+            // Supabase returns empty identities[] when phone/email already exists
+            if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+                showAlreadyExistsMessage(msgEl);
+                return;
+            }
+        }
+
+        signupOtpSent = true;
         if (otpCodeField) otpCodeField.classList.remove('hidden');
         if (authOtpCode) {
             authOtpCode.required = true;
@@ -285,30 +344,30 @@ async function requestMobileOtp(isResend = false) {
 
         if (msgEl) {
             msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
-            msgEl.textContent = `OTP sent to ${normalizedPhone}. Enter the 6-digit code below.`;
+            msgEl.textContent = `OTP sent to ${normalizedPhone}. Enter the 6-digit code once to complete signup.`;
         }
-        if (btn) {
-            btn.innerHTML = `<i class="fa-solid fa-shield-check mr-1.5"></i> Verify OTP & Continue`;
-        }
+        if (submitBtn) submitBtn.textContent = 'Verify OTP & Create Account';
     } catch (err) {
         if (msgEl) {
             msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
             msgEl.textContent = err.message || 'Unable to send OTP. Ensure Phone Auth is enabled in Supabase.';
         }
-        if (btn && otpStep === 'request') {
-            btn.innerHTML = `<i class="fa-solid fa-mobile-screen-button mr-1.5"></i> Send Mobile OTP`;
-        }
     } finally {
-        if (btn) btn.disabled = false;
+        if (getOtpBtn) {
+            getOtpBtn.disabled = false;
+            getOtpBtn.textContent = signupOtpSent ? 'OTP Sent' : 'Get OTP';
+        }
+        if (submitBtn) submitBtn.disabled = false;
     }
 }
 
-async function verifyMobileOtp() {
-    const rawPhone = document.getElementById('authPhone')?.value.trim() || '';
+async function verifySignupOtp() {
     const fullName = document.getElementById('authName')?.value.trim() || '';
+    const rawPhone = document.getElementById('authPhone')?.value.trim() || '';
+    const optionalEmail = document.getElementById('authEmail')?.value.trim() || '';
     const token = document.getElementById('authOtpCode')?.value.trim() || '';
     const msgEl = document.getElementById('authMessage');
-    const btn = document.getElementById('authSubmitBtn');
+    const submitBtn = document.getElementById('authSubmitBtn');
 
     const normalizedPhone = normalizeIndianPhoneE164(rawPhone);
     if (!normalizedPhone) {
@@ -329,9 +388,9 @@ async function verifyMobileOtp() {
     const sb = (typeof window.ensureSupabaseClient === 'function' ? await window.ensureSupabaseClient() : null) || window.supabaseClient || getSupabase();
     if (!sb) return;
 
-    if (btn) {
-        btn.disabled = true;
-        btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-2"></i> Verifying OTP...`;
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-2"></i> Verifying OTP...`;
     }
 
     try {
@@ -347,26 +406,25 @@ async function verifyMobileOtp() {
             const profilePayload = {
                 id: user.id,
                 phone: normalizedPhone,
+                full_name: fullName,
                 updated_at: new Date().toISOString()
             };
-            if (fullName) {
-                profilePayload.full_name = fullName;
-            }
+            if (optionalEmail) profilePayload.email = optionalEmail;
+
             const { error: profileErr } = await sb
                 .from('customer_profiles')
                 .upsert([profilePayload], { onConflict: 'id' });
             if (profileErr) {
-                console.warn('[OTP/PROFILE_UPSERT_NOTICE]', profileErr.message);
+                console.warn('[SIGNUP/PROFILE_UPSERT_NOTICE]', profileErr.message);
             }
         }
 
         if (msgEl) {
             msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
-            msgEl.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i> Mobile verified! Redirecting...`;
+            msgEl.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i> Account verified! Redirecting...`;
         }
 
-        const safeTarget = getSafeRedirect(urlParams.get('redirect') || '');
-        let target = safeTarget && safeTarget !== '/login' ? safeTarget : '/profile';
+        let target = redirectTarget && redirectTarget !== '/login' ? redirectTarget : '/profile';
         if (target.includes('/booking') && !target.includes('resumed=')) {
             target += (target.includes('?') ? '&' : '?') + 'resumed=1';
         }
@@ -376,65 +434,44 @@ async function verifyMobileOtp() {
             msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
             msgEl.textContent = err.message || 'Invalid or expired OTP code.';
         }
-        if (btn) {
-            btn.disabled = false;
-            btn.innerHTML = `<i class="fa-solid fa-shield-check mr-1.5"></i> Verify OTP & Continue`;
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Verify OTP & Create Account';
         }
     }
 }
 
 async function handleAuth(event) {
     event.preventDefault();
-    if (mode === 'otp') {
-        if (otpStep === 'verify') {
-            return verifyMobileOtp();
+
+    if (mode === 'signup') {
+        if (!signupOtpSent) {
+            return requestSignupOtp(false);
         }
-        return requestMobileOtp(false);
+        return verifySignupOtp();
     }
-    const email = document.getElementById('authEmail').value.trim();
-    const password = document.getElementById('authPassword').value;
-    const fullName = document.getElementById('authName').value.trim();
+
+    const identifier = document.getElementById('authIdentifier')?.value.trim() || '';
+    const password = document.getElementById('authPassword')?.value || '';
     const msgEl = document.getElementById('authMessage');
     const btn = document.getElementById('authSubmitBtn');
     const sb = (typeof window.ensureSupabaseClient === 'function' ? await window.ensureSupabaseClient() : null) || window.supabaseClient || getSupabase();
 
     btn.disabled = true;
-    btn.innerHTML = isAdminRequested 
-        ? `<i class="fa-solid fa-spinner fa-spin mr-2"></i> Verifying credentials...` 
-        : (mode === 'signup' 
-            ? `<i class="fa-solid fa-spinner fa-spin mr-2"></i> Creating your account...` 
-            : `<i class="fa-solid fa-spinner fa-spin mr-2"></i> Signing you in...`);
+    btn.innerHTML = isAdminRequested
+        ? `<i class="fa-solid fa-spinner fa-spin mr-2"></i> Verifying credentials...`
+        : `<i class="fa-solid fa-spinner fa-spin mr-2"></i> Signing you in...`;
     msgEl.textContent = '';
 
     try {
         if (!sb) throw new Error('Authentication service unavailable. Please check your network.');
 
         let result;
-        if (mode === 'signup') {
-            result = await sb.auth.signUp({
-                email,
-                password,
-                options: { data: { full_name: fullName, role: 'customer' } }
-            });
-
-            if (result.error) throw result.error;
-
-            if (!result.data?.session) {
-                msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
-                msgEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> Preparing your account...`;
-                
-                const signInRes = await sb.auth.signInWithPassword({ email, password });
-                if (!signInRes.error && signInRes.data?.session) {
-                    result = signInRes;
-                } else if (signInRes.error) {
-                    console.warn("Post-signup sign in attempt:", signInRes.error);
-                    if (signInRes.error.message?.toLowerCase().includes('email not confirmed')) {
-                        throw signInRes.error;
-                    }
-                }
-            }
+        const normalizedPhone = !identifier.includes('@') ? normalizeIndianPhoneE164(identifier) : null;
+        if (normalizedPhone) {
+            result = await sb.auth.signInWithPassword({ phone: normalizedPhone, password });
         } else {
-            result = await sb.auth.signInWithPassword({ email, password });
+            result = await sb.auth.signInWithPassword({ email: identifier, password });
         }
 
         if (result.error) throw result.error;
@@ -442,7 +479,6 @@ async function handleAuth(event) {
         const user = result.data.user;
         const isAdmin = await isUserAdmin(user, sb);
 
-        // 1. If user is trying to access the Admin Portal
         if (isAdminRequested) {
             if (isAdmin) {
                 msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
@@ -455,7 +491,6 @@ async function handleAuth(event) {
             }
         }
 
-        // 2. Regular Login (Customer or Admin)
         if (isAdmin) {
             msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
             msgEl.innerHTML = `<i class="fa-solid fa-shield-halved mr-1"></i> Welcome Admin! Redirecting to Admin Portal...`;
@@ -463,13 +498,9 @@ async function handleAuth(event) {
         } else {
             msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
             const isBookingResume = redirectTarget && redirectTarget.includes('/booking');
-            msgEl.innerHTML = mode === 'signup' 
-                ? (isBookingResume 
-                    ? '<i class="fa-solid fa-circle-check mr-1"></i> Account created! Returning to your booking...' 
-                    : '<i class="fa-solid fa-circle-check mr-1"></i> Account created! Welcome to AlphaTails.') 
-                : (isBookingResume 
-                    ? '<i class="fa-solid fa-circle-check mr-1"></i> Welcome back! Returning to your booking...' 
-                    : '<i class="fa-solid fa-circle-check mr-1"></i> Welcome back! Signing you in...');
+            msgEl.innerHTML = isBookingResume
+                ? '<i class="fa-solid fa-circle-check mr-1"></i> Welcome back! Returning to your booking...'
+                : '<i class="fa-solid fa-circle-check mr-1"></i> Welcome back! Signing you in...';
 
             let target = redirectTarget && redirectTarget !== '/login' ? redirectTarget : '/profile';
             if (target.includes('/booking') && !target.includes('resumed=')) {
@@ -477,11 +508,10 @@ async function handleAuth(event) {
             }
             setTimeout(() => { window.location.href = target; }, 800);
         }
-
     } catch (err) {
         msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
         if (err.message && err.message.toLowerCase().includes('email not confirmed')) {
-            const safeEmail = escapeHtml(email);
+            const safeEmail = escapeHtml(identifier);
             msgEl.innerHTML = `
                 <div class="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 text-left mt-2 space-y-1.5">
                     <div class="font-bold flex items-center gap-1.5 text-amber-800">
@@ -499,30 +529,33 @@ async function handleAuth(event) {
             let friendlyError = err.message || 'Unable to sign in. Please verify your credentials.';
             const errLower = friendlyError.toLowerCase();
             if (errLower.includes('invalid login credentials')) {
-                friendlyError = 'Incorrect email or password. Please try again.';
-            } else if (errLower.includes('user already registered')) {
-                friendlyError = 'An account with this email already exists. Please log in.';
+                friendlyError = 'Incorrect mobile/email or password. Please try again.';
             } else if (errLower.includes('password should be at least')) {
                 friendlyError = 'Password must be at least 6 characters.';
             }
             msgEl.textContent = friendlyError;
         }
         btn.disabled = false;
-        btn.innerHTML = isAdminRequested 
-            ? `<i class="fa-solid fa-shield-halved mr-1.5"></i> Authenticate as Admin` 
-            : (mode === 'signup' ? 'Create Account' : 'Login to AlphaTails');
+        btn.innerHTML = isAdminRequested
+            ? `<i class="fa-solid fa-shield-halved mr-1.5"></i> Authenticate as Admin`
+            : `<span>Login to AlphaTails</span>`;
     }
 }
 
 async function resendConfirmation(email) {
-    if (!email) return;
-    const sb = (typeof window.ensureSupabaseClient === 'function' ? await window.ensureSupabaseClient() : null) || window.supabaseClient || getSupabase();
-    if (!sb) return;
+    const msgEl = document.getElementById('authMessage');
     try {
-        const { error } = await sb.auth.resend({ type: 'signup', email });
+        const sb = (typeof window.ensureSupabaseClient === 'function' ? await window.ensureSupabaseClient() : null) || window.supabaseClient || getSupabase();
+        if (!sb) throw new Error('Supabase client unavailable.');
+        const { error } = await sb.auth.resend({
+            type: 'signup',
+            email: email
+        });
         if (error) throw error;
-        alert('Verification email has been resent to ' + email + '! Please check your inbox and spam folder.');
+        msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
+        msgEl.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i> Confirmation email re-sent! Please check your inbox.`;
     } catch (e) {
-        alert('Unable to resend verification email right now. Please try again in a few moments.');
+        msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
+        msgEl.textContent = e.message || 'Failed to resend confirmation email.';
     }
 }

@@ -12,6 +12,9 @@ function escapeHtml(str) {
 let currentUser = null;
 
 document.addEventListener('DOMContentLoaded', async () => {
+    if (typeof window.ensureSupabaseClient === 'function') {
+        await window.ensureSupabaseClient();
+    }
     // Redirect to login.html if not logged in
     currentUser = await requireCustomerLogin();
     if (!currentUser) return;

@@ -87,8 +87,8 @@ async function isUserAdmin(user, sb) {
     if (!user) return false;
     const client = sb || getSupabase();
 
-    // 1. Check JWT App Metadata & User Metadata
-    if (user.app_metadata?.role === 'admin' || user.user_metadata?.role === 'admin') {
+    // 1. Check server-controlled JWT App Metadata (matches Supabase public.is_admin() RLS)
+    if (user.app_metadata?.role === 'admin') {
         return true;
     }
 

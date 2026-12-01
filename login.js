@@ -36,7 +36,10 @@ const redirectTarget = getSafeRedirect(rawRedirectParam);
 const redirectReason = urlParams.get('reason') || '';
 const isAdminRequested = redirectTarget === 'admin.html' || urlParams.get('notice') === 'admin_required';
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    if (typeof window.ensureSupabaseClient === 'function') {
+        await window.ensureSupabaseClient();
+    }
     // 1. Tab switching event listeners
     const tabLogin = document.getElementById('tabLogin');
     const tabSignup = document.getElementById('tabSignup');
@@ -147,7 +150,7 @@ async function handleAuth(event) {
     const fullName = document.getElementById('authName').value.trim();
     const msgEl = document.getElementById('authMessage');
     const btn = document.getElementById('authSubmitBtn');
-    const sb = window.supabaseClient || getSupabase();
+    const sb = (typeof window.ensureSupabaseClient === 'function' ? await window.ensureSupabaseClient() : null) || window.supabaseClient || getSupabase();
 
     btn.disabled = true;
     btn.innerHTML = isAdminRequested 
@@ -267,7 +270,7 @@ async function handleAuth(event) {
 
 async function resendConfirmation(email) {
     if (!email) return;
-    const sb = window.supabaseClient || getSupabase();
+    const sb = (typeof window.ensureSupabaseClient === 'function' ? await window.ensureSupabaseClient() : null) || window.supabaseClient || getSupabase();
     if (!sb) return;
     try {
         const { error } = await sb.auth.resend({ type: 'signup', email });

@@ -7,7 +7,10 @@ if (typeof emailjs !== 'undefined') {
     } catch(e) {}
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    if (typeof window.ensureSupabaseClient === 'function') {
+        await window.ensureSupabaseClient();
+    }
     // 1. Mobile Hamburger Menu Toggle
     const mobileMenuBtn = document.getElementById('mobileMenuBtn');
     const mobileNav = document.getElementById('mobileNav');

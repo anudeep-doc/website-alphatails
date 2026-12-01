@@ -27,7 +27,12 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 async function initAdminPortal() {
-    // 0. STRICT ADMIN AUTH GUARD
+    // 0. Ensure Supabase client is initialized from /api/config before any auth/DB calls
+    if (typeof window.ensureSupabaseClient === 'function') {
+        await window.ensureSupabaseClient();
+    }
+
+    // 1. STRICT ADMIN AUTH GUARD
     const adminUser = await requireAdminLogin();
     if (!adminUser) return; // Completely halts execution if not authorized admin
 
@@ -548,10 +553,16 @@ async function confirmPostpone() {
 // ==============================================================================
 async function loadProducts() {
     const tbody = document.getElementById('inventory-table-body');
-    if (typeof supabaseClient === 'undefined') return;
+    const sb = (typeof window.ensureSupabaseClient === 'function' ? await window.ensureSupabaseClient() : null) || (typeof getSupabase === 'function' ? getSupabase() : null);
+    if (!sb) {
+        if (tbody) {
+            tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; color: var(--danger); padding: 16px;">Supabase client not initialized. Verify /api/config environment variables.</td></tr>`;
+        }
+        return;
+    }
 
     try {
-        const { data, error } = await supabaseClient
+        const { data, error } = await sb
             .from('products')
             .select('*')
             .order('created_at', { ascending: false });
@@ -1205,12 +1216,20 @@ async function saveProductPriceChanges() {
             updatePayload.image_url = newImage;
         }
 
-        const { error } = await supabaseClient
+        const sb = (typeof window.ensureSupabaseClient === 'function' ? await window.ensureSupabaseClient() : null) || (typeof getSupabase === 'function' ? getSupabase() : null);
+        if (!sb) {
+            throw new Error('Supabase client is not initialized. Check /api/config.');
+        }
+
+        const { error } = await sb
             .from('products')
             .update(updatePayload)
             .eq('id', id);
 
-        if (error) throw error;
+        if (error) {
+            const detail = [error.code, error.message, error.details, error.hint].filter(Boolean).join(' — ');
+            throw new Error(detail || 'Supabase product update failed.');
+        }
 
         // Update local object
         const p = liveProducts.find(item => item.id === id);
@@ -1258,12 +1277,25 @@ async function handleInventorySubmit(event) {
     const submitBtn = event.target.querySelector('button[type="submit"]');
     const originalSubmitHtml = submitBtn ? submitBtn.innerHTML : '';
 
+    let errorBanner = document.getElementById('inventory-submit-error');
+    if (errorBanner) errorBanner.style.display = 'none';
+
+    if (isNaN(price) || price < 0) {
+        showAdminToast('Please enter a valid non-negative product price.', 'warning');
+        return;
+    }
+
     if (submitBtn) {
         submitBtn.disabled = true;
         submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Uploading to Cloudflare R2 & publishing...';
     }
 
     try {
+        const sb = (typeof window.ensureSupabaseClient === 'function' ? await window.ensureSupabaseClient() : null) || (typeof getSupabase === 'function' ? getSupabase() : null);
+        if (!sb) {
+            throw new Error('Supabase client is not initialized. Verify /api/config environment variables.');
+        }
+
         // Determine final image URL
         let finalImageUrl = '';
         if (selectedProductImageDataUrl) {
@@ -1272,6 +1304,10 @@ async function handleInventorySubmit(event) {
             finalImageUrl = inputUrl;
         } else {
             finalImageUrl = FALLBACK_PRODUCT_IMAGE_SVG;
+        }
+
+        if (!finalImageUrl || typeof finalImageUrl !== 'string') {
+            throw new Error('Image upload did not return a valid public URL.');
         }
 
         // Auto-generate clean slug
@@ -1295,12 +1331,19 @@ async function handleInventorySubmit(event) {
             is_active: true
         };
 
-        const { data, error } = await supabaseClient
+        const { data, error } = await sb
             .from('products')
             .insert([payload])
             .select();
 
-        if (error) throw error;
+        if (error) {
+            const detail = [error.code, error.message, error.details, error.hint].filter(Boolean).join(' — ');
+            throw new Error(detail || 'Supabase product insert failed.');
+        }
+
+        if (!data || data.length === 0) {
+            throw new Error('Product insert returned no rows. Check Supabase RLS policies on public.products and admin role.');
+        }
 
         document.getElementById('inventory-form').reset();
         clearSelectedImage();
@@ -1308,7 +1351,17 @@ async function handleInventorySubmit(event) {
         showAdminToast('✅ Product successfully added and published to the live customer shop!', 'success');
     } catch (err) {
         console.error('[INVENTORY/SUBMIT_ERROR]', err);
-        showAdminToast('Could not add product: ' + err.message, 'error', 6000);
+        const msg = err && err.message ? err.message : String(err);
+        if (!errorBanner) {
+            errorBanner = document.createElement('div');
+            errorBanner.id = 'inventory-submit-error';
+            errorBanner.setAttribute('role', 'alert');
+            errorBanner.style.cssText = 'margin-top: 12px; padding: 10px 14px; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; font-size: 0.85rem; font-weight: 600;';
+            event.target.appendChild(errorBanner);
+        }
+        errorBanner.textContent = `Failed to save product to Supabase: ${msg}`;
+        errorBanner.style.display = 'block';
+        showAdminToast('Could not add product: ' + msg, 'error', 7000);
     } finally {
         if (submitBtn) {
             submitBtn.disabled = false;

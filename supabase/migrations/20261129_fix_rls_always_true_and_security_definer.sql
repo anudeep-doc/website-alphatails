@@ -1,6 +1,6 @@
 -- ==============================================================================
 -- ALPHATAILS: RESOLVE RLS POLICY ALWAYS TRUE & SECURITY DEFINER WARNINGS
--- Target Project: https://hknuzqtfqpfulsgaqnhh.supabase.co
+-- Target Project: Supabase (configured via env)
 -- Run in Supabase SQL Editor:
 -- https://supabase.com/dashboard/project/hknuzqtfqpfulsgaqnhh/sql
 -- ==============================================================================

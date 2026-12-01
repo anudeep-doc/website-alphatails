@@ -1,6 +1,6 @@
 -- ==============================================================================
 -- ALPHATAILS PRODUCTION DATABASE MIGRATION SCRIPT (LINTER-OPTIMIZED & IDEMPOTENT)
--- Target Project: https://hknuzqtfqpfulsgaqnhh.supabase.co
+-- Target Project: Supabase (configured via env)
 -- Description: Complete schema, column synchronizer, constraints, indexes, and RLS
 -- ==============================================================================
 

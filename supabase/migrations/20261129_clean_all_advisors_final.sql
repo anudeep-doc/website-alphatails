@@ -7,7 +7,7 @@
 --  4. auth_rls_initplan (wraps all auth functions in scalar subqueries)
 --  5. rls_policy_always_true (strict validation constraints)
 --
--- Target Project: https://hknuzqtfqpfulsgaqnhh.supabase.co
+-- Target Project: Supabase (configured via env)
 -- Run in Supabase SQL Editor:
 -- https://supabase.com/dashboard/project/hknuzqtfqpfulsgaqnhh/sql
 -- ==============================================================================

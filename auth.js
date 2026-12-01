@@ -7,16 +7,69 @@
  * - Dynamic Header UI (Login button, Customer Account, Admin Portal Badge)
  */
 
-// Global Supabase client initialization (replaces inline script tags across all pages)
-window.SUPABASE_URL = window.SUPABASE_URL || "https://hknuzqtfqpfulsgaqnhh.supabase.co";
-window.SUPABASE_ANON_KEY = window.SUPABASE_ANON_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrbnV6cXRmcXBmdWxzZ2FxbmhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwMjQ3NDMsImV4cCI6MjExMDYwMDc0M30.h8i9vnc8zK66Xf9srLEJiLWXvObAdtAvAcSQPzR5dTQ";
-var SUPABASE_URL = window.SUPABASE_URL;
-var SUPABASE_ANON_KEY = window.SUPABASE_ANON_KEY;
+// Global Supabase client initialization via server /api/config (Zero Hardcoded Keys)
+let _supabaseInitPromise = null;
 
-if (!window.supabaseClient && typeof window.supabase !== 'undefined' && window.supabase.createClient) {
-    window.supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-    window._supabase = window.supabaseClient;
+function showSupabaseConfigError(message) {
+    console.error('[SUPABASE/CONFIG_ERROR]', message);
+    if (typeof document === 'undefined' || !document.body) return;
+    if (document.getElementById('supabase-config-error-banner')) return;
+
+    const banner = document.createElement('div');
+    banner.id = 'supabase-config-error-banner';
+    banner.setAttribute('role', 'alert');
+    banner.style.cssText = 'position:fixed;bottom:16px;left:16px;right:16px;max-width:560px;margin:0 auto;z-index:999999;background:#991b1b;color:#ffffff;padding:12px 16px;border-radius:10px;font-family:system-ui,-apple-system,sans-serif;font-size:13px;font-weight:600;box-shadow:0 10px 25px rgba(0,0,0,0.25);';
+    banner.textContent = message;
+    document.body.appendChild(banner);
 }
+
+async function ensureSupabaseClient() {
+    if (typeof window !== 'undefined' && window.supabaseClient) {
+        return window.supabaseClient;
+    }
+
+    if (_supabaseInitPromise) {
+        return _supabaseInitPromise;
+    }
+
+    _supabaseInitPromise = (async () => {
+        if (typeof window === 'undefined' || typeof window.supabase === 'undefined' || !window.supabase.createClient) {
+            return null;
+        }
+
+        let url = window.SUPABASE_URL || '';
+        let anonKey = window.SUPABASE_ANON_KEY || '';
+
+        if (!url || !anonKey) {
+            try {
+                const res = await fetch('/api/config', { cache: 'no-store' });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.supabaseUrl || !data.supabaseAnonKey) {
+                    showSupabaseConfigError(
+                        data.message || 'Server configuration error: Supabase credentials are missing from /api/config.'
+                    );
+                    return null;
+                }
+                url = data.supabaseUrl;
+                anonKey = data.supabaseAnonKey;
+            } catch (err) {
+                showSupabaseConfigError('Unable to load application configuration from /api/config.');
+                return null;
+            }
+        }
+
+        window.SUPABASE_URL = url;
+        window.SUPABASE_ANON_KEY = anonKey;
+        window.supabaseClient = window.supabase.createClient(url, anonKey);
+        window._supabase = window.supabaseClient;
+        return window.supabaseClient;
+    })();
+
+    return _supabaseInitPromise;
+}
+
+window.ensureSupabaseClient = ensureSupabaseClient;
+window.supabaseReady = ensureSupabaseClient();
 
 // Helper to grab whichever Supabase client variable your page uses
 function getSupabase() {
@@ -68,7 +121,7 @@ async function requireAdminLogin() {
     if (typeof window !== 'undefined' && window.__ADMIN_MOCK_USER__) {
         return window.__ADMIN_MOCK_USER__;
     }
-    const sb = getSupabase();
+    const sb = (await ensureSupabaseClient()) || getSupabase();
     if (!sb) {
         console.error('Supabase client not initialized for admin verification.');
         return null;
@@ -123,7 +176,7 @@ async function requireAdminLogin() {
  * Preserves active form drafts across login/signup redirects.
  */
 async function requireCustomerLogin() {
-    const sb = getSupabase();
+    const sb = (await ensureSupabaseClient()) || getSupabase();
     if (!sb) return null;
 
     const { data: { session } } = await sb.auth.getSession();
@@ -170,7 +223,7 @@ async function logoutCustomerAndGoAdminLogin() {
  * Automatically sync header login/profile/admin button across pages.
  */
 async function syncHeaderAuth() {
-    const sb = getSupabase();
+    const sb = (await ensureSupabaseClient()) || getSupabase();
     if (!sb) return;
 
     try {

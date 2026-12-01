@@ -51,8 +51,8 @@ app.use(helmet({
             ],
             connectSrc: [
                 "'self'",
-                "https://hknuzqtfqpfulsgaqnhh.supabase.co",
-                "wss://hknuzqtfqpfulsgaqnhh.supabase.co",
+                "https://*.supabase.co",
+                "wss://*.supabase.co",
                 "https://formspree.io",
                 "https://api.emailjs.com",
                 "https://sandbox.cashfree.com",
@@ -456,8 +456,13 @@ function getCashfreeBaseUrl() {
 }
 
 async function updateSupabaseOrderStatus(orderRef, paymentStatus = 'Paid', orderStatus = 'Processing', extra = {}) {
-    const supabaseUrl = process.env.SUPABASE_URL || 'https://hknuzqtfqpfulsgaqnhh.supabase.co';
-    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrbnV6cXRmcXBmdWxzZ2FxbmhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwMjQ3NDMsImV4cCI6MjExMDYwMDc0M30.h8i9vnc8zK66Xf9srLEJiLWXvObAdtAvAcSQPzR5dTQ';
+    const supabaseUrl = process.env.SUPABASE_URL;
+    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+    if (!supabaseUrl || !supabaseKey) {
+        console.error('[SUPABASE_SYNC] Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in environment.');
+        return false;
+    }
 
     try {
         const patchRes = await fetch(`${supabaseUrl}/rest/v1/shop_orders?order_ref=eq.${encodeURIComponent(orderRef)}`, {
@@ -501,6 +506,24 @@ const verifyPaymentOrderSchema = z.object({
     order_id: z.string().trim().min(3, "Order ID is required").max(64),
     cf_payment_id: z.string().trim().optional(),
     simulate: z.boolean().optional()
+});
+
+// GET /api/config: Expose public client-safe Supabase configuration from environment
+app.get('/api/config', (req, res) => {
+    const supabaseUrl = (process.env.SUPABASE_URL || '').trim();
+    const supabaseAnonKey = (process.env.SUPABASE_ANON_KEY || '').trim();
+    if (!supabaseUrl || !supabaseAnonKey) {
+        return res.status(500).json({
+            ok: false,
+            error: 'SUPABASE_CONFIG_MISSING',
+            message: 'SUPABASE_URL or SUPABASE_ANON_KEY is not configured on the server.'
+        });
+    }
+    return res.json({
+        ok: true,
+        supabaseUrl,
+        supabaseAnonKey
+    });
 });
 
 // GET /api/payments/config: Return client readiness and active mode
@@ -599,19 +622,13 @@ app.post('/api/payments/create-order', async (req, res) => {
         }
     }
 
-    // 2. TURNKEY PREVIEW / MOCK EXECUTION (When keys are pending in .env)
-    const mockSessionId = `session_mock_${crypto.randomBytes(12).toString('hex')}_${order_id}`;
-    console.log(`[CASHFREE] CASHFREE_APP_ID or CASHFREE_SECRET_KEY pending in .env. Serving turnkey mock session for ${order_id}.`);
-
-    return res.status(200).json({
-        success: true,
-        payment_session_id: mockSessionId,
-        cf_order_id: Math.floor(1000000 + Math.random() * 9000000),
-        order_id: order_id,
-        order_status: 'ACTIVE',
-        is_mock: true,
-        env: 'sandbox',
-        message: 'Cashfree credentials pending in .env. Operating in test/preview mode.'
+    // 2. Missing Cashfree Credentials (Zero-Fake: never return mock session)
+    console.error(`[CASHFREE] CASHFREE_APP_ID or CASHFREE_SECRET_KEY missing in environment for order ${order_id}.`);
+    return res.status(503).json({
+        ok: false,
+        success: false,
+        error: 'CASHFREE_NOT_CONFIGURED',
+        message: 'Cashfree payment gateway credentials are not configured.'
     });
 });
 
@@ -682,21 +699,12 @@ app.post('/api/payments/verify-order', async (req, res) => {
         }
     }
 
-    // Mock verification fallback
-    await updateSupabaseOrderStatus(order_id, 'Paid', 'Processing', {
-        mock: true,
-        verified_at: new Date().toISOString()
-    });
-
-    return res.status(200).json({
-        success: true,
-        order_id: order_id,
-        cf_order_id: Math.floor(1000000 + Math.random() * 9000000),
-        order_status: 'PAID',
-        payment_status: 'Paid',
-        is_paid: true,
-        is_mock: true,
-        message: 'Cashfree credentials pending in .env. Mock payment verified successfully.'
+    // Missing Cashfree Credentials (Zero-Fake: never fake verification)
+    return res.status(503).json({
+        ok: false,
+        success: false,
+        error: 'CASHFREE_NOT_CONFIGURED',
+        message: 'Cashfree payment gateway credentials are not configured.'
     });
 });
 

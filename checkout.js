@@ -1327,6 +1327,9 @@ function setupEventListeners() {
 
 // Initialize on DOM Ready
 document.addEventListener("DOMContentLoaded", async () => {
+  if (typeof window.ensureSupabaseClient === "function") {
+    await window.ensureSupabaseClient();
+  }
   loadDispatchLocations();
   const hasItems = loadCart();
   if (!hasItems) return;

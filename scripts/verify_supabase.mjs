@@ -1,8 +1,15 @@
 // scripts/verify_supabase.mjs
-// Verifies connection and table status on Supabase project hknuzqtfqpfulsgaqnhh
+// Verifies connection and table status on the configured Supabase project
 
-const SUPABASE_URL = "https://hknuzqtfqpfulsgaqnhh.supabase.co";
-const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrbnV6cXRmcXBmdWxzZ2FxbmhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwMjQ3NDMsImV4cCI6MjExMDYwMDc0M30.h8i9vnc8zK66Xf9srLEJiLWXvObAdtAvAcSQPzR5dTQ";
+import "dotenv/config";
+
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_KEY = process.env.SUPABASE_ANON_KEY;
+
+if (!SUPABASE_URL || !SUPABASE_KEY) {
+  console.error("Error: SUPABASE_URL and SUPABASE_ANON_KEY must be set in .env");
+  process.exit(1);
+}
 
 const TABLES = [
   { name: "customer_profiles", label: "User Profiles (Auth extension)" },

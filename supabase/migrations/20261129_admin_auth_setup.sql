@@ -1,6 +1,6 @@
 -- ==============================================================================
 -- ALPHATAILS: ADMIN USER PROVISIONING & SECURITY SETUP
--- Target Project: https://hknuzqtfqpfulsgaqnhh.supabase.co
+-- Target Project: Supabase (configured via env)
 -- Execute in Supabase SQL Editor (https://supabase.com/dashboard/project/hknuzqtfqpfulsgaqnhh/sql)
 --
 -- This script ensures that ONLY users configured by you in SQL can access

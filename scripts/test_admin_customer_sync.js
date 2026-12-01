@@ -7,10 +7,14 @@
  * 4. Admin Service Pricing Update -> Customer Booking Package Hydration Reflects Changes
  */
 
+require('dotenv').config();
 const https = require('https');
 
-const SUPABASE_URL = 'https://hknuzqtfqpfulsgaqnhh.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrbnV6cXRmcXBmdWxzZ2FxbmhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwMjQ3NDMsImV4cCI6MjExMDYwMDc0M30.h8i9vnc8zK66Xf9srLEJiLWXvObAdtAvAcSQPzR5dTQ';
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
+if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    throw new Error('SUPABASE_URL and SUPABASE_ANON_KEY must be set in .env to run this integration test.');
+}
 
 function supabaseRequest(path, method = 'GET', body = null) {
     return new Promise((resolve, reject) => {

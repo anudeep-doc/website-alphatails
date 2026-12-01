@@ -374,6 +374,9 @@ const applyCartAddressBtn = document.getElementById("applyCartAddressBtn");
 
 // Initialize on DOM Ready
 document.addEventListener("DOMContentLoaded", async () => {
+  if (typeof window.ensureSupabaseClient === "function") {
+    await window.ensureSupabaseClient();
+  }
   setupEventListeners();
   updateStoreAddressUI();
   loadSavedCustomerLocation();

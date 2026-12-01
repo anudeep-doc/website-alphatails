@@ -1,6 +1,6 @@
 -- ==============================================================================
 -- ALPHATAILS: SUPABASE SECURITY & PERFORMANCE ADVISOR RESOLUTION
--- Target Project: https://hknuzqtfqpfulsgaqnhh.supabase.co
+-- Target Project: Supabase (configured via env)
 -- Execute in Supabase SQL Editor:
 -- https://supabase.com/dashboard/project/hknuzqtfqpfulsgaqnhh/sql
 -- ==============================================================================

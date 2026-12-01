@@ -1,6 +1,6 @@
 -- ==============================================================================
 -- ALPHATAILS: ADMIN PORTAL SYNCHRONIZATION POLICIES
--- Target Project: https://hknuzqtfqpfulsgaqnhh.supabase.co
+-- Target Project: Supabase (configured via env)
 -- Enables bi-directional Admin operations (Price Updates, Stock Edits, Booking Updates)
 -- ==============================================================================
 

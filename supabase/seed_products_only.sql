@@ -1,6 +1,6 @@
 -- ==============================================================================
 -- ALPHATAILS: SEED PRODUCTS ONLY (STANDALONE & FOOLPROOF)
--- Target: https://hknuzqtfqpfulsgaqnhh.supabase.co
+-- Target: Supabase (configured via env)
 -- Run this in Supabase SQL Editor to populate all 8 shop products
 -- ==============================================================================
 

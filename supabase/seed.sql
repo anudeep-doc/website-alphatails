@@ -1,6 +1,6 @@
 -- ==============================================================================
 -- ALPHATAILS COMPLETE PRODUCTION SEED SCRIPT
--- Target Project: https://hknuzqtfqpfulsgaqnhh.supabase.co
+-- Target Project: Supabase (configured via env)
 -- ==============================================================================
 
 -- ==============================================================================

@@ -10,13 +10,19 @@
  * 5. End-to-End Submission from Store & Clinic (Checkout -> Consultation -> Booking -> Profile reflection).
  */
 
+require('dotenv').config();
 const { chromium } = require('playwright');
 const https = require('https');
 const assert = require('assert');
 
 const BASE_URL = process.env.TEST_BASE_URL || 'http://localhost:3001';
-const SUPABASE_URL = 'https://hknuzqtfqpfulsgaqnhh.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrbnV6cXRmcXBmdWxzZ2FxbmhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwMjQ3NDMsImV4cCI6MjExMDYwMDc0M30.h8i9vnc8zK66Xf9srLEJiLWXvObAdtAvAcSQPzR5dTQ';
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
+if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+  throw new Error('SUPABASE_URL and SUPABASE_ANON_KEY must be set in .env to run this integration test.');
+}
+const SUPABASE_HOST = new URL(SUPABASE_URL).hostname;
+const SUPABASE_TOKEN_KEY = `sb-${SUPABASE_HOST.split('.')[0]}-auth-token`;
 
 // Helper to create an authenticated customer in Supabase and obtain a live JWT token
 function createSupabaseTestCustomer(name, email) {
@@ -28,7 +34,7 @@ function createSupabaseTestCustomer(name, email) {
     });
 
     const req = https.request({
-      hostname: 'hknuzqtfqpfulsgaqnhh.supabase.co',
+      hostname: SUPABASE_HOST,
       path: '/auth/v1/signup',
       method: 'POST',
       headers: {
@@ -159,7 +165,7 @@ async function runProfileReflectionTestSuite() {
     await page1.addInitScript(({ tokenKey, session }) => {
       localStorage.setItem(tokenKey, JSON.stringify(session));
     }, {
-      tokenKey: 'sb-hknuzqtfqpfulsgaqnhh-auth-token',
+      tokenKey: SUPABASE_TOKEN_KEY,
       session: testCustomer1
     });
 
@@ -266,7 +272,7 @@ async function runProfileReflectionTestSuite() {
     await page2.addInitScript(({ tokenKey, session }) => {
       localStorage.setItem(tokenKey, JSON.stringify(session));
     }, {
-      tokenKey: 'sb-hknuzqtfqpfulsgaqnhh-auth-token',
+      tokenKey: SUPABASE_TOKEN_KEY,
       session: testCustomer2
     });
 
@@ -386,7 +392,7 @@ async function runProfileReflectionTestSuite() {
         }
       ]));
     }, {
-      tokenKey: 'sb-hknuzqtfqpfulsgaqnhh-auth-token',
+      tokenKey: SUPABASE_TOKEN_KEY,
       session: testCustomer3,
       bRef: localBRef,
       cRef: localCRef,
@@ -440,7 +446,7 @@ async function runProfileReflectionTestSuite() {
     await page4.addInitScript(({ tokenKey, session }) => {
       localStorage.setItem(tokenKey, JSON.stringify(session));
     }, {
-      tokenKey: 'sb-hknuzqtfqpfulsgaqnhh-auth-token',
+      tokenKey: SUPABASE_TOKEN_KEY,
       session: testCustomer4
     });
 
@@ -539,7 +545,7 @@ async function runProfileReflectionTestSuite() {
     await page5.addInitScript(({ tokenKey, session }) => {
       localStorage.setItem(tokenKey, JSON.stringify(session));
     }, {
-      tokenKey: 'sb-hknuzqtfqpfulsgaqnhh-auth-token',
+      tokenKey: SUPABASE_TOKEN_KEY,
       session: testCustomer5
     });
 

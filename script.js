@@ -320,7 +320,7 @@ function checkoutCart() {
     showToast('Please add items to your cart first.');
     return;
   }
-  window.location.href = 'shop.html';
+  window.location.href = '/shop';
 }
 
 // Booking Modal Controls

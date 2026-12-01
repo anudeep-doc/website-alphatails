@@ -38,7 +38,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const cartNavBtn = document.getElementById('cartNavBtn');
     if (cartNavBtn) {
         cartNavBtn.addEventListener('click', () => {
-            window.location.href = 'shop.html';
+            window.location.href = '/shop';
         });
     }
 

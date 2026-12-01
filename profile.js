@@ -222,7 +222,7 @@ async function loadMyBookings() {
                 <div class="text-4xl">🐾</div>
                 <p class="text-sm font-semibold text-slate-600">No bookings yet</p>
                 <p class="text-xs text-slate-400">Your grooming, boarding & spa appointments will appear here.</p>
-                <a href="booking.html" class="inline-block mt-2 px-5 py-2.5 rounded-xl bg-[#0f766e] text-white font-bold text-xs hover:bg-[#115e59] transition">
+                <a href="/booking" class="inline-block mt-2 px-5 py-2.5 rounded-xl bg-[#0f766e] text-white font-bold text-xs hover:bg-[#115e59] transition">
                     Book Your First Appointment
                 </a>
             </div>`;
@@ -313,7 +313,7 @@ async function loadMyConsultations() {
                 <div class="text-4xl">🩺</div>
                 <p class="text-sm font-semibold text-slate-600">No consultations yet</p>
                 <p class="text-xs text-slate-400">Your veterinary consultation bookings will appear here.</p>
-                <a href="consultation.html" class="inline-block mt-2 px-5 py-2.5 rounded-xl bg-[#0f766e] text-white font-bold text-xs hover:bg-[#115e59] transition">
+                <a href="/consultation" class="inline-block mt-2 px-5 py-2.5 rounded-xl bg-[#0f766e] text-white font-bold text-xs hover:bg-[#115e59] transition">
                     Book a Vet Visit
                 </a>
             </div>`;
@@ -417,7 +417,7 @@ async function loadMyOrders() {
                 <div class="text-4xl">🛍️</div>
                 <p class="text-sm font-semibold text-slate-600">No shop orders yet</p>
                 <p class="text-xs text-slate-400">Your pet accessory orders will appear here once placed.</p>
-                <a href="shop.html" class="inline-block mt-2 px-5 py-2.5 rounded-xl bg-[#0f766e] text-white font-bold text-xs hover:bg-[#115e59] transition">
+                <a href="/shop" class="inline-block mt-2 px-5 py-2.5 rounded-xl bg-[#0f766e] text-white font-bold text-xs hover:bg-[#115e59] transition">
                     Explore AlphaTails Shop
                 </a>
             </div>`;

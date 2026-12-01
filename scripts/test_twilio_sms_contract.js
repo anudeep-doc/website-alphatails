@@ -269,7 +269,7 @@ async function runTwilioSmsContractSuite() {
     await test("Returns 502 TWILIO_DISPATCH_FAILED when Twilio REST API returns non-2xx", async () => {
       globalThis.fetch = async () =>
         new Response(
-          JSON.stringify({ message: "Authenticate: Invalid account or token" }),
+          JSON.stringify({ code: 20003, message: "Authenticate: Invalid account or token" }),
           { status: 401 }
         );
 
@@ -294,6 +294,8 @@ async function runTwilioSmsContractSuite() {
       const data = await res.json();
       assert.strictEqual(data.ok, false);
       assert.strictEqual(data.error, "TWILIO_DISPATCH_FAILED");
+      assert.strictEqual(data.twilioStatus, 401);
+      assert.strictEqual(data.twilioCode, 20003);
       assert(data.message.includes("Authenticate: Invalid account"));
     });
   } finally {

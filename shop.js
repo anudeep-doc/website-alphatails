@@ -377,6 +377,18 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (typeof window.ensureSupabaseClient === "function") {
     await window.ensureSupabaseClient();
   }
+  // Support clean /shop/:category routes as well as ?category= / ?q= query params
+  const pathParts = window.location.pathname.replace(/\/+$/, "").split("/").filter(Boolean);
+  const urlParams = new URLSearchParams(window.location.search);
+  const pathSlug = pathParts[0] === "shop" && pathParts[1] ? decodeURIComponent(pathParts[1]).toLowerCase() : "";
+  const queryCategory = (urlParams.get("category") || "").trim().toLowerCase();
+  if (pathSlug || queryCategory) {
+    activeCategory = pathSlug || queryCategory;
+  }
+  const querySearch = urlParams.get("q");
+  if (querySearch) {
+    searchQuery = querySearch.trim();
+  }
   setupEventListeners();
   updateStoreAddressUI();
   loadSavedCustomerLocation();
@@ -1276,7 +1288,7 @@ function handleProceedToCheckout(e) {
 
   // Mobile Checkout Navigation
   if (isMobileView()) {
-    window.location.href = "checkout.html";
+    window.location.href = "/checkout";
     return;
   }
 
@@ -1300,7 +1312,7 @@ function openOrderModal() {
     } catch (err) {
       console.warn("Failed saving state before checkout:", err);
     }
-    window.location.href = "checkout.html";
+    window.location.href = "/checkout";
     return;
   }
 
@@ -1581,7 +1593,7 @@ async function handleOrderSubmit(e) {
 
     // Auto-redirect to homepage after 2.5 seconds
     setTimeout(() => {
-      window.location.href = 'index.html';
+      window.location.href = '/';
     }, 2500);
 
     setTimeout(() => {

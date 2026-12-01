@@ -19,8 +19,8 @@
             <p id="admin-guard-status" style="color: #94a3b8; font-size: 0.9rem; line-height: 1.5; margin-bottom: 28px;">Verifying administrator credentials and session token with Supabase...</p>
             <div id="admin-guard-spinner" style="display: inline-block; width: 34px; height: 34px; border: 3px solid rgba(45, 212, 191, 0.25); border-top-color: #2dd4bf; border-radius: 50%; animation: spin 0.8s linear infinite;"></div>
             <div id="admin-guard-actions" style="display: none; margin-top: 24px; gap: 12px; justify-content: center;">
-                <a href="login.html?redirect=admin.html" style="background: #0f766e; color: white; padding: 12px 22px; border-radius: 12px; font-weight: 700; text-decoration: none; font-size: 0.9rem; transition: background 0.2s;">Admin Sign In</a>
-                <a href="index.html" style="background: #334155; color: #cbd5e1; padding: 12px 22px; border-radius: 12px; font-weight: 700; text-decoration: none; font-size: 0.9rem;">Return Home</a>
+                <a href="/login?redirect=/admin" style="background: #0f766e; color: white; padding: 12px 22px; border-radius: 12px; font-weight: 700; text-decoration: none; font-size: 0.9rem; transition: background 0.2s;">Admin Sign In</a>
+                <a href="/" style="background: #334155; color: #cbd5e1; padding: 12px 22px; border-radius: 12px; font-weight: 700; text-decoration: none; font-size: 0.9rem;">Return Home</a>
             </div>
         </div>
     </div>
@@ -45,7 +45,7 @@
             <li><a href="#" data-admin-tab="orders-tab"><i class="fa-solid fa-bag-shopping"></i> Customer Orders</a></li>
             <li><a href="#" data-admin-tab="delivery-tab"><i class="fa-solid fa-truck-fast"></i> Delivery & KM Pricing</a></li>
             <li><a href="#" data-admin-tab="shop-tab"><i class="fa-solid fa-store"></i> Live Shop Preview</a></li>
-            <li style="margin-top: 12px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 12px;"><a href="index.html"><i class="fa-solid fa-house"></i> View Website</a></li>
+            <li style="margin-top: 12px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 12px;"><a href="/"><i class="fa-solid fa-house"></i> View Website</a></li>
         </ul>
     </aside>
 
@@ -438,7 +438,7 @@
         <section id="shop-tab" class="tab-section">
             <div class="shop-hero">
                 <h2>AlphaTails Pet Store (Live Storefront View)</h2>
-                <p>Showing products exactly as customer sees them at <a href="shop.html" target="_blank" style="color: white; text-decoration: underline;">shop.html</a>.</p>
+                <p>Showing products exactly as customer sees them at <a href="/shop" target="_blank" style="color: white; text-decoration: underline;">shop.html</a>.</p>
             </div>
             <div class="shop-filter-bar">
                 <button class="filter-btn active" data-shop-filter="all">All Items</button>

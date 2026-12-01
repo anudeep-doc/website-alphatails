@@ -50,7 +50,11 @@ export function formatE164(rawPhone) {
 export function getTwilioConfig(env = {}) {
   const accountSid = typeof env.TWILIO_ACCOUNT_SID === "string" ? env.TWILIO_ACCOUNT_SID.trim() : "";
   const authToken = typeof env.TWILIO_AUTH_TOKEN === "string" ? env.TWILIO_AUTH_TOKEN.trim() : "";
-  const fromNumber = typeof env.TWILIO_PHONE_NUMBER === "string" ? env.TWILIO_PHONE_NUMBER.trim() : "";
+  const rawFrom =
+    typeof env.TWILIO_PHONE_NUMBER === "string" && env.TWILIO_PHONE_NUMBER.trim()
+      ? env.TWILIO_PHONE_NUMBER
+      : env.TWILIO_FROM_NUMBER;
+  const fromNumber = typeof rawFrom === "string" ? rawFrom.trim() : "";
   const messagingServiceSid =
     typeof env.TWILIO_MESSAGING_SERVICE_SID === "string"
       ? env.TWILIO_MESSAGING_SERVICE_SID.trim()
@@ -242,11 +246,15 @@ export async function onRequestPost(context) {
     const data = await twilioRes.json().catch(() => ({}));
 
     if (!twilioRes.ok) {
-      console.error("[TWILIO/DISPATCH_ERROR]", data.message || `HTTP ${twilioRes.status}`);
+      console.error(
+        `[TWILIO/DISPATCH_ERROR] HTTP=${twilioRes.status} code=${data.code || "unknown"} message=${data.message || "unknown"}`
+      );
       return jsonResponse(
         {
           ok: false,
           error: "TWILIO_DISPATCH_FAILED",
+          twilioStatus: twilioRes.status,
+          twilioCode: data.code || null,
           message: data.message || `Twilio API error (${twilioRes.status})`
         },
         502

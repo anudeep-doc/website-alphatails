@@ -49,7 +49,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const cartNavBtn = document.getElementById('cartNavBtn');
     if (cartNavBtn) {
         cartNavBtn.addEventListener('click', () => {
-            window.location.href = 'shop.html';
+            window.location.href = '/shop';
         });
     }
 
@@ -455,7 +455,13 @@ async function sendBookingConfirmation(booking) {
         }
 
         if (!response.ok || (!result.ok && !result.success)) {
-            console.warn('[SMS/DISPATCH_NOTICE] SMS confirmation was not sent:', result?.message || result?.error || `HTTP ${response.status}`);
+            console.warn('[SMS/DISPATCH_NOTICE] SMS confirmation was not sent:', {
+                httpStatus: response.status,
+                error: result?.error,
+                twilioStatus: result?.twilioStatus,
+                twilioCode: result?.twilioCode,
+                message: result?.message || `HTTP ${response.status}`
+            });
             return false;
         }
 

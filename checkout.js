@@ -330,7 +330,7 @@ function loadCart() {
 
   if ((!cartItems || cartItems.length === 0) && !isDemo) {
     console.warn("Cart is empty. Redirecting to shop.html...");
-    window.location.href = "shop.html";
+    window.location.href = "/shop";
     return false;
   }
 
@@ -415,7 +415,7 @@ function renderOrderItems() {
     container.innerHTML = `
       <div class="text-center py-6 text-slate-400 text-sm">
         <p>Your cart is empty.</p>
-        <a href="shop.html" class="inline-block mt-2 text-teal-700 font-bold underline">Return to Shop</a>
+        <a href="/shop" class="inline-block mt-2 text-teal-700 font-bold underline">Return to Shop</a>
       </div>
     `;
     return;
@@ -1247,7 +1247,7 @@ function showOrderConfirmationScreen(order) {
     }
     if (seconds <= 0) {
       clearInterval(timer);
-      window.location.href = "index.html";
+      window.location.href = "/";
     }
   }, 1000);
 

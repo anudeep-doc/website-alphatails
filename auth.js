@@ -139,7 +139,7 @@ async function requireAdminLogin() {
         if (guardActions) guardActions.style.display = 'flex';
 
         setTimeout(() => {
-            window.location.href = 'login.html?redirect=admin.html&notice=admin_required';
+            window.location.href = '/login?redirect=/admin&notice=admin_required';
         }, 800);
         return null;
     }
@@ -158,7 +158,7 @@ async function requireAdminLogin() {
                     <p style="color: #cbd5e1; font-size: 0.9rem; margin-bottom: 12px;">The signed-in account (<strong>${session.user.email}</strong>) does not have Administrator permissions.</p>
                     <p style="color: #94a3b8; font-size: 0.8rem; margin-bottom: 24px;">Admin access is strictly restricted to authorized staff and clinic management accounts.</p>
                     <div style="display: flex; gap: 12px; justify-content: center;">
-                        <a href="index.html" style="background: #334155; color: #f8fafc; padding: 10px 18px; border-radius: 12px; font-weight: 700; text-decoration: none; font-size: 0.85rem;">Return Home</a>
+                        <a href="/" style="background: #334155; color: #f8fafc; padding: 10px 18px; border-radius: 12px; font-weight: 700; text-decoration: none; font-size: 0.85rem;">Return Home</a>
                         <button onclick="logoutCustomerAndGoAdminLogin()" style="background: #0f766e; color: white; padding: 10px 18px; border-radius: 12px; font-weight: 700; border: none; cursor: pointer; font-size: 0.85rem;">Login as Admin</button>
                     </div>
                 </div>
@@ -187,10 +187,11 @@ async function requireCustomerLogin() {
             window.saveBookingDraft();
         }
 
-        const currentPage = window.location.pathname.split('/').pop() || 'index.html';
-        const redirectParam = encodeURIComponent(currentPage + (window.location.search || ''));
-        const reasonParam = currentPage.includes('booking') ? '&reason=booking' : '';
-        window.location.href = `login.html?redirect=${redirectParam}${reasonParam}`;
+        const rawPath = window.location.pathname.replace(/\.html$/, '').replace(/\/+$/, '') || '/';
+        const cleanPage = rawPath === '/index' ? '/' : rawPath;
+        const redirectParam = encodeURIComponent(cleanPage + (window.location.search || ''));
+        const reasonParam = cleanPage.includes('booking') ? '&reason=booking' : '';
+        window.location.href = `/login?redirect=${redirectParam}${reasonParam}`;
         return null;
     }
 
@@ -205,7 +206,7 @@ async function logoutCustomer() {
     if (sb) {
         await sb.auth.signOut();
     }
-    window.location.href = 'index.html';
+    window.location.href = '/';
 }
 
 /**
@@ -216,7 +217,7 @@ async function logoutCustomerAndGoAdminLogin() {
     if (sb) {
         await sb.auth.signOut();
     }
-    window.location.href = 'login.html?redirect=admin.html&notice=admin_required';
+    window.location.href = '/login?redirect=/admin&notice=admin_required';
 }
 
 /**
@@ -239,7 +240,7 @@ async function syncHeaderAuth() {
             if (headerAuthArea) {
                 headerAuthArea.innerHTML = `
                     <div class="flex items-center gap-1.5">
-                        <a href="profile.html" class="profile-nav-btn" id="headerProfileBtn" title="Hi, ${displayName} — View Account & Bookings" aria-label="My Account">
+                        <a href="/profile" class="profile-nav-btn" id="headerProfileBtn" title="Hi, ${displayName} — View Account & Bookings" aria-label="My Account">
                             <i class="fa-solid fa-circle-user"></i>
                             <span class="user-active-dot" title="Logged In"></span>
                         </a>
@@ -254,7 +255,7 @@ async function syncHeaderAuth() {
             // 2. Mobile Navigation Drawer
             if (mobileAuthArea) {
                 mobileAuthArea.innerHTML = `
-                    <a href="profile.html" class="mobile-nav-link flex items-center justify-between font-semibold">
+                    <a href="/profile" class="mobile-nav-link flex items-center justify-between font-semibold">
                         <span><i class="fa-solid fa-circle-user mr-2 text-[#0f766e]"></i> My Account (${displayName})</span>
                     </a>
                     <button type="button" id="mobileLogoutBtn" class="mobile-nav-link text-left text-red-600 font-semibold w-full flex items-center">
@@ -267,14 +268,14 @@ async function syncHeaderAuth() {
             // Unauthenticated Guest Visitor (Profile Symbol Icon Button)
             if (headerAuthArea) {
                 headerAuthArea.innerHTML = `
-                    <a href="login.html" class="profile-nav-btn" id="headerProfileBtn" title="Account / Login" aria-label="Account or Login">
+                    <a href="/login" class="profile-nav-btn" id="headerProfileBtn" title="Account / Login" aria-label="Account or Login">
                         <i class="fa-solid fa-circle-user"></i>
                     </a>
                 `;
             }
             if (mobileAuthArea) {
                 mobileAuthArea.innerHTML = `
-                    <a href="login.html" class="mobile-nav-link flex items-center gap-2 font-semibold text-[#0f766e]">
+                    <a href="/login" class="mobile-nav-link flex items-center gap-2 font-semibold text-[#0f766e]">
                         <i class="fa-solid fa-circle-user"></i> Login / Sign Up
                     </a>
                 `;
@@ -285,7 +286,26 @@ async function syncHeaderAuth() {
     }
 }
 
+// Normalize active navigation links across clean paths (/shop, /shop/, /shop.html)
+function syncActiveNavLinks() {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    const norm = (p) => {
+        const clean = (p || '/').split('?')[0].replace(/\.html$/, '').replace(/\/+$/, '') || '/';
+        return clean === '/index' ? '/' : clean;
+    };
+    const current = norm(window.location.pathname);
+    document.querySelectorAll('.nav-link, .mobile-nav-link').forEach((link) => {
+        const href = link.getAttribute('href');
+        if (!href || href.startsWith('http') || href.startsWith('#')) return;
+        const target = norm(href.startsWith('/') ? href : `/${href}`);
+        if (target === current || (target === '/shop' && current.startsWith('/shop/'))) {
+            link.classList.add('active');
+        }
+    });
+}
+
 // Run header auth sync on load
 document.addEventListener('DOMContentLoaded', () => {
+    syncActiveNavLinks();
     syncHeaderAuth();
 });

@@ -15,26 +15,28 @@ function escapeHtml(str) {
 
 // Strict Open-Redirect Defense: only permit approved relative paths
 function getSafeRedirect(rawTarget) {
-    if (!rawTarget) return 'profile.html';
+    if (!rawTarget) return '/profile';
     // Disallow protocol-relative, javascript:, data:, or any absolute URL
     if (rawTarget.startsWith('//') || /^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(rawTarget) || rawTarget.includes('\\')) {
-        return 'profile.html';
+        return '/profile';
     }
     const allowedPages = [
-        'index.html', 'booking.html', 'consultation.html', 'shop.html',
-        'about.html', 'contact.html', 'profile.html', 'admin.html'
+        '', 'index', 'booking', 'consultation', 'shop',
+        'about', 'contact', 'profile', 'admin', 'checkout', 'security'
     ];
-    const baseTarget = rawTarget.split('?')[0].replace(/^\/+/, '');
-    if (allowedPages.includes(baseTarget)) {
-        return rawTarget;
+    const [rawPath, query] = rawTarget.split('?');
+    const normalizedSlug = rawPath.replace(/^\/+/, '').replace(/\.html$/, '').replace(/\/+$/, '');
+    if (allowedPages.includes(normalizedSlug) || normalizedSlug.startsWith('shop/')) {
+        const cleanPath = (normalizedSlug === '' || normalizedSlug === 'index') ? '/' : `/${normalizedSlug}`;
+        return query ? `${cleanPath}?${query}` : cleanPath;
     }
-    return 'profile.html';
+    return '/profile';
 }
 
 const rawRedirectParam = urlParams.get('redirect') || '';
 const redirectTarget = getSafeRedirect(rawRedirectParam);
 const redirectReason = urlParams.get('reason') || '';
-const isAdminRequested = redirectTarget === 'admin.html' || urlParams.get('notice') === 'admin_required';
+const isAdminRequested = redirectTarget === '/admin' || urlParams.get('notice') === 'admin_required';
 
 document.addEventListener('DOMContentLoaded', async () => {
     if (typeof window.ensureSupabaseClient === 'function') {
@@ -82,7 +84,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (authSubmitBtn) authSubmitBtn.innerHTML = `<i class="fa-solid fa-shield-halved mr-1.5"></i> Authenticate as Admin`;
         if (authTabsContainer) authTabsContainer.classList.add('hidden');
         if (adminToggleLink) {
-            adminToggleLink.href = 'login.html';
+            adminToggleLink.href = '/login';
             adminToggleLink.innerHTML = `<i class="fa-solid fa-user"></i> Customer Login`;
         }
     } else if (redirectTarget || redirectReason) {
@@ -91,7 +93,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const noticeText = document.getElementById('customerNoticeText');
         if (noticeBanner) noticeBanner.classList.remove('hidden');
 
-        if (redirectReason === 'booking' || redirectTarget.includes('booking.html')) {
+        if (redirectReason === 'booking' || redirectTarget.includes('/booking')) {
             if (noticeTitle) noticeTitle.textContent = 'Appointment Details Saved!';
             if (noticeText) {
                 const serviceName = bookingDraft?.service ? ` for "${escapeHtml(bookingDraft.service)}"` : '';
@@ -201,7 +203,7 @@ async function handleAuth(event) {
             if (isAdmin) {
                 msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
                 msgEl.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i> Admin verified! Redirecting to Portal...`;
-                setTimeout(() => { window.location.href = 'admin.html'; }, 800);
+                setTimeout(() => { window.location.href = '/admin'; }, 800);
                 return;
             } else {
                 await sb.auth.signOut();
@@ -213,10 +215,10 @@ async function handleAuth(event) {
         if (isAdmin) {
             msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
             msgEl.innerHTML = `<i class="fa-solid fa-shield-halved mr-1"></i> Welcome Admin! Redirecting to Admin Portal...`;
-            setTimeout(() => { window.location.href = 'admin.html'; }, 800);
+            setTimeout(() => { window.location.href = '/admin'; }, 800);
         } else {
             msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
-            const isBookingResume = redirectTarget && redirectTarget.includes('booking.html');
+            const isBookingResume = redirectTarget && redirectTarget.includes('/booking');
             msgEl.innerHTML = mode === 'signup' 
                 ? (isBookingResume 
                     ? '<i class="fa-solid fa-circle-check mr-1"></i> Account created! Returning to your booking...' 
@@ -225,8 +227,8 @@ async function handleAuth(event) {
                     ? '<i class="fa-solid fa-circle-check mr-1"></i> Welcome back! Returning to your booking...' 
                     : '<i class="fa-solid fa-circle-check mr-1"></i> Welcome back! Signing you in...');
 
-            let target = redirectTarget && redirectTarget !== 'login.html' ? redirectTarget : 'profile.html';
-            if (target.includes('booking.html') && !target.includes('resumed=')) {
+            let target = redirectTarget && redirectTarget !== '/login' ? redirectTarget : '/profile';
+            if (target.includes('/booking') && !target.includes('resumed=')) {
                 target += (target.includes('?') ? '&' : '?') + 'resumed=1';
             }
             setTimeout(() => { window.location.href = target; }, 800);

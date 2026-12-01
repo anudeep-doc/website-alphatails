@@ -215,7 +215,7 @@ function switchTab(selectedMode) {
             authOtpCode.required = false;
             authOtpCode.value = '';
         }
-        if (submitBtn) submitBtn.textContent = 'Get OTP & Create Account';
+        if (submitBtn) submitBtn.textContent = 'Create Account';
     } else {
         if (nameField) nameField.classList.add('hidden');
         if (loginIdentifierField) loginIdentifierField.classList.remove('hidden');
@@ -346,7 +346,7 @@ async function requestSignupOtp(isResend = false) {
             msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
             msgEl.textContent = `OTP sent to ${normalizedPhone}. Enter the 6-digit code once to complete signup.`;
         }
-        if (submitBtn) submitBtn.textContent = 'Verify OTP & Create Account';
+        if (submitBtn) submitBtn.textContent = 'Create Account';
     } catch (err) {
         if (msgEl) {
             msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
@@ -436,7 +436,7 @@ async function verifySignupOtp() {
         }
         if (submitBtn) {
             submitBtn.disabled = false;
-            submitBtn.textContent = 'Verify OTP & Create Account';
+            submitBtn.textContent = 'Create Account';
         }
     }
 }

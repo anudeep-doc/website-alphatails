@@ -81,10 +81,14 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // 6. Consultation Form Submission
+  // 6. Consultation Form Submission & Live Date Block Check
   const form = document.getElementById('consultationForm');
   if (form) {
     form.addEventListener('submit', handleBookingSubmit);
+  }
+  const consultDateEl = document.getElementById('consultDate');
+  if (consultDateEl) {
+    consultDateEl.addEventListener('change', () => checkConsultationDateBlocked(consultDateEl.value));
   }
 
   // 7. Safe Image Fallbacks
@@ -119,6 +123,34 @@ function closeBookingModal() {
     modal.classList.add('hidden');
     modal.classList.remove('flex');
   }
+}
+
+// Live Date Block Check for Vet Consultation
+async function checkConsultationDateBlocked(dateStr) {
+  const noticeEl = document.getElementById('consultBlockNotice');
+  const submitBtn = document.getElementById('consultSubmitBtn');
+  if (!noticeEl || !dateStr) return;
+
+  noticeEl.classList.add('hidden');
+  noticeEl.textContent = '';
+  if (submitBtn) submitBtn.disabled = false;
+
+  try {
+    const slotRes = await fetch(`/api/slots?date=${encodeURIComponent(dateStr)}`, { cache: 'no-store' });
+    const slotData = await slotRes.json().catch(() => ({}));
+    if (slotRes.ok && slotData.ok) {
+      const blocked = (slotData.blocks || []).find(b => {
+        const cat = String(b.service_category || 'ALL').trim().toUpperCase();
+        const st = String(b.slot_time || 'ALL').trim().toUpperCase();
+        return (cat === 'ALL' || cat === 'CONSULTATION') && (st === 'ALL' || st === '10:00' || st === '10:00 AM');
+      });
+      if (blocked) {
+        noticeEl.textContent = `Unavailable on ${dateStr}: ${blocked.reason || 'Blocked by clinic'}. Please choose another date.`;
+        noticeEl.classList.remove('hidden');
+        if (submitBtn) submitBtn.disabled = true;
+      }
+    }
+  } catch (_) {}
 }
 
 // Handle Form Submission

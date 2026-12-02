@@ -95,9 +95,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     autoFillFromSession();
     attachBookingDraftListeners();
 
-    // 9. Initialize Grooming Slots
+    // 9. Initialize Grooming Slots & Real-Time Sync
     const initialDate = document.getElementById('bookingDate')?.value;
     loadAndRenderGroomingSlots(initialDate || '');
+    initBookingRealtimeSync();
 });
 
 // Package Database
@@ -538,6 +539,55 @@ async function handleFinalBooking(event) {
     };
 
     try {
+        // 0. PRE-SUBMIT REALTIME GUARD: Reject past times, admin blocks, and already-booked slots
+        if (isSlotTimePassedIST(date, time)) {
+            alert('This time slot has already passed. Please select an upcoming slot.');
+            if (document.getElementById('bookingTime')) document.getElementById('bookingTime').value = '';
+            loadAndRenderGroomingSlots(date);
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = `<i class="fa-solid fa-calendar-check mr-2"></i> Confirm & Book Appointment`;
+            return;
+        }
+
+        if (typeof supabaseClient !== 'undefined') {
+            const [{ data: activeBlocks }, { data: existingSlotBookings }] = await Promise.all([
+                supabaseClient
+                    .from('slot_blocks')
+                    .select('slot_time, reason')
+                    .eq('block_date', date),
+                supabaseClient
+                    .from('bookings')
+                    .select('id, appointment_time')
+                    .eq('appointment_date', date)
+                    .neq('status', 'Cancelled')
+            ]);
+
+            const normTime = normalizeSlotKey(time);
+            const blockedMatch = (activeBlocks || []).find(
+                b => normalizeSlotKey(b.slot_time) === 'ALL' || normalizeSlotKey(b.slot_time) === normTime
+            );
+            if (blockedMatch) {
+                alert(`Sorry, this slot was blocked by the clinic (${blockedMatch.reason || 'Unavailable'}). Please choose another slot.`);
+                if (document.getElementById('bookingTime')) document.getElementById('bookingTime').value = '';
+                loadAndRenderGroomingSlots(date);
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = `<i class="fa-solid fa-calendar-check mr-2"></i> Confirm & Book Appointment`;
+                return;
+            }
+
+            const alreadyBooked = (existingSlotBookings || []).some(
+                b => normalizeSlotKey(b.appointment_time) === normTime
+            );
+            if (alreadyBooked) {
+                alert('This time slot has already been reserved by another customer. Please choose another available slot.');
+                if (document.getElementById('bookingTime')) document.getElementById('bookingTime').value = '';
+                loadAndRenderGroomingSlots(date);
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = `<i class="fa-solid fa-calendar-check mr-2"></i> Confirm & Book Appointment`;
+                return;
+            }
+        }
+
         // 1. SAVE TO SUPABASE DATABASE (Live Realtime Sync)
         if (typeof supabaseClient !== 'undefined') {
             const { data: sbData, error: sbError } = await supabaseClient
@@ -557,6 +607,14 @@ async function handleFinalBooking(event) {
                 }]);
 
             if (sbError) {
+                if (sbError.code === '23505') {
+                    alert('This time slot was just reserved by another customer. Please select another available slot.');
+                    if (document.getElementById('bookingTime')) document.getElementById('bookingTime').value = '';
+                    loadAndRenderGroomingSlots(date);
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = `<i class="fa-solid fa-calendar-check mr-2"></i> Confirm & Book Appointment`;
+                    return;
+                }
                 console.error('Supabase insert error:', sbError);
             } else {
                 console.log('Booking saved to Supabase successfully!');
@@ -847,6 +905,91 @@ const CLIENT_DEFAULT_GROOMING_SLOTS = [
 
 let availableGroomingSlots = [...CLIENT_DEFAULT_GROOMING_SLOTS];
 
+function normalizeSlotKey(val) {
+    return String(val || '').trim().toUpperCase().replace(/\s+/g, ' ');
+}
+
+function getISTNowParts() {
+    const now = new Date();
+    const istStr = now.toLocaleString('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+    });
+    const [datePart, timePart] = istStr.split(', ');
+    const [hh, mm] = (timePart || '00:00').split(':').map(Number);
+    return {
+        dateStr: datePart,
+        minutesSinceMidnight: (hh * 60) + (mm || 0)
+    };
+}
+
+function parseSlotTimeMinutes(slotTime) {
+    const str = normalizeSlotKey(slotTime);
+    const match12 = str.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/);
+    if (match12) {
+        let h = parseInt(match12[1], 10);
+        const m = parseInt(match12[2], 10);
+        const ampm = match12[3];
+        if (ampm === 'PM' && h < 12) h += 12;
+        if (ampm === 'AM' && h === 12) h = 0;
+        return h * 60 + m;
+    }
+    const match24 = str.match(/^(\d{1,2}):(\d{2})$/);
+    if (match24) {
+        return parseInt(match24[1], 10) * 60 + parseInt(match24[2], 10);
+    }
+    return null;
+}
+
+function isSlotTimePassedIST(dateStr, slotTime) {
+    if (!dateStr) return false;
+    const ist = getISTNowParts();
+    if (dateStr < ist.dateStr) return true;
+    if (dateStr > ist.dateStr) return false;
+    const slotMinutes = parseSlotTimeMinutes(slotTime);
+    if (slotMinutes === null) return false;
+    return slotMinutes <= ist.minutesSinceMidnight;
+}
+
+let bookingRealtimeChannel = null;
+let bookingSlotTicker = null;
+
+function initBookingRealtimeSync() {
+    if (typeof supabaseClient !== 'undefined' && !bookingRealtimeChannel && typeof supabaseClient.channel === 'function') {
+        try {
+            bookingRealtimeChannel = supabaseClient
+                .channel('public-booking-slots-sync')
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'slot_blocks' }, () => {
+                    const currentDate = document.getElementById('bookingDate')?.value;
+                    if (currentDate) loadAndRenderGroomingSlots(currentDate);
+                })
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'grooming_slots' }, () => {
+                    const currentDate = document.getElementById('bookingDate')?.value;
+                    if (currentDate) loadAndRenderGroomingSlots(currentDate);
+                })
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => {
+                    const currentDate = document.getElementById('bookingDate')?.value;
+                    if (currentDate) loadAndRenderGroomingSlots(currentDate);
+                })
+                .subscribe();
+        } catch (err) {
+            console.warn('Realtime slot sync notice:', err);
+        }
+    }
+
+    if (!bookingSlotTicker) {
+        bookingSlotTicker = setInterval(() => {
+            const currentDate = document.getElementById('bookingDate')?.value;
+            if (currentDate) loadAndRenderGroomingSlots(currentDate);
+        }, 30000);
+    }
+}
+
 function handleBookingDateChange(dateStr) {
     saveBookingDraft();
     loadAndRenderGroomingSlots(dateStr);
@@ -878,28 +1021,33 @@ async function loadAndRenderGroomingSlots(dateStr, preSelectedTime = '') {
         </div>
     `;
 
-    // 1. Fetch active slots from LocalStorage FIRST (captures live admin edits), fallback to Supabase
+    // 1. Fetch active slots from Supabase FIRST (real-time source of truth), fallback to localStorage/defaults
     let slots = null;
-    const local = localStorage.getItem('alphatails_grooming_slots');
-    if (local) {
-        try { 
-            const parsed = JSON.parse(local); 
-            if (Array.isArray(parsed) && parsed.length > 0) {
-                slots = parsed.filter(s => s.is_active !== false);
-            }
-        } catch (e) {}
-    }
-
-    if (!slots && typeof supabaseClient !== 'undefined') {
+    if (typeof supabaseClient !== 'undefined') {
         try {
-            const { data } = await supabaseClient
+            const { data, error } = await supabaseClient
                 .from('grooming_slots')
                 .select('*')
                 .eq('is_active', true)
                 .order('sort_order', { ascending: true });
-            if (data && data.length > 0) slots = data;
+            if (!error && Array.isArray(data)) {
+                slots = data;
+                try { localStorage.setItem('alphatails_grooming_slots', JSON.stringify(data)); } catch (_) {}
+            }
         } catch (e) {
             console.warn('Grooming slots fetch warning:', e);
+        }
+    }
+
+    if (!slots) {
+        const local = localStorage.getItem('alphatails_grooming_slots');
+        if (local) {
+            try {
+                const parsed = JSON.parse(local);
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                    slots = parsed.filter(s => s.is_active !== false);
+                }
+            } catch (e) {}
         }
     }
 
@@ -908,27 +1056,24 @@ async function loadAndRenderGroomingSlots(dateStr, preSelectedTime = '') {
     }
     availableGroomingSlots = slots;
 
-    // 2. Fetch slot blocks (emergency closures / admin blocks) for dateStr
-    let dateBlocks = [];
-    const localBlocks = JSON.parse(localStorage.getItem('alphatails_slot_blocks') || '[]');
-    dateBlocks = localBlocks.filter(b => b.block_date === dateStr);
-
+    // 2. Fetch slot blocks (emergency closures / admin blocks) from Supabase FIRST
+    let dateBlocks = null;
     if (typeof supabaseClient !== 'undefined') {
         try {
-            const { data } = await supabaseClient
+            const { data, error } = await supabaseClient
                 .from('slot_blocks')
                 .select('*')
                 .eq('block_date', dateStr);
-            if (data && data.length > 0) {
-                data.forEach(db => {
-                    if (!dateBlocks.some(lb => lb.id === db.id || (lb.block_date === db.block_date && lb.slot_time === db.slot_time))) {
-                        dateBlocks.push(db);
-                    }
-                });
+            if (!error && Array.isArray(data)) {
+                dateBlocks = data;
             }
         } catch (e) {
             console.warn('Slot blocks fetch warning:', e);
         }
+    }
+    if (!dateBlocks) {
+        const localBlocks = JSON.parse(localStorage.getItem('alphatails_slot_blocks') || '[]');
+        dateBlocks = localBlocks.filter(b => b.block_date === dateStr);
     }
 
     // 3. Fetch existing bookings for dateStr
@@ -941,7 +1086,7 @@ async function loadAndRenderGroomingSlots(dateStr, preSelectedTime = '') {
                 .eq('appointment_date', dateStr)
                 .neq('status', 'Cancelled');
             if (data) {
-                bookedTimes = data.map(b => (b.appointment_time || '').trim());
+                bookedTimes = data.map(b => normalizeSlotKey(b.appointment_time));
             }
         } catch (e) {
             console.warn('Existing bookings fetch warning:', e);
@@ -951,12 +1096,12 @@ async function loadAndRenderGroomingSlots(dateStr, preSelectedTime = '') {
         const localBookings = JSON.parse(localStorage.getItem('alphatails_bookings') || '[]');
         bookedTimes = localBookings
             .filter(b => b.date === dateStr && b.status !== 'Cancelled')
-            .map(b => (b.time || '').trim());
+            .map(b => normalizeSlotKey(b.time));
     }
 
     // Render Slots Grid
     grid.innerHTML = '';
-    const isAllDayBlocked = dateBlocks.find(b => b.slot_time === 'ALL');
+    const isAllDayBlocked = dateBlocks.find(b => normalizeSlotKey(b.slot_time) === 'ALL');
 
     if (isAllDayBlocked) {
         if (indicator) {
@@ -976,17 +1121,35 @@ async function loadAndRenderGroomingSlots(dateStr, preSelectedTime = '') {
     }
 
     let availableCount = 0;
+    let visibleCount = 0;
     const currentTimeVal = preSelectedTime || (timeInput ? timeInput.value : '');
 
     slots.forEach(slot => {
-        const isSlotBlocked = dateBlocks.find(b => b.slot_time === slot.slot_time);
-        const isBooked = bookedTimes.includes(slot.slot_time) || bookedTimes.includes(slot.slot_label);
-        const isSelected = currentTimeVal === slot.slot_time || currentTimeVal === slot.slot_label;
+        // Hide completed time slots on today's date (IST)
+        if (isSlotTimePassedIST(dateStr, slot.slot_time)) {
+            if (timeInput && (normalizeSlotKey(timeInput.value) === normalizeSlotKey(slot.slot_time) || normalizeSlotKey(timeInput.value) === normalizeSlotKey(slot.slot_label))) {
+                timeInput.value = '';
+            }
+            return;
+        }
+
+        visibleCount++;
+        const normSlotTime = normalizeSlotKey(slot.slot_time);
+        const normSlotLabel = normalizeSlotKey(slot.slot_label);
+        const isSlotBlocked = dateBlocks.find(b => {
+            const bt = normalizeSlotKey(b.slot_time);
+            return bt === normSlotTime || bt === normSlotLabel;
+        });
+        const isBooked = bookedTimes.includes(normSlotTime) || bookedTimes.includes(normSlotLabel);
+        const isSelected = !isSlotBlocked && !isBooked && (normalizeSlotKey(currentTimeVal) === normSlotTime || normalizeSlotKey(currentTimeVal) === normSlotLabel);
 
         const slotBtn = document.createElement('button');
         slotBtn.type = 'button';
 
         if (isSlotBlocked) {
+            if (timeInput && (normalizeSlotKey(timeInput.value) === normSlotTime || normalizeSlotKey(timeInput.value) === normSlotLabel)) {
+                timeInput.value = '';
+            }
             slotBtn.disabled = true;
             slotBtn.className = "p-3.5 rounded-2xl border-2 border-red-200 bg-red-50/70 text-left text-red-800 opacity-80 cursor-not-allowed transition flex flex-col justify-between";
             slotBtn.innerHTML = `
@@ -994,9 +1157,12 @@ async function loadAndRenderGroomingSlots(dateStr, preSelectedTime = '') {
                     <span class="font-extrabold text-xs text-red-900"><i class="fa-solid fa-clock mr-1"></i>${slot.slot_label}</span>
                     <span class="text-[9px] font-bold uppercase tracking-wider text-red-700 bg-red-200/80 px-1.5 py-0.5 rounded">Blocked</span>
                 </div>
-                <span class="text-[10px] text-red-600 line-clamp-1">${isSlotBlocked.reason || 'Emergency'}</span>
+                <span class="text-[10px] text-red-600 line-clamp-1">${isSlotBlocked.reason || 'Blocked by clinic'}</span>
             `;
         } else if (isBooked) {
+            if (timeInput && (normalizeSlotKey(timeInput.value) === normSlotTime || normalizeSlotKey(timeInput.value) === normSlotLabel)) {
+                timeInput.value = '';
+            }
             slotBtn.disabled = true;
             slotBtn.className = "p-3.5 rounded-2xl border border-slate-200 bg-slate-100 text-left text-slate-400 cursor-not-allowed transition flex flex-col justify-between";
             slotBtn.innerHTML = `
@@ -1004,7 +1170,7 @@ async function loadAndRenderGroomingSlots(dateStr, preSelectedTime = '') {
                     <span class="font-bold text-xs text-slate-500"><i class="fa-solid fa-clock mr-1"></i>${slot.slot_label}</span>
                     <span class="text-[9px] font-bold uppercase tracking-wider text-slate-500 bg-slate-200 px-1.5 py-0.5 rounded">Booked</span>
                 </div>
-                <span class="text-[10px] text-slate-400">Slot filled</span>
+                <span class="text-[10px] text-slate-400">Reserved</span>
             `;
         } else {
             availableCount++;
@@ -1031,13 +1197,21 @@ async function loadAndRenderGroomingSlots(dateStr, preSelectedTime = '') {
         grid.appendChild(slotBtn);
     });
 
+    if (visibleCount === 0) {
+        grid.innerHTML = `
+            <div class="col-span-full p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold text-center">
+                <i class="fa-solid fa-clock-rotate-left mr-1.5"></i> All grooming slots for today have already passed. Please select another date.
+            </div>
+        `;
+    }
+
     if (indicator) {
         if (availableCount > 0) {
             indicator.className = "text-[11px] font-bold text-teal-800 bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-200";
-            indicator.innerHTML = `<i class="fa-solid fa-circle-check text-[#0f766e] mr-1"></i> ${availableCount} of ${slots.length} slots available`;
+            indicator.innerHTML = `<i class="fa-solid fa-circle-check text-[#0f766e] mr-1"></i> ${availableCount} of ${visibleCount} slots available`;
         } else {
             indicator.className = "text-[11px] font-bold text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200";
-            indicator.innerHTML = `<i class="fa-solid fa-circle-exclamation text-amber-600 mr-1"></i> All slots booked for this date`;
+            indicator.innerHTML = `<i class="fa-solid fa-circle-exclamation text-amber-600 mr-1"></i> ${visibleCount === 0 ? 'No upcoming slots today' : 'No slots available for this date'}`;
         }
     }
 }

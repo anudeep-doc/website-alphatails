@@ -2212,6 +2212,7 @@ async function handleBlockSlotSubmit(event) {
                 localStorage.setItem('alphatails_slot_blocks', JSON.stringify(activeSlotBlocks));
             } else if (error) {
                 console.warn('Supabase slot block insert error:', error);
+                showAdminToast('Slot block saved locally, but Supabase sync failed: ' + error.message, 'error', 6000);
             }
         } catch (err) {
             console.warn('Supabase slot block exception:', err);

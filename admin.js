@@ -100,6 +100,14 @@ function attachAdminEventListeners() {
     if (refreshLogsBtn) refreshLogsBtn.addEventListener('click', () => loadSystemLogs());
     if (logsLevelFilter) logsLevelFilter.addEventListener('change', () => loadSystemLogs());
 
+    // Bulk CSV Product Upload & Per-Row Image Upload
+    const csvFileInput = document.getElementById('csv-bulk-file');
+    const csvTemplateBtn = document.getElementById('downloadCsvTemplateBtn');
+    const csvBulkSaveBtn = document.getElementById('csv-bulk-save-btn');
+    if (csvFileInput) csvFileInput.addEventListener('change', handleCsvFileSelect);
+    if (csvTemplateBtn) csvTemplateBtn.addEventListener('click', downloadCsvTemplate);
+    if (csvBulkSaveBtn) csvBulkSaveBtn.addEventListener('click', handleCsvBulkSave);
+
     // 2. Admin Logout
     const adminLogoutBtn = document.getElementById('adminLogoutBtn');
     if (adminLogoutBtn) adminLogoutBtn.addEventListener('click', logoutCustomer);
@@ -252,6 +260,9 @@ function attachAdminEventListeners() {
     const clearImgBtn = document.getElementById('clearSelectedImageBtn');
     if (clearImgBtn) clearImgBtn.addEventListener('click', clearSelectedImage);
 
+    const rotateAddBtn = document.getElementById('rotateAddImageBtn');
+    if (rotateAddBtn) rotateAddBtn.addEventListener('click', handleRotateAddImage);
+
     const inventoryForm = document.getElementById('inventory-form');
     if (inventoryForm) inventoryForm.addEventListener('submit', handleInventorySubmit);
 
@@ -270,6 +281,7 @@ function attachAdminEventListeners() {
     if (closePostponeModalBtn) closePostponeModalBtn.addEventListener('click', closePostponeModal);
 
     const editProdUploadBtn = document.getElementById('editProdUploadBtn');
+    const rotateEditBtn = document.getElementById('rotateEditImageBtn');
     const editProdFileInput = document.getElementById('edit-prod-file-input');
     const editProdImageInput = document.getElementById('edit-prod-image');
     const editProdThumb = document.getElementById('edit-prod-thumb');
@@ -277,6 +289,9 @@ function attachAdminEventListeners() {
     if (editProdUploadBtn && editProdFileInput) {
         editProdUploadBtn.addEventListener('click', () => editProdFileInput.click());
         editProdFileInput.addEventListener('change', handleEditFileSelect);
+    }
+    if (rotateEditBtn) {
+        rotateEditBtn.addEventListener('click', handleRotateEditImage);
     }
     if (editProdImageInput && editProdThumb) {
         editProdImageInput.addEventListener('input', (e) => {
@@ -910,41 +925,35 @@ function processImageFile(file, maxWidth = 1400, maxHeight = 1400, quality = 0.9
             const img = new Image();
             img.onerror = () => reject(new Error('Failed to load image format'));
             img.onload = () => {
-                // Keep original crisp image if already within max dimensions and <= 1.5MB
-                if (img.width <= maxWidth && img.height <= maxHeight && file.size <= 1.5 * 1024 * 1024) {
-                    return resolve({
-                        dataUrl: rawDataUrl,
-                        width: img.width,
-                        height: img.height,
-                        originalName: file.name,
-                        sizeKb: Math.round(file.size / 1024)
-                    });
-                }
+                // Normalize every uploaded product image into a 1000x1000 white-padded square
+                // so the full image is always shown cleanly (never zoomed or cropped).
+                const targetSize = Math.min(maxWidth, maxHeight, 1000);
+                const padding = Math.round(targetSize * 0.04); // 40px clean white margin
+                const innerSize = targetSize - padding * 2;
+                const srcW = img.naturalWidth || img.width;
+                const srcH = img.naturalHeight || img.height;
+                const scale = Math.min(innerSize / srcW, innerSize / srcH);
+                const drawW = Math.round(srcW * scale);
+                const drawH = Math.round(srcH * scale);
+                const offsetX = Math.round((targetSize - drawW) / 2);
+                const offsetY = Math.round((targetSize - drawH) / 2);
 
-                let { width, height } = img;
-                if (width > maxWidth || height > maxHeight) {
-                    if (width > height) {
-                        height = Math.round((height * maxWidth) / width);
-                        width = maxWidth;
-                    } else {
-                        width = Math.round((width * maxHeight) / height);
-                        height = maxHeight;
-                    }
-                }
                 const canvas = document.createElement('canvas');
-                canvas.width = width;
-                canvas.height = height;
+                canvas.width = targetSize;
+                canvas.height = targetSize;
                 const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, targetSize, targetSize);
                 ctx.imageSmoothingEnabled = true;
                 ctx.imageSmoothingQuality = 'high';
-                ctx.drawImage(img, 0, 0, width, height);
+                ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
 
-                const mime = file.type === 'image/png' ? 'image/png' : (file.type === 'image/webp' ? 'image/webp' : 'image/jpeg');
+                const mime = file.type === 'image/webp' ? 'image/webp' : 'image/jpeg';
                 const dataUrl = canvas.toDataURL(mime, quality);
                 resolve({
                     dataUrl,
-                    width,
-                    height,
+                    width: targetSize,
+                    height: targetSize,
                     originalName: file.name,
                     sizeKb: Math.round(dataUrl.length * 0.75 / 1024)
                 });
@@ -1018,6 +1027,91 @@ function clearSelectedImage() {
     if (urlInput) urlInput.value = '';
     const previewContainer = document.getElementById('prod-image-preview-container');
     if (previewContainer) previewContainer.style.display = 'none';
+}
+
+function rotateImageSource90(src) {
+    return new Promise((resolve, reject) => {
+        if (!src) return reject(new Error('No image loaded to rotate.'));
+        const img = new Image();
+        if (!src.startsWith('data:')) {
+            img.crossOrigin = 'anonymous';
+        }
+        img.onerror = () => reject(new Error('Could not load image for rotation. If this is an external URL, please re-upload the photo from your device.'));
+        img.onload = () => {
+            try {
+                const canvas = document.createElement('canvas');
+                canvas.width = img.naturalHeight || img.height;
+                canvas.height = img.naturalWidth || img.width;
+                const ctx = canvas.getContext('2d');
+                ctx.translate(canvas.width / 2, canvas.height / 2);
+                ctx.rotate(Math.PI / 2);
+                ctx.drawImage(img, -(img.naturalWidth || img.width) / 2, -(img.naturalHeight || img.height) / 2);
+                const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+                resolve({ dataUrl, width: canvas.width, height: canvas.height });
+            } catch (e) {
+                reject(new Error('Browser blocked rotating this external image (CORS). Please re-upload the photo from your device.'));
+            }
+        };
+        img.src = src;
+    });
+}
+
+async function handleRotateAddImage() {
+    const previewImg = document.getElementById('prod-image-preview');
+    const metaEl = document.getElementById('prod-image-meta');
+    const src = selectedProductImageDataUrl || (previewImg ? previewImg.src : '');
+    if (!src) return;
+    try {
+        const rotated = await rotateImageSource90(src);
+        selectedProductImageFile = null;
+        selectedProductImageDataUrl = rotated.dataUrl;
+        if (previewImg) previewImg.src = rotated.dataUrl;
+        if (metaEl) metaEl.textContent = `Rotated (${rotated.width}x${rotated.height}px) • Ready to publish`;
+    } catch (err) {
+        alert(err.message);
+    }
+}
+
+async function handleRotateEditImage() {
+    const editImgInput = document.getElementById('edit-prod-image');
+    const thumb = document.getElementById('edit-prod-thumb');
+    const statusEl = document.getElementById('edit-prod-upload-status');
+    const productId = document.getElementById('edit-prod-id')?.value;
+    const src = (thumb && thumb.src) || (editImgInput ? editImgInput.value.trim() : '');
+    if (!src) return;
+    try {
+        if (statusEl) {
+            statusEl.style.display = 'block';
+            statusEl.style.background = '#e0f2fe';
+            statusEl.style.color = '#0369a1';
+            statusEl.textContent = 'Rotating & uploading to Cloudflare R2...';
+        }
+        const rotated = await rotateImageSource90(src);
+        if (thumb) thumb.src = rotated.dataUrl;
+        const uploadResult = await uploadImageToCloudflareR2({
+            dataUrl: rotated.dataUrl,
+            filename: 'rotated-product.jpg',
+            folder: 'products',
+            targetEntity: productId ? { table: 'products', id: productId, column: 'image' } : null
+        });
+        const publicUrl = uploadResult.url || uploadResult.publicUrl;
+        if (editImgInput) editImgInput.value = publicUrl;
+        if (thumb) thumb.src = publicUrl;
+        if (statusEl) {
+            statusEl.style.background = '#dcfce7';
+            statusEl.style.color = '#166534';
+            statusEl.textContent = 'Rotated & saved to Cloudflare R2!';
+        }
+    } catch (err) {
+        if (statusEl) {
+            statusEl.style.display = 'block';
+            statusEl.style.background = '#fee2e2';
+            statusEl.style.color = '#dc2626';
+            statusEl.textContent = err.message;
+        } else {
+            alert(err.message);
+        }
+    }
 }
 
 // Upload file to Cloudflare R2 storage via /api/upload-image with atomic sync
@@ -1175,6 +1269,12 @@ function openEditProductModal(id) {
     document.getElementById('edit-prod-mrp').value = Number(product.mrp || product.price);
     document.getElementById('edit-prod-stock').value = product.stock !== undefined ? product.stock : (product.stock_quantity || 0);
     document.getElementById('edit-prod-badge').value = product.badge || '';
+    const editWeightEl = document.getElementById('edit-prod-weight');
+    const editMfdEl = document.getElementById('edit-prod-mfd');
+    const editExpEl = document.getElementById('edit-prod-exp');
+    if (editWeightEl) editWeightEl.value = product.weight || '';
+    if (editMfdEl) editMfdEl.value = product.mfd_date ? String(product.mfd_date).slice(0, 10) : '';
+    if (editExpEl) editExpEl.value = product.exp_date ? String(product.exp_date).slice(0, 10) : '';
 
     // Set current product image
     const currentImg = product.image_url || FALLBACK_PRODUCT_IMAGE_SVG;
@@ -1200,6 +1300,9 @@ async function saveProductPriceChanges() {
     const newMrp = parseFloat(document.getElementById('edit-prod-mrp').value);
     const newStock = parseInt(document.getElementById('edit-prod-stock').value) || 0;
     const newBadge = document.getElementById('edit-prod-badge').value.trim() || 'Popular';
+    const newWeight = document.getElementById('edit-prod-weight')?.value.trim() || null;
+    const newMfd = document.getElementById('edit-prod-mfd')?.value || null;
+    const newExp = document.getElementById('edit-prod-exp')?.value || null;
     const editImgInput = document.getElementById('edit-prod-image');
     let newImage = editImgInput ? editImgInput.value.trim() : '';
 
@@ -1233,6 +1336,9 @@ async function saveProductPriceChanges() {
             stock: newStock,
             stock_quantity: newStock,
             badge: newBadge,
+            weight: newWeight,
+            mfd_date: newMfd,
+            exp_date: newExp,
             updated_at: new Date().toISOString()
         };
         if (newImage) {
@@ -1293,6 +1399,9 @@ async function handleInventorySubmit(event) {
     const stock = parseInt(document.getElementById('prod-qty').value) || 0;
     const badge = document.getElementById('prod-badge').value.trim() || 'New';
     const brand = document.getElementById('prod-brand').value.trim() || 'AlphaTails';
+    const weight = document.getElementById('prod-weight')?.value.trim() || null;
+    const mfdDate = document.getElementById('prod-mfd')?.value || null;
+    const expDate = document.getElementById('prod-exp')?.value || null;
     const urlInput = document.getElementById('prod-image');
     const inputUrl = urlInput ? urlInput.value.trim() : '';
     const description = document.getElementById('prod-desc').value.trim();
@@ -1349,6 +1458,9 @@ async function handleInventorySubmit(event) {
             stock_quantity: stock,
             badge,
             brand,
+            weight,
+            mfd_date: mfdDate,
+            exp_date: expDate,
             image_url: finalImageUrl,
             description,
             is_active: true
@@ -3139,6 +3251,238 @@ async function loadSystemLogs() {
     } catch (err) {
         console.error('[SYSTEM_LOGS/LOAD_ERROR]', err);
         tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--danger); padding: 20px;">Could not load logs: ${escapeHtml(err.message)}</td></tr>`;
+    }
+}
+
+// ==============================================================================
+// BULK CSV PRODUCT IMPORT & PER-ROW (+) IMAGE UPLOAD
+// ==============================================================================
+let csvBulkRows = [];
+
+function downloadCsvTemplate() {
+    const headers = 'name,sku,category,pet_type,weight,mfd_date,exp_date,price,mrp,stock,badge,brand,description,image_url\n';
+    const sample1 = '"Royal Canin Maxi Adult","DOG-FOOD-101","Dog Food","dog","4 kg","2026-10-01","2028-04-01",2450,2750,25,"Bestseller","Royal Canin","Complete nutrition for large breed adult dogs",""\n';
+    const sample2 = '"Whiskas Tuna Adult Cat Treats","CAT-TRT-202","Cat Treats","cat","60 g","2026-11-01","2028-05-01",149,175,60,"New","Whiskas","Crunchy tuna-flavored treats for adult cats",""\n';
+    const blob = new Blob([headers + sample1 + sample2], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'alphatails_products_template.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+}
+
+function parseCsvLine(line) {
+    const result = [];
+    let current = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+            if (inQuotes && line[i + 1] === '"') {
+                current += '"';
+                i++;
+            } else {
+                inQuotes = !inQuotes;
+            }
+        } else if (ch === ',' && !inQuotes) {
+            result.push(current.trim());
+            current = '';
+        } else {
+            current += ch;
+        }
+    }
+    result.push(current.trim());
+    return result;
+}
+
+function handleCsvFileSelect(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        const text = String(e.target.result || '');
+        const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+        if (lines.length < 2) {
+            showAdminToast('CSV file must include a header row and at least 1 product row.', 'warning');
+            return;
+        }
+
+        const headers = parseCsvLine(lines[0]).map(h => h.toLowerCase().replace(/\s+/g, '_'));
+        csvBulkRows = [];
+
+        for (let i = 1; i < lines.length; i++) {
+            const cols = parseCsvLine(lines[i]);
+            if (cols.length === 1 && !cols[0]) continue;
+            const rowObj = {};
+            headers.forEach((h, idx) => {
+                rowObj[h] = cols[idx] !== undefined ? cols[idx] : '';
+            });
+            if (!rowObj.name) continue;
+            csvBulkRows.push({
+                name: rowObj.name,
+                sku: rowObj.sku || `SKU-${Date.now().toString().slice(-5)}-${i}`,
+                category: rowObj.category || 'Accessories',
+                pet_type: rowObj.pet_type || rowObj.pet_category || 'All',
+                weight: rowObj.weight || '',
+                mfd_date: rowObj.mfd_date || rowObj.mfd || '',
+                exp_date: rowObj.exp_date || rowObj.exp || '',
+                price: parseFloat(rowObj.price) || 0,
+                mrp: parseFloat(rowObj.mrp) || parseFloat(rowObj.price) || 0,
+                stock: parseInt(rowObj.stock, 10) || 0,
+                badge: rowObj.badge || 'New',
+                brand: rowObj.brand || 'AlphaTails',
+                description: rowObj.description || '',
+                image_url: rowObj.image_url || '',
+                _file: null,
+                _previewDataUrl: rowObj.image_url || ''
+            });
+        }
+
+        if (csvBulkRows.length === 0) {
+            showAdminToast('No valid product rows found in CSV.', 'warning');
+            return;
+        }
+
+        renderCsvBulkPreview();
+        const container = document.getElementById('csv-bulk-preview-container');
+        if (container) container.style.display = 'block';
+        const statusEl = document.getElementById('csv-bulk-status');
+        if (statusEl) statusEl.textContent = `${csvBulkRows.length} products parsed from CSV. Click + on any row to attach an image.`;
+    };
+    reader.readAsText(file);
+}
+
+function renderCsvBulkPreview() {
+    const tbody = document.getElementById('csv-bulk-preview-body');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+
+    csvBulkRows.forEach((row, index) => {
+        const tr = document.createElement('tr');
+        tr.style.borderBottom = '1px solid var(--border)';
+        const thumbSrc = row._previewDataUrl || FALLBACK_PRODUCT_IMAGE_SVG;
+
+        tr.innerHTML = `
+            <td style="padding: 10px 12px;">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <img src="${escapeHtml(thumbSrc)}" alt="Preview" style="width: 42px; height: 42px; object-fit: contain; border-radius: 6px; border: 1px solid #e2e8f0; background: #ffffff;">
+                    <button type="button" class="csv-add-img-btn" data-csv-index="${index}" title="Upload image for this product" style="width: 30px; height: 30px; border-radius: 8px; border: 1.5px dashed #0f766e; background: #e6f7f5; color: #0f766e; font-weight: 800; font-size: 16px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">+</button>
+                    <input type="file" accept="image/*" class="csv-row-file-input" data-csv-index="${index}" style="display: none;">
+                </div>
+            </td>
+            <td style="padding: 10px 12px; font-weight: 700; font-size: 0.84rem;">${escapeHtml(row.name)}</td>
+            <td style="padding: 10px 12px; font-size: 0.8rem;"><code>${escapeHtml(row.sku)}</code></td>
+            <td style="padding: 10px 12px; font-size: 0.8rem;">${escapeHtml(row.category)}</td>
+            <td style="padding: 10px 12px; font-size: 0.8rem;">${escapeHtml(row.weight || '-')}</td>
+            <td style="padding: 10px 12px; font-size: 0.76rem; color: var(--text-muted);">${escapeHtml(row.mfd_date || '-')} / ${escapeHtml(row.exp_date || '-')}</td>
+            <td style="padding: 10px 12px; font-size: 0.82rem; font-weight: 700;">₹${row.price} <span style="color:#94a3b8;font-weight:400;text-decoration:line-through;">₹${row.mrp}</span></td>
+            <td style="padding: 10px 12px; font-size: 0.82rem;">${row.stock}</td>
+        `;
+
+        const addBtn = tr.querySelector('.csv-add-img-btn');
+        const fileInput = tr.querySelector('.csv-row-file-input');
+        if (addBtn && fileInput) {
+            addBtn.addEventListener('click', () => fileInput.click());
+            fileInput.addEventListener('change', async (ev) => {
+                const picked = ev.target.files && ev.target.files[0];
+                if (!picked) return;
+                try {
+                    const processed = await processImageFile(picked);
+                    csvBulkRows[index]._file = picked;
+                    csvBulkRows[index]._previewDataUrl = processed.dataUrl;
+                    renderCsvBulkPreview();
+                } catch (err) {
+                    showAdminToast(`Image error on row ${index + 1}: ${err.message}`, 'error');
+                }
+            });
+        }
+
+        tbody.appendChild(tr);
+    });
+}
+
+async function handleCsvBulkSave() {
+    if (!Array.isArray(csvBulkRows) || csvBulkRows.length === 0) {
+        showAdminToast('Please upload a CSV file first.', 'warning');
+        return;
+    }
+
+    const saveBtn = document.getElementById('csv-bulk-save-btn');
+    const statusEl = document.getElementById('csv-bulk-status');
+    const originalHtml = saveBtn ? saveBtn.innerHTML : '';
+
+    const sb = (typeof window.ensureSupabaseClient === 'function' ? await window.ensureSupabaseClient() : null) || (typeof getSupabase === 'function' ? getSupabase() : null);
+    if (!sb) {
+        showAdminToast('Supabase client not initialized. Check /api/config.', 'error');
+        return;
+    }
+
+    if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Uploading & Saving...';
+    }
+
+    try {
+        const payloads = [];
+        for (let i = 0; i < csvBulkRows.length; i++) {
+            const row = csvBulkRows[i];
+            if (statusEl) statusEl.textContent = `Processing ${i + 1} of ${csvBulkRows.length}: ${row.name}...`;
+
+            let finalUrl = row.image_url || FALLBACK_PRODUCT_IMAGE_SVG;
+            if (row._file && row._previewDataUrl) {
+                finalUrl = await resolveProductImageUrl(row._file, row._previewDataUrl);
+            }
+
+            const slug = row.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '') + '-' + Date.now().toString().slice(-4) + '-' + i;
+            payloads.push({
+                name: row.name,
+                sku: row.sku,
+                slug,
+                category: row.category,
+                pet_category: row.pet_type,
+                pet_type: row.pet_type,
+                weight: row.weight || null,
+                mfd_date: row.mfd_date || null,
+                exp_date: row.exp_date || null,
+                price: row.price,
+                mrp: row.mrp,
+                stock: row.stock,
+                stock_quantity: row.stock,
+                badge: row.badge,
+                brand: row.brand,
+                image_url: finalUrl,
+                description: row.description,
+                is_active: true
+            });
+        }
+
+        if (statusEl) statusEl.textContent = `Saving ${payloads.length} products to Supabase...`;
+        const { data, error } = await sb.from('products').upsert(payloads, { onConflict: 'sku' }).select();
+        if (error) {
+            const detail = [error.code, error.message, error.details, error.hint].filter(Boolean).join(' — ');
+            throw new Error(detail || 'Bulk insert failed.');
+        }
+
+        csvBulkRows = [];
+        const fileInput = document.getElementById('csv-bulk-file');
+        if (fileInput) fileInput.value = '';
+        const container = document.getElementById('csv-bulk-preview-container');
+        if (container) container.style.display = 'none';
+        await loadProducts();
+        showAdminToast(`✅ Successfully imported ${(data && data.length) || payloads.length} products!`, 'success');
+    } catch (err) {
+        console.error('[CSV/BULK_SAVE_ERROR]', err);
+        if (statusEl) statusEl.textContent = `Error: ${err.message}`;
+        showAdminToast('Bulk import failed: ' + err.message, 'error', 7000);
+    } finally {
+        if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.innerHTML = originalHtml;
+        }
     }
 }
 

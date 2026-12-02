@@ -1,4 +1,4 @@
 # Cloudflare Pages Clean URL Rewrites
 /home /index.html 200
 /shop/:category /shop.html 200
-/product/:slug /shop.html 200
+/product/:slug /product.html 200

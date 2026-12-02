@@ -589,17 +589,17 @@ function renderProducts() {
     return `
       <div class="product-card flex flex-col justify-between bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition p-0" data-card-id="${safeId}">
         <div>
-          <div class="product-image-wrap relative bg-white h-48 overflow-hidden flex items-center justify-center">
-            <img src="${safeImage}" alt="${safeName}" class="w-full h-full object-contain p-2">
+          <a href="/product?id=${safeId}" class="product-image-wrap block relative bg-white h-48 overflow-hidden flex items-center justify-center">
+            <img src="${safeImage}" alt="${safeName}" class="w-full h-full object-contain p-2 transition-transform duration-300 hover:scale-105">
             <span class="badge-left absolute top-3 left-3 bg-[#0f766e] text-white text-xs font-bold px-2.5 py-1 rounded-full shadow">${safeBadge}</span>
             ${discount > 0 ? `<span class="badge-right absolute top-3 right-3 bg-[#D81B60] text-white text-xs font-bold px-2.5 py-1 rounded-full shadow">${discount}% OFF</span>` : ''}
-          </div>
+          </a>
           <div class="product-info p-4">
             <div class="product-meta flex justify-between text-xs text-slate-400 font-semibold mb-1">
               <span class="product-cat text-[#0f766e]">${safeCat}</span>
               <span>For ${safePet}</span>
             </div>
-            <h2 class="product-title font-bold text-[#023047] text-sm line-clamp-2">${safeName}</h2>
+            <h2 class="product-title font-bold text-[#023047] text-sm line-clamp-2"><a href="/product?id=${safeId}" class="hover:text-[#0f766e] transition">${safeName}</a></h2>
             <div class="in-cart-indicator-wrapper mt-2" id="cart-indicator-${safeId}">
               ${qtyInCart > 0 ? `
                 <div class="product-in-cart-indicator">

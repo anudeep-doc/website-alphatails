@@ -1,0 +1,150 @@
+// product.js - Dedicated Product Detail Page Controller
+
+let currentProduct = null;
+
+function formatDateDisplay(val) {
+  if (!val) return "Not Specified";
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return String(val);
+  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function updateProductPageCartCount() {
+  try {
+    const cart = JSON.parse(localStorage.getItem("alphatails_cart") || "[]");
+    const total = cart.reduce((sum, item) => sum + (Number(item.qty) || 1), 0);
+    const el = document.getElementById("productPageCartCount");
+    if (el) el.textContent = String(total);
+  } catch (_) {}
+}
+
+function addProductToCart(goToCheckout = false) {
+  if (!currentProduct) return;
+  let cart = [];
+  try {
+    cart = JSON.parse(localStorage.getItem("alphatails_cart") || "[]");
+  } catch (_) {
+    cart = [];
+  }
+
+  const existing = cart.find((c) => String(c.id) === String(currentProduct.id));
+  if (existing) {
+    existing.qty = (Number(existing.qty) || 1) + 1;
+  } else {
+    cart.push({
+      id: currentProduct.id,
+      name: currentProduct.name,
+      price: Number(currentProduct.price),
+      image: currentProduct.image_url || "",
+      qty: 1
+    });
+  }
+
+  localStorage.setItem("alphatails_cart", JSON.stringify(cart));
+  const count = cart.reduce((sum, item) => sum + (Number(item.qty) || 1), 0);
+  localStorage.setItem("alphatails_cart_count", String(count));
+  updateProductPageCartCount();
+
+  if (goToCheckout) {
+    window.location.href = "/checkout";
+  } else {
+    const btn = document.getElementById("pdAddToCartBtn");
+    if (btn) {
+      btn.innerHTML = `<i class="fa-solid fa-circle-check"></i> Added to Cart`;
+      setTimeout(() => {
+        btn.innerHTML = `<i class="fa-solid fa-cart-plus"></i> Add to Cart`;
+      }, 1500);
+    }
+  }
+}
+
+document.addEventListener("DOMContentLoaded", async () => {
+  updateProductPageCartCount();
+
+  if (typeof window.ensureSupabaseClient === "function") {
+    await window.ensureSupabaseClient();
+  }
+
+  const loadingEl = document.getElementById("productLoading");
+  const errorEl = document.getElementById("productError");
+  const errorTextEl = document.getElementById("productErrorText");
+  const cardEl = document.getElementById("productDetailCard");
+
+  const params = new URLSearchParams(window.location.search);
+  const idParam = (params.get("id") || "").trim();
+  const pathParts = window.location.pathname.replace(/\/+$/, "").split("/").filter(Boolean);
+  const slugParam = pathParts[0] === "product" && pathParts[1] ? decodeURIComponent(pathParts[1]) : (params.get("slug") || "").trim();
+
+  if (!idParam && !slugParam) {
+    if (loadingEl) loadingEl.classList.add("hidden");
+    if (errorEl) errorEl.classList.remove("hidden");
+    return;
+  }
+
+  try {
+    const sb = (typeof getSupabase === "function" ? getSupabase() : null) || window.supabaseClient;
+    if (!sb) throw new Error("Database connection unavailable.");
+
+    let query = sb.from("products").select("*");
+    if (idParam) {
+      query = query.eq("id", idParam);
+    } else {
+      query = query.eq("slug", slugParam);
+    }
+
+    const { data, error } = await query.maybeSingle();
+    if (error) throw error;
+    if (!data) throw new Error("Product not found in catalog.");
+
+    currentProduct = data;
+    document.title = `${data.name} | AlphaTails Pet Care`;
+
+    document.getElementById("pdImage").src = data.image_url || "";
+    document.getElementById("pdImage").alt = data.name;
+    document.getElementById("pdCategory").textContent = data.category || "Pet Care";
+    document.getElementById("pdBadge").textContent = data.badge || "Popular";
+    document.getElementById("pdBrand").textContent = data.brand || "AlphaTails";
+    document.getElementById("pdName").textContent = data.name;
+
+    const price = Number(data.price) || 0;
+    const mrp = Number(data.mrp) || price;
+    document.getElementById("pdPrice").textContent = `₹${price.toLocaleString("en-IN")}`;
+    const mrpEl = document.getElementById("pdMrp");
+    const discEl = document.getElementById("pdDiscount");
+    if (mrp > price) {
+      mrpEl.textContent = `₹${mrp.toLocaleString("en-IN")}`;
+      const pct = Math.round(((mrp - price) / mrp) * 100);
+      discEl.textContent = `${pct}% OFF`;
+      discEl.classList.remove("hidden");
+    } else {
+      mrpEl.classList.add("hidden");
+    }
+
+    document.getElementById("pdDescription").textContent =
+      data.description || "Premium quality pet care essential curated by AlphaTails Tirupati.";
+    document.getElementById("pdSku").textContent = data.sku || "N/A";
+    document.getElementById("pdWeight").textContent = data.weight || "Standard";
+    document.getElementById("pdMfd").textContent = formatDateDisplay(data.mfd_date);
+    document.getElementById("pdExp").textContent = formatDateDisplay(data.exp_date);
+    document.getElementById("pdPetType").textContent = data.pet_type || data.pet_category || "All Pets";
+
+    const stockCount = data.stock !== undefined ? Number(data.stock) : Number(data.stock_quantity || 0);
+    const stockEl = document.getElementById("pdStock");
+    if (stockCount > 0) {
+      stockEl.textContent = `In Stock (${stockCount})`;
+    } else {
+      stockEl.textContent = "Out of Stock";
+      stockEl.className = "text-sm font-extrabold text-red-600";
+    }
+
+    document.getElementById("pdAddToCartBtn")?.addEventListener("click", () => addProductToCart(false));
+    document.getElementById("pdBuyNowBtn")?.addEventListener("click", () => addProductToCart(true));
+
+    if (loadingEl) loadingEl.classList.add("hidden");
+    if (cardEl) cardEl.classList.remove("hidden");
+  } catch (err) {
+    if (loadingEl) loadingEl.classList.add("hidden");
+    if (errorTextEl) errorTextEl.textContent = err.message || "Could not load product.";
+    if (errorEl) errorEl.classList.remove("hidden");
+  }
+});

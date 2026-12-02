@@ -1,0 +1,108 @@
+import { createLogger, redactSensitive } from "../_lib/logger.js";
+import { verifyAdminAuth } from "./upload-image.js";
+
+function jsonResponse(payload, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    }
+  });
+}
+
+const ALLOWED_LEVELS = new Set(["info", "warn", "error"]);
+
+/**
+ * POST /api/log — Receive client-side error/event reports and persist warnings/errors.
+ */
+export async function onRequestPost(context) {
+  const { request, env } = context;
+
+  let body;
+  try {
+    const raw = await request.text();
+    if (!raw || raw.length > 8192) {
+      return jsonResponse({ ok: false, error: "INVALID_LOG_PAYLOAD" }, 400);
+    }
+    body = JSON.parse(raw);
+  } catch (_) {
+    return jsonResponse({ ok: false, error: "MALFORMED_JSON" }, 400);
+  }
+
+  const level = ALLOWED_LEVELS.has(body?.level) ? body.level : "error";
+  const event = typeof body?.event === "string" ? body.event.trim().slice(0, 80) : "CLIENT_ERROR";
+  const message = typeof body?.message === "string" ? body.message.trim().slice(0, 500) : "";
+  const pageUrl = typeof body?.pageUrl === "string" ? body.pageUrl.trim().slice(0, 300) : null;
+  const meta = body?.meta && typeof body.meta === "object" ? redactSensitive(body.meta) : {};
+
+  if (!message) {
+    return jsonResponse({ ok: false, error: "MESSAGE_REQUIRED" }, 400);
+  }
+
+  const logger = createLogger({ env, waitUntil: context.waitUntil }, "/api/log");
+  const entry =
+    level === "error"
+      ? logger.error(event, message, meta, { source: "client", pageUrl })
+      : level === "warn"
+      ? logger.warn(event, message, meta, { source: "client", pageUrl })
+      : logger.info(event, message, meta, { source: "client", pageUrl });
+
+  return jsonResponse({ ok: true, requestId: entry.requestId }, 200);
+}
+
+/**
+ * GET /api/log — Admin-only endpoint to inspect recent logs from Supabase public.app_logs.
+ */
+export async function onRequestGet(context) {
+  const { request, env } = context;
+
+  const authCheck = await verifyAdminAuth(request, env);
+  if (!authCheck.authorized) {
+    return jsonResponse(
+      {
+        ok: false,
+        error: "UNAUTHORIZED_ADMIN_REQUIRED",
+        reason: authCheck.reason
+      },
+      authCheck.status || 401
+    );
+  }
+
+  const supabaseUrl = typeof env.SUPABASE_URL === "string" ? env.SUPABASE_URL.trim().replace(/\/+$/, "") : "";
+  const serviceKey = typeof env.SUPABASE_SERVICE_ROLE_KEY === "string" ? env.SUPABASE_SERVICE_ROLE_KEY.trim() : "";
+
+  if (!supabaseUrl || !serviceKey) {
+    return jsonResponse({ ok: false, error: "SUPABASE_NOT_CONFIGURED" }, 503);
+  }
+
+  const url = new URL(request.url);
+  const levelFilter = url.searchParams.get("level");
+  const limitRaw = parseInt(url.searchParams.get("limit") || "50", 10);
+  const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(limitRaw, 1), 200) : 50;
+
+  let queryUrl = `${supabaseUrl}/rest/v1/app_logs?select=*&order=created_at.desc&limit=${limit}`;
+  if (levelFilter && ALLOWED_LEVELS.has(levelFilter)) {
+    queryUrl += `&level=eq.${encodeURIComponent(levelFilter)}`;
+  }
+
+  try {
+    const res = await fetch(queryUrl, {
+      method: "GET",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`
+      }
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => `HTTP ${res.status}`);
+      return jsonResponse({ ok: false, error: "LOG_FETCH_FAILED", message: errText }, 502);
+    }
+
+    const logs = await res.json().catch(() => []);
+    return jsonResponse({ ok: true, count: logs.length, logs }, 200);
+  } catch (err) {
+    return jsonResponse({ ok: false, error: "LOG_FETCH_ERROR", message: err.message }, 500);
+  }
+}

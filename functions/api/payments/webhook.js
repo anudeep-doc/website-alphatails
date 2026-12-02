@@ -1,3 +1,4 @@
+import { createLogger } from "../../_lib/logger.js";
 import { getCashfreeConfig, jsonResponse, sendOrderSmsOnceForPaidOrder, updateSupabaseOrderStatus } from "./_shared.js";
 
 /**
@@ -46,6 +47,7 @@ export async function computeCashfreeSignature(secretKey, timestamp, rawBody) {
  */
 export async function onRequestPost(context) {
   const { request, env } = context;
+  const log = createLogger(context, "/api/payments/webhook");
 
   const config = getCashfreeConfig(env);
   if (!config.configured) {
@@ -162,7 +164,7 @@ export async function onRequestPost(context) {
       200
     );
   } catch (err) {
-    console.error("[CASHFREE_WEBHOOK_ERROR]", err.message);
+    log.error("WEBHOOK_PROCESSING_ERROR", err.message);
     return jsonResponse(
       {
         ok: false,

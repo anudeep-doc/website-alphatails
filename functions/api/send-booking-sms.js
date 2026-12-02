@@ -1,3 +1,5 @@
+import { createLogger } from "../_lib/logger.js";
+
 /**
  * Create a Web Standard JSON Response.
  */
@@ -143,6 +145,7 @@ function generateBookingRef() {
  */
 export async function onRequestPost(context) {
   const { request, env } = context;
+  const log = createLogger(context, "/api/send-booking-sms");
 
   let body;
   try {
@@ -246,9 +249,10 @@ export async function onRequestPost(context) {
     const data = await twilioRes.json().catch(() => ({}));
 
     if (!twilioRes.ok) {
-      console.error(
-        `[TWILIO/DISPATCH_ERROR] HTTP=${twilioRes.status} code=${data.code || "unknown"} message=${data.message || "unknown"}`
-      );
+      log.error("TWILIO_DISPATCH_FAILED", data.message || `HTTP ${twilioRes.status}`, {
+        twilioStatus: twilioRes.status,
+        twilioCode: data.code || null
+      });
       return jsonResponse(
         {
           ok: false,

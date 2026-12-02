@@ -45,6 +45,7 @@
             <li><a href="#" data-admin-tab="orders-tab"><i class="fa-solid fa-bag-shopping"></i> Customer Orders</a></li>
             <li><a href="#" data-admin-tab="delivery-tab"><i class="fa-solid fa-truck-fast"></i> Delivery & KM Pricing</a></li>
             <li><a href="#" data-admin-tab="shop-tab"><i class="fa-solid fa-store"></i> Live Shop Preview</a></li>
+            <li><a href="#" data-admin-tab="logs-tab"><i class="fa-solid fa-bug"></i> System Logs</a></li>
             <li style="margin-top: 12px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 12px;"><a href="/"><i class="fa-solid fa-house"></i> View Website</a></li>
         </ul>
     </aside>
@@ -614,6 +615,51 @@
                         </thead>
                         <tbody id="dispatch-locations-table-body">
                             <!-- Dynamically rendered via renderDispatchLocations() in admin.js -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 8: SYSTEM LOGS & ERROR MONITOR -->
+        <section id="logs-tab" class="tab-section">
+            <div class="stat-card" style="padding: 24px; border-radius: 16px; border: 1px solid var(--border); background: #ffffff;">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px;">
+                    <div>
+                        <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--navy); margin-bottom: 4px; display: flex; align-items: center; gap: 10px;">
+                            <i class="fa-solid fa-bug" style="color: var(--primary);"></i>
+                            <span>System Logs &amp; Error Monitor</span>
+                        </h3>
+                        <p style="font-size: 0.84rem; color: var(--text-muted); margin: 0;">
+                            Live frontend JS errors, API failures, SMS/Payment warnings, and R2 sync logs from Supabase <code>app_logs</code>.
+                        </p>
+                    </div>
+                    <div style="display: flex; gap: 10px; align-items: center;">
+                        <select id="logsLevelFilter" style="padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.85rem; font-weight: 600;">
+                            <option value="">All Levels</option>
+                            <option value="error">Errors Only</option>
+                            <option value="warn">Warnings Only</option>
+                            <option value="info">Info Only</option>
+                        </select>
+                        <button type="button" id="refreshLogsBtn" class="btn-confirm" style="display: flex; align-items: center; gap: 6px; padding: 9px 14px; font-size: 0.85rem; border-radius: 8px;">
+                            <i class="fa-solid fa-rotate"></i> Refresh
+                        </button>
+                    </div>
+                </div>
+
+                <div class="table-container" style="box-shadow: none; border: 1px solid var(--border); border-radius: 12px; overflow-x: auto;">
+                    <table style="width: 100%; border-collapse: collapse; min-width: 760px;">
+                        <thead>
+                            <tr style="background: #f8fafc; border-bottom: 1px solid var(--border);">
+                                <th style="padding: 12px 14px; text-align: left; font-size: 0.76rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700;">Time (IST)</th>
+                                <th style="padding: 12px 14px; text-align: left; font-size: 0.76rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700;">Level</th>
+                                <th style="padding: 12px 14px; text-align: left; font-size: 0.76rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700;">Source / Route</th>
+                                <th style="padding: 12px 14px; text-align: left; font-size: 0.76rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700;">Event &amp; Message</th>
+                                <th style="padding: 12px 14px; text-align: left; font-size: 0.76rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700;">Details</th>
+                            </tr>
+                        </thead>
+                        <tbody id="system-logs-table-body">
+                            <tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 24px;">Click Refresh or open this tab to load logs.</td></tr>
                         </tbody>
                     </table>
                 </div>

@@ -7,6 +7,61 @@
  * - Dynamic Header UI (Login button, Customer Account, Admin Portal Badge)
  */
 
+// Global Client Error & Event Logger -> POST /api/log
+(function initAlphaLogger() {
+    if (typeof window === 'undefined' || window.alphaLog) return;
+    let sentCount = 0;
+    const MAX_LOGS_PER_PAGE = 15;
+
+    function sendClientLog(level, event, message, meta = {}) {
+        if (sentCount >= MAX_LOGS_PER_PAGE) return;
+        sentCount += 1;
+        try {
+            const payload = JSON.stringify({
+                level,
+                event: String(event || 'CLIENT_EVENT').slice(0, 80),
+                message: String(message || 'Unknown error').slice(0, 500),
+                pageUrl: window.location.pathname + window.location.search,
+                meta
+            });
+            if (navigator.sendBeacon) {
+                const blob = new Blob([payload], { type: 'application/json' });
+                navigator.sendBeacon('/api/log', blob);
+            } else {
+                fetch('/api/log', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: payload,
+                    keepalive: true
+                }).catch(() => {});
+            }
+        } catch (_) {}
+    }
+
+    window.alphaLog = {
+        info: (event, message, meta) => sendClientLog('info', event, message, meta),
+        warn: (event, message, meta) => sendClientLog('warn', event, message, meta),
+        error: (event, message, meta) => sendClientLog('error', event, message, meta)
+    };
+
+    window.addEventListener('error', (ev) => {
+        if (!ev || !ev.message) return;
+        sendClientLog('error', 'UNCAUGHT_JS_ERROR', ev.message, {
+            filename: ev.filename || '',
+            lineno: ev.lineno || 0,
+            colno: ev.colno || 0
+        });
+    });
+
+    window.addEventListener('unhandledrejection', (ev) => {
+        const reason = ev?.reason;
+        const msg = reason?.message || (typeof reason === 'string' ? reason : 'Unhandled promise rejection');
+        sendClientLog('error', 'UNHANDLED_REJECTION', msg, {
+            stack: reason?.stack ? String(reason.stack).slice(0, 300) : ''
+        });
+    });
+})();
+
 // Global Supabase client initialization via server /api/config (Zero Hardcoded Keys)
 let _supabaseInitPromise = null;
 

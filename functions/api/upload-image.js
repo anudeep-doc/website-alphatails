@@ -1,3 +1,5 @@
+import { createLogger } from "../_lib/logger.js";
+
 const ALLOWED_MIMES = new Set([
   "image/jpeg",
   "image/png",
@@ -247,6 +249,7 @@ async function parseUploadPayload(request) {
  */
 export async function onRequestPost(context) {
   const { request, env } = context;
+  const log = createLogger(context, "/api/upload-image");
 
   // 1. Authenticate caller as verified admin
   const authCheck = await verifyAdminAuth(request, env);
@@ -407,6 +410,7 @@ export async function onRequestPost(context) {
 
       if (!patchRes.ok) {
         const errText = await patchRes.text().catch(() => `HTTP ${patchRes.status}`);
+        log.error("SUPABASE_SYNC_FAILED", errText, { table: targetTable, recordId: targetRecordId, objectKey });
         await env.R2_BUCKET.delete(objectKey).catch(() => {});
         return jsonResponse(
           {

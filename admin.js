@@ -78,6 +78,10 @@ function switchTab(tabId, event) {
         const titleEl = document.getElementById('page-title');
         if (titleEl) titleEl.innerText = event.currentTarget.innerText.trim();
     }
+
+    if (tabId === 'logs-tab' && typeof loadSystemLogs === 'function') {
+        loadSystemLogs();
+    }
 }
 
 // Attach all static & delegated listeners for Admin Portal (Zero Inline Handlers for Strict CSP)
@@ -90,6 +94,11 @@ function attachAdminEventListeners() {
             switchTab(tabId, e);
         });
     });
+
+    const refreshLogsBtn = document.getElementById('refreshLogsBtn');
+    const logsLevelFilter = document.getElementById('logsLevelFilter');
+    if (refreshLogsBtn) refreshLogsBtn.addEventListener('click', () => loadSystemLogs());
+    if (logsLevelFilter) logsLevelFilter.addEventListener('change', () => loadSystemLogs());
 
     // 2. Admin Logout
     const adminLogoutBtn = document.getElementById('adminLogoutBtn');
@@ -3052,4 +3061,70 @@ window.getDispatchLocations = function(onlyActive = true) {
 window.getAllDispatchLocations = function() {
     return window.getDispatchLocations(false);
 };
+
+// ==============================================================================
+// SYSTEM LOGS & ERROR MONITOR (Projected from /api/log -> public.app_logs)
+// ==============================================================================
+async function loadSystemLogs() {
+    const tbody = document.getElementById('system-logs-table-body');
+    const filterEl = document.getElementById('logsLevelFilter');
+    if (!tbody) return;
+
+    const level = filterEl ? filterEl.value : '';
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 20px;"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Loading system logs...</td></tr>`;
+
+    try {
+        const token = await getAdminAuthToken();
+        if (!token) {
+            tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--danger); padding: 20px;">Admin session token missing. Please sign in again.</td></tr>`;
+            return;
+        }
+
+        const query = new URLSearchParams({ limit: '100' });
+        if (level) query.set('level', level);
+
+        const res = await fetch(`/api/log?${query.toString()}`, {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${token}` }
+        });
+        const data = await res.json().catch(() => ({}));
+
+        if (!res.ok || !data.ok) {
+            throw new Error(data.message || data.error || `HTTP ${res.status}`);
+        }
+
+        const logs = Array.isArray(data.logs) ? data.logs : [];
+        if (logs.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 24px;">No logs recorded yet.</td></tr>`;
+            return;
+        }
+
+        tbody.innerHTML = logs.map((row) => {
+            const safeTime = row.created_at
+                ? new Date(row.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'short', timeStyle: 'short' })
+                : '-';
+            const lvl = String(row.level || 'info').toLowerCase();
+            const badgeStyle = lvl === 'error'
+                ? 'background:#fee2e2;color:#b91c1c;'
+                : (lvl === 'warn' ? 'background:#fef3c7;color:#b45309;' : 'background:#e0f2fe;color:#0369a1;');
+            const sourceRoute = escapeHtml([row.source, row.route || row.page_url].filter(Boolean).join(' • ') || '-');
+            const eventName = escapeHtml(row.event || 'EVENT');
+            const msg = escapeHtml(row.message || '');
+            const metaText = escapeHtml(JSON.stringify(row.meta || {}));
+
+            return `
+                <tr style="border-bottom: 1px solid var(--border); font-size: 0.82rem;">
+                    <td style="padding: 10px 14px; white-space: nowrap; color: var(--text-muted);">${escapeHtml(safeTime)}</td>
+                    <td style="padding: 10px 14px;"><span style="padding: 3px 8px; border-radius: 6px; font-weight: 800; font-size: 0.72rem; text-transform: uppercase; ${badgeStyle}">${escapeHtml(lvl)}</span></td>
+                    <td style="padding: 10px 14px; font-family: monospace; font-size: 0.76rem;">${sourceRoute}</td>
+                    <td style="padding: 10px 14px;"><strong>${eventName}</strong><br><span style="color: var(--text-dark);">${msg}</span></td>
+                    <td style="padding: 10px 14px; font-family: monospace; font-size: 0.72rem; color: var(--text-muted); max-width: 260px; word-break: break-word;">${metaText}</td>
+                </tr>
+            `;
+        }).join('');
+    } catch (err) {
+        console.error('[SYSTEM_LOGS/LOAD_ERROR]', err);
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--danger); padding: 20px;">Could not load logs: ${escapeHtml(err.message)}</td></tr>`;
+    }
+}
 

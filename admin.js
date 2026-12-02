@@ -1092,7 +1092,7 @@ async function handleRotateEditImage() {
             dataUrl: rotated.dataUrl,
             filename: 'rotated-product.jpg',
             folder: 'products',
-            targetEntity: productId ? { table: 'products', id: productId, column: 'image' } : null
+            targetEntity: productId ? { table: 'products', recordId: productId, column: 'image_url' } : null
         });
         const publicUrl = uploadResult.url || uploadResult.publicUrl;
         if (editImgInput) editImgInput.value = publicUrl;

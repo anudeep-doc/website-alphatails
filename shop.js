@@ -589,7 +589,7 @@ function renderProducts() {
     return `
       <div class="product-card flex flex-col justify-between bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition p-0" data-card-id="${safeId}">
         <div>
-          <a href="/product?id=${safeId}" class="product-image-wrap block relative bg-white h-48 overflow-hidden flex items-center justify-center">
+          <a href="/product?id=${safeId}" class="product-image-wrap relative bg-white h-48 overflow-hidden flex items-center justify-center">
             <img src="${safeImage}" alt="${safeName}" class="w-full h-full object-contain p-2 transition-transform duration-300 hover:scale-105">
             <span class="badge-left absolute top-3 left-3 bg-[#0f766e] text-white text-xs font-bold px-2.5 py-1 rounded-full shadow">${safeBadge}</span>
             ${discount > 0 ? `<span class="badge-right absolute top-3 right-3 bg-[#D81B60] text-white text-xs font-bold px-2.5 py-1 rounded-full shadow">${discount}% OFF</span>` : ''}

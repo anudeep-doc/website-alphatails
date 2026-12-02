@@ -82,6 +82,9 @@ function switchTab(tabId, event) {
     if (tabId === 'logs-tab' && typeof loadSystemLogs === 'function') {
         loadSystemLogs();
     }
+    if (tabId === 'refunds-tab' && typeof loadRefundHistory === 'function') {
+        loadRefundHistory();
+    }
 }
 
 // Attach all static & delegated listeners for Admin Portal (Zero Inline Handlers for Strict CSP)
@@ -107,6 +110,18 @@ function attachAdminEventListeners() {
     if (csvFileInput) csvFileInput.addEventListener('change', handleCsvFileSelect);
     if (csvTemplateBtn) csvTemplateBtn.addEventListener('click', downloadCsvTemplate);
     if (csvBulkSaveBtn) csvBulkSaveBtn.addEventListener('click', handleCsvBulkSave);
+
+    // Payment Refunds Section & Confirmation Modal
+    const refundLookupBtn = document.getElementById('refundLookupBtn');
+    const refundForm = document.getElementById('refund-form');
+    const confirmRefundSubmitBtn = document.getElementById('confirmRefundSubmitBtn');
+    const cancelRefundModalBtn = document.getElementById('cancelRefundModalBtn');
+    const refreshRefundsBtn = document.getElementById('refreshRefundsBtn');
+    if (refundLookupBtn) refundLookupBtn.addEventListener('click', handleRefundLookup);
+    if (refundForm) refundForm.addEventListener('submit', handleRefundFormSubmit);
+    if (confirmRefundSubmitBtn) confirmRefundSubmitBtn.addEventListener('click', executeConfirmedRefund);
+    if (cancelRefundModalBtn) cancelRefundModalBtn.addEventListener('click', closeRefundConfirmModal);
+    if (refreshRefundsBtn) refreshRefundsBtn.addEventListener('click', loadRefundHistory);
 
     // 2. Admin Logout
     const adminLogoutBtn = document.getElementById('adminLogoutBtn');
@@ -3483,6 +3498,235 @@ async function handleCsvBulkSave() {
             saveBtn.disabled = false;
             saveBtn.innerHTML = originalHtml;
         }
+    }
+}
+
+// ==========================================
+// PAYMENT REFUNDS (ADMIN ONLY + CONFIRMATION)
+// ==========================================
+let pendingRefundPayload = null;
+
+async function handleRefundLookup() {
+    const typeEl = document.getElementById('refund-source-type');
+    const idEl = document.getElementById('refund-source-id');
+    const infoEl = document.getElementById('refund-lookup-info');
+    const sourceType = typeEl ? typeEl.value : 'shopping';
+    const sourceId = idEl ? idEl.value.trim() : '';
+
+    if (!sourceId) {
+        showAdminToast('Enter an Order, Booking, or Consultation ID first.', 'error');
+        return;
+    }
+
+    try {
+        const token = await getAdminAuthToken();
+        if (!token) throw new Error('Admin session token missing.');
+
+        if (infoEl) {
+            infoEl.style.display = 'block';
+            infoEl.style.background = '#e0f2fe';
+            infoEl.style.color = '#0369a1';
+            infoEl.textContent = 'Looking up record in Supabase...';
+        }
+
+        const res = await fetch(`/api/payments/refund?lookup=${encodeURIComponent(sourceId)}&type=${encodeURIComponent(sourceType)}`, {
+            headers: { Authorization: `Bearer ${token}` }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.message || data.error || `HTTP ${res.status}`);
+
+        if (!data.found || !data.record) {
+            if (infoEl) {
+                infoEl.style.background = '#fef3c7';
+                infoEl.style.color = '#92400e';
+                infoEl.textContent = `No matching ${sourceType} record found for "${sourceId}". You can still fill customer & UPI details manually to initialize a UPI refund.`;
+            }
+            return;
+        }
+
+        const r = data.record;
+        const nameEl = document.getElementById('refund-customer-name');
+        const phoneEl = document.getElementById('refund-customer-phone');
+        const amountEl = document.getElementById('refund-amount');
+        const channelEl = document.getElementById('refund-channel');
+
+        if (nameEl && r.customerName) nameEl.value = r.customerName;
+        if (phoneEl && r.customerPhone) phoneEl.value = r.customerPhone;
+        if (amountEl && r.amount > 0) amountEl.value = r.amount;
+        if (channelEl) {
+            channelEl.value = (r.sourceType === 'shopping' && String(r.paymentMethod).toUpperCase() === 'ONLINE')
+                ? 'cashfree'
+                : 'upi';
+        }
+
+        if (infoEl) {
+            infoEl.style.background = '#dcfce7';
+            infoEl.style.color = '#166534';
+            infoEl.textContent = `Found ${r.sourceType.toUpperCase()} (${r.sourceId}) • ${r.customerName} • ₹${r.amount} • Method: ${r.paymentMethod} • Status: ${r.paymentStatus || r.status}`;
+        }
+    } catch (err) {
+        if (infoEl) {
+            infoEl.style.display = 'block';
+            infoEl.style.background = '#fee2e2';
+            infoEl.style.color = '#dc2626';
+            infoEl.textContent = `Lookup failed: ${err.message}`;
+        }
+    }
+}
+
+function handleRefundFormSubmit(event) {
+    event.preventDefault();
+
+    const sourceType = document.getElementById('refund-source-type')?.value || 'shopping';
+    const sourceId = document.getElementById('refund-source-id')?.value.trim() || '';
+    const customerName = document.getElementById('refund-customer-name')?.value.trim() || '';
+    const customerPhone = document.getElementById('refund-customer-phone')?.value.trim() || '';
+    const refundAmount = Number(document.getElementById('refund-amount')?.value || 0);
+    const refundChannel = document.getElementById('refund-channel')?.value || 'auto';
+    const upiId = document.getElementById('refund-upi-id')?.value.trim() || '';
+    const transactionRef = document.getElementById('refund-txn-ref')?.value.trim() || '';
+    const reason = document.getElementById('refund-reason')?.value.trim() || '';
+
+    if (!sourceId || !customerName || !Number.isFinite(refundAmount) || refundAmount <= 0 || !reason) {
+        showAdminToast('Please fill ID, customer name, valid refund amount, and reason.', 'error');
+        return;
+    }
+
+    if (refundChannel === 'upi' && !upiId) {
+        showAdminToast('Please enter the customer UPI ID for a UPI account refund.', 'error');
+        return;
+    }
+
+    pendingRefundPayload = {
+        sourceType,
+        sourceId,
+        customerName,
+        customerPhone,
+        refundAmount,
+        refundChannel,
+        upiId,
+        transactionRef,
+        reason
+    };
+
+    const summaryEl = document.getElementById('refund-confirm-summary');
+    if (summaryEl) {
+        summaryEl.innerHTML = `
+            <div><strong>Category:</strong> ${escapeHtml(sourceType.toUpperCase())}</div>
+            <div><strong>ID / Reference:</strong> <code>${escapeHtml(sourceId)}</code></div>
+            <div><strong>Customer:</strong> ${escapeHtml(customerName)} ${customerPhone ? `(${escapeHtml(customerPhone)})` : ''}</div>
+            <div><strong>Refund Amount:</strong> <span style="color:#0f766e;font-weight:800;">₹${refundAmount.toLocaleString('en-IN')}</span></div>
+            <div><strong>Channel:</strong> ${escapeHtml(refundChannel.toUpperCase())}${upiId ? ` • UPI: <code>${escapeHtml(upiId)}</code>` : ''}</div>
+            ${transactionRef ? `<div><strong>Transaction / UTR Ref:</strong> <code>${escapeHtml(transactionRef)}</code></div>` : ''}
+            <div><strong>Reason:</strong> ${escapeHtml(reason)}</div>
+        `;
+    }
+
+    const modal = document.getElementById('refund-confirm-modal');
+    if (modal) modal.style.display = 'flex';
+}
+
+function closeRefundConfirmModal() {
+    const modal = document.getElementById('refund-confirm-modal');
+    if (modal) modal.style.display = 'none';
+}
+
+async function executeConfirmedRefund() {
+    if (!pendingRefundPayload) return;
+
+    const btn = document.getElementById('confirmRefundSubmitBtn');
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Initializing...';
+    }
+
+    try {
+        const token = await getAdminAuthToken();
+        if (!token) throw new Error('Admin session token missing.');
+
+        const res = await fetch('/api/payments/refund', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify({
+                ...pendingRefundPayload,
+                confirmed: true
+            })
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+            throw new Error(data.message || data.error || `HTTP ${res.status}`);
+        }
+
+        closeRefundConfirmModal();
+        pendingRefundPayload = null;
+        document.getElementById('refund-form')?.reset();
+        const infoEl = document.getElementById('refund-lookup-info');
+        if (infoEl) infoEl.style.display = 'none';
+
+        showAdminToast(`✅ Refund ${data.refund?.refund_ref || ''} initialized successfully!`, 'success', 5000);
+        await loadRefundHistory();
+    } catch (err) {
+        console.error('[REFUND/INIT_ERROR]', err);
+        showAdminToast('Refund failed: ' + err.message, 'error', 6500);
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = origHtml;
+        }
+    }
+}
+
+async function loadRefundHistory() {
+    const tbody = document.getElementById('refunds-table-body');
+    if (!tbody) return;
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 20px;"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Loading refund history...</td></tr>`;
+
+    try {
+        const token = await getAdminAuthToken();
+        if (!token) throw new Error('Admin session token missing.');
+
+        const res = await fetch('/api/payments/refund', {
+            headers: { Authorization: `Bearer ${token}` }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.message || data.error || `HTTP ${res.status}`);
+
+        const rows = Array.isArray(data.refunds) ? data.refunds : [];
+        if (rows.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 24px;">No refunds initialized yet.</td></tr>`;
+            return;
+        }
+
+        tbody.innerHTML = rows.map((r) => {
+            const dt = r.created_at
+                ? new Date(r.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'short', timeStyle: 'short' })
+                : '-';
+            const gwInfo = r.gateway === 'cashfree'
+                ? `Cashfree (${escapeHtml(r.gateway_refund_id || r.refund_ref)})`
+                : `UPI: ${escapeHtml(r.upi_id || '-')}${r.transaction_ref ? `<br><small>UTR: ${escapeHtml(r.transaction_ref)}</small>` : ''}`;
+            const statusColor = r.status === 'Completed'
+                ? 'background:#dcfce7;color:#166534;'
+                : 'background:#e0f2fe;color:#0369a1;';
+
+            return `
+                <tr style="border-bottom: 1px solid var(--border); font-size: 0.82rem;">
+                    <td style="padding: 10px 12px; white-space: nowrap; color: var(--text-muted);">${escapeHtml(dt)}</td>
+                    <td style="padding: 10px 12px; font-family: monospace; font-weight: 700;">${escapeHtml(r.refund_ref)}</td>
+                    <td style="padding: 10px 12px;"><strong>${escapeHtml(String(r.source_type || '').toUpperCase())}</strong><br><code>${escapeHtml(r.source_id)}</code></td>
+                    <td style="padding: 10px 12px;">${escapeHtml(r.customer_name || '-')}<br><small>${escapeHtml(r.customer_phone || '')}</small></td>
+                    <td style="padding: 10px 12px; font-weight: 800; color: #0f766e;">₹${Number(r.refund_amount || 0).toLocaleString('en-IN')}</td>
+                    <td style="padding: 10px 12px;">${gwInfo}</td>
+                    <td style="padding: 10px 12px;"><span style="padding: 3px 8px; border-radius: 6px; font-weight: 700; font-size: 0.74rem; ${statusColor}">${escapeHtml(r.status || 'Initialized')}</span></td>
+                </tr>
+            `;
+        }).join('');
+    } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--danger); padding: 20px;">Could not load refunds: ${escapeHtml(err.message)}</td></tr>`;
     }
 }
 

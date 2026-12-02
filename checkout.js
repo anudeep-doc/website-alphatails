@@ -896,6 +896,31 @@ async function prefillUserProfile() {
   }
 }
 
+function saveCheckoutDraft(fields) {
+  try {
+    localStorage.setItem("alphatails_checkout_draft", JSON.stringify(fields));
+  } catch (_) {}
+}
+
+function restoreCheckoutDraft() {
+  try {
+    const raw = localStorage.getItem("alphatails_checkout_draft");
+    if (!raw) return;
+    const draft = JSON.parse(raw);
+    const map = {
+      customerFullName: draft.name,
+      customerPhone: draft.phone,
+      customerAddress: draft.address,
+      customerCity: draft.city,
+      customerPincode: draft.pincode
+    };
+    Object.entries(map).forEach(([id, val]) => {
+      const el = document.getElementById(id);
+      if (el && val && !el.value) el.value = val;
+    });
+  } catch (_) {}
+}
+
 // Submit & Place Order
 async function handlePlaceOrder() {
   const nameInput = document.getElementById("customerFullName");
@@ -937,6 +962,13 @@ async function handlePlaceOrder() {
     showAlert("Please enter a valid 6-digit postal pincode.");
     if (pincodeInput) pincodeInput.focus();
     return;
+  }
+
+  saveCheckoutDraft({ name, phone, address, city, pincode, paymentMethod: selectedPaymentMethod });
+
+  if (typeof requireCustomerLogin === "function") {
+    const loggedInUser = await requireCustomerLogin();
+    if (!loggedInUser) return;
   }
 
   // Pincode normalization and Beyond 517501 detection
@@ -1378,4 +1410,5 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   await prefillUserProfile();
+  restoreCheckoutDraft();
 });

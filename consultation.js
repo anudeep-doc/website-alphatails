@@ -16,6 +16,21 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // Restore saved consultation draft after login/signup redirect
+  try {
+    const rawDraft = localStorage.getItem('alphatails_consult_draft');
+    if (rawDraft) {
+      const draft = JSON.parse(rawDraft);
+      if (draft.service) openBookingModal(draft.service);
+      const ownerEl = document.getElementById('consultOwnerName');
+      const phoneEl = document.getElementById('consultPhone');
+      const dateEl = document.getElementById('consultDate');
+      if (ownerEl && draft.ownerName) ownerEl.value = draft.ownerName;
+      if (phoneEl && draft.phone) phoneEl.value = draft.phone;
+      if (dateEl && draft.preferredDate) dateEl.value = draft.preferredDate;
+    }
+  } catch (_) {}
+
   // Close mobile menu when clicking a link inside it
   const mobileLinks = document.querySelectorAll('#mobileNav a');
   mobileLinks.forEach(link => {
@@ -113,6 +128,18 @@ async function handleBookingSubmit(e) {
   const phone = document.getElementById('consultPhone')?.value || '';
   const preferredDate = document.getElementById('consultDate')?.value || new Date().toISOString().split('T')[0];
   const service = document.getElementById('selectedService')?.value || 'General Consultation';
+
+  try {
+    localStorage.setItem('alphatails_consult_draft', JSON.stringify({
+      ownerName, phone, preferredDate, service
+    }));
+  } catch (_) {}
+
+  if (typeof requireCustomerLogin === 'function') {
+    const loggedInUser = await requireCustomerLogin();
+    if (!loggedInUser) return;
+  }
+
   const consultRef = 'DOC-' + Math.floor(100000 + Math.random() * 900000);
 
   // 1. Save to Supabase doctor_consultations
@@ -173,6 +200,7 @@ async function handleBookingSubmit(e) {
     console.warn('localStorage consultation backup failed:', lsErr);
   }
 
+  try { localStorage.removeItem('alphatails_consult_draft'); } catch (_) {}
   closeBookingModal();
   showToast(`Doctor consultation booked successfully! (Ref: ${consultRef}). Our team will contact you shortly.`);
   e.target.reset();

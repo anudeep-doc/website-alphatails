@@ -248,8 +248,12 @@ async function requireCustomerLogin() {
 
         const rawPath = window.location.pathname.replace(/\.html$/, '').replace(/\/+$/, '') || '/';
         const cleanPage = rawPath === '/index' ? '/' : rawPath;
-        const redirectParam = encodeURIComponent(cleanPage + (window.location.search || ''));
-        const reasonParam = cleanPage.includes('booking') ? '&reason=booking' : '';
+        const targetPage = cleanPage === '/shop' ? '/checkout' : cleanPage;
+        const redirectParam = encodeURIComponent(targetPage + (window.location.search || ''));
+        let reasonParam = '';
+        if (cleanPage.includes('booking')) reasonParam = '&reason=booking';
+        else if (cleanPage.includes('checkout') || cleanPage.includes('shop')) reasonParam = '&reason=checkout';
+        else if (cleanPage.includes('consultation')) reasonParam = '&reason=consultation';
         window.location.href = `/login?redirect=${redirectParam}${reasonParam}`;
         return null;
     }

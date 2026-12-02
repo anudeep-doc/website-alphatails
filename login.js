@@ -119,24 +119,50 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const serviceName = bookingDraft?.service ? ` for "${escapeHtml(bookingDraft.service)}"` : '';
                 noticeText.textContent = `Please sign in or create an account to confirm your appointment${serviceName}. We've preserved your filled details so you can continue immediately.`;
             }
+        } else if (redirectReason === 'checkout' || redirectTarget.includes('/checkout') || redirectTarget.includes('/shop')) {
+            if (noticeTitle) noticeTitle.textContent = 'Order Details Saved!';
+            if (noticeText) {
+                noticeText.textContent = 'Please sign in or create an account to complete your order. Your cart and delivery details are preserved.';
+            }
+        } else if (redirectReason === 'consultation' || redirectTarget.includes('/consultation')) {
+            if (noticeTitle) noticeTitle.textContent = 'Consultation Details Saved!';
+            if (noticeText) {
+                noticeText.textContent = 'Please sign in or create an account to confirm your vet consultation. Your filled details are preserved.';
+            }
         }
 
-        if (bookingDraft) {
+        let activeDraft = bookingDraft;
+        if (!activeDraft && (redirectReason === 'checkout' || redirectTarget.includes('/checkout'))) {
+            try {
+                const raw = localStorage.getItem('alphatails_checkout_draft');
+                if (raw) activeDraft = JSON.parse(raw);
+            } catch (_) {}
+        } else if (!activeDraft && (redirectReason === 'consultation' || redirectTarget.includes('/consultation'))) {
+            try {
+                const raw = localStorage.getItem('alphatails_consult_draft');
+                if (raw) {
+                    const c = JSON.parse(raw);
+                    activeDraft = { name: c.ownerName, phone: c.phone };
+                }
+            } catch (_) {}
+        }
+
+        if (activeDraft) {
             const idInput = document.getElementById('authIdentifier');
             const nameInput = document.getElementById('authName');
             const phoneInput = document.getElementById('authPhone');
             const emailInput = document.getElementById('authEmail');
-            if (idInput && !idInput.value && (bookingDraft.phone || bookingDraft.email)) {
-                idInput.value = bookingDraft.phone || bookingDraft.email;
+            if (idInput && !idInput.value && (activeDraft.phone || activeDraft.email)) {
+                idInput.value = activeDraft.phone || activeDraft.email;
             }
-            if (nameInput && !nameInput.value && bookingDraft.name) {
-                nameInput.value = bookingDraft.name;
+            if (nameInput && !nameInput.value && activeDraft.name) {
+                nameInput.value = activeDraft.name;
             }
-            if (phoneInput && !phoneInput.value && bookingDraft.phone) {
-                phoneInput.value = bookingDraft.phone;
+            if (phoneInput && !phoneInput.value && activeDraft.phone) {
+                phoneInput.value = activeDraft.phone;
             }
-            if (emailInput && !emailInput.value && bookingDraft.email) {
-                emailInput.value = bookingDraft.email;
+            if (emailInput && !emailInput.value && activeDraft.email) {
+                emailInput.value = activeDraft.email;
             }
         }
 

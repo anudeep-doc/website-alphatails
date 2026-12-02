@@ -1391,6 +1391,27 @@ async function handleOrderSubmit(e) {
     return;
   }
 
+  const name = document.getElementById("cName")?.value.trim() || "";
+  const phone = document.getElementById("cPhone")?.value.trim() || "";
+  const address = document.getElementById("cAddress")?.value.trim() || "";
+  const city = document.getElementById("cCity")?.value.trim() || "Tirupati";
+  const pincode = document.getElementById("cPincode")?.value.trim() || "";
+  const paymentMethod = document.getElementById("orderPaymentMethod")?.value || "COD";
+
+  // Save cart, location, and checkout draft before requiring customer login/signup
+  try {
+    localStorage.setItem('alphatails_cart', JSON.stringify(cartItems));
+    localStorage.setItem('alphatails_customer_loc', JSON.stringify(customerLocation));
+    localStorage.setItem('alphatails_checkout_draft', JSON.stringify({
+      name, phone, address, city, pincode, paymentMethod
+    }));
+  } catch (_) {}
+
+  if (typeof requireCustomerLogin === "function") {
+    const loggedInUser = await requireCustomerLogin();
+    if (!loggedInUser) return;
+  }
+
   const submitBtn = document.getElementById("placeOrderBtn");
   const statusMsg = document.getElementById("orderStatusMsg");
 
@@ -1398,13 +1419,6 @@ async function handleOrderSubmit(e) {
     submitBtn.disabled = true;
     submitBtn.textContent = "Placing Order...";
   }
-
-  const name = document.getElementById("cName")?.value.trim() || "";
-  const phone = document.getElementById("cPhone")?.value.trim() || "";
-  const address = document.getElementById("cAddress")?.value.trim() || "";
-  const city = document.getElementById("cCity")?.value.trim() || "Tirupati";
-  const pincode = document.getElementById("cPincode")?.value.trim() || "";
-  const paymentMethod = document.getElementById("orderPaymentMethod")?.value || "COD";
 
   const cleanPin = pincode.replace(/\s+/g, "");
   const isBeyond517501 = cleanPin !== "517501";

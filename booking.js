@@ -337,6 +337,18 @@ function selectCategory(category) {
     document.getElementById('step2Badge').className = "w-8 h-8 mx-auto rounded-full bg-[#0f766e] text-white font-bold flex items-center justify-center text-sm shadow-sm";
     document.getElementById('step2Text').className = "text-xs font-bold text-[#023047] uppercase tracking-wider";
 
+    const categoryIconMap = {
+        'Deworming': 'fa-capsules text-[#00796B]',
+        'Tick Treatment': 'fa-bug text-red-600',
+        'Vaccination': 'fa-shield-dog text-sky-600',
+        'Grooming': 'fa-scissors text-[#D81B60]',
+        'Bathing & Drying': 'fa-shower text-teal-600',
+        'Premium & Medicated Bathing': 'fa-pump-soap text-teal-700',
+        'Spa': 'fa-spa text-purple-600',
+        'Hygiene': 'fa-notes-medical text-amber-600'
+    };
+    const parentIcon = categoryIconMap[category] || 'fa-paw text-teal-600';
+
     if (category === 'Grooming') {
         header.innerText = `Step 2: Select Breed Size for Grooming`;
         const sizes = Object.keys(packageData['Grooming'].sizes);
@@ -345,34 +357,20 @@ function selectCategory(category) {
         sizes.forEach(size => {
             const btn = document.createElement('div');
             btn.className = "sub-item p-4 rounded-xl border border-slate-200 hover:border-[#0f766e] hover:bg-slate-50 cursor-pointer flex items-center justify-between transition bg-pink-50/40";
-            btn.innerHTML = `<span class="font-extrabold text-sm text-[#D81B60]"><i class="fa-solid ${breedIcons[size] || 'fa-paw'} mr-2 text-base"></i>${size}</span><span class="text-xs font-bold text-slate-500">View Packages <i class="fa-solid fa-chevron-right ml-1"></i></span>`;
+            btn.innerHTML = `<span class="font-extrabold text-sm text-[#D81B60]"><i class="fa-solid ${breedIcons[size] || parentIcon} mr-2 text-base"></i>${size}</span><span class="text-xs font-bold text-slate-500">View Packages <i class="fa-solid fa-chevron-right ml-1"></i></span>`;
             btn.onclick = () => showGroomingPackages(size);
             grid.appendChild(btn);
         });
     } else if (packageData[category].hasSubCats) {
-        header.innerText = `Step 2: Select Bathing Type for ${category}`;
+        const isBathing = category.toLowerCase().includes('bathing');
+        header.innerText = isBathing ? `Step 2: Select Bathing Type for ${category}` : `Step 2: Select Pet Type for ${category}`;
         const subCats = Object.keys(packageData[category].subCategories);
 
         subCats.forEach(subCat => {
-            const lowerSub = subCat.toLowerCase();
-            let subIcon = 'fa-bath text-teal-600';
-            if (lowerSub.includes('tick') || lowerSub.includes('flea')) {
-                subIcon = 'fa-bug text-red-600';
-            } else if (lowerSub.includes('medicat') || lowerSub.includes('anti')) {
-                subIcon = 'fa-pump-soap text-teal-700';
-            } else if (lowerSub.includes('spa') || lowerSub.includes('massage')) {
-                subIcon = 'fa-spa text-purple-600';
-            } else if (lowerSub.includes('trim') || lowerSub.includes('cut') || lowerSub.includes('groom')) {
-                subIcon = 'fa-scissors text-[#D81B60]';
-            } else if (lowerSub.includes('board') || lowerSub.includes('stay')) {
-                subIcon = 'fa-house-chimney text-indigo-600';
-            } else if (lowerSub.includes('nail') || lowerSub.includes('paw')) {
-                subIcon = 'fa-paw text-amber-600';
-            }
             const btn = document.createElement('div');
             btn.className = "sub-item p-4 rounded-xl border border-slate-200 hover:border-[#0f766e] hover:bg-slate-50 cursor-pointer flex items-center justify-between transition bg-teal-50/30";
-            btn.innerHTML = `<span class="font-extrabold text-sm text-[#023047]"><i class="fa-solid ${subIcon} mr-2 text-base"></i>${subCat}</span><span class="text-xs font-bold text-slate-500">View Sizes <i class="fa-solid fa-chevron-right ml-1"></i></span>`;
-            btn.onclick = () => showSubCategoryPackages(category, subCat);
+            btn.innerHTML = `<span class="font-extrabold text-sm text-[#023047]"><i class="fa-solid ${parentIcon} mr-2 text-base"></i>${subCat}</span><span class="text-xs font-bold text-slate-500">View Options <i class="fa-solid fa-chevron-right ml-1"></i></span>`;
+            btn.onclick = () => showSubCategoryPackages(category, subCat, parentIcon);
             grid.appendChild(btn);
         });
     } else {
@@ -380,7 +378,7 @@ function selectCategory(category) {
         packageData[category].forEach(item => {
             const btn = document.createElement('div');
             btn.className = "sub-item p-4 rounded-xl border border-slate-200 hover:border-[#0f766e] hover:bg-slate-50 cursor-pointer flex items-center justify-between transition";
-            btn.innerHTML = `<span class="font-semibold text-sm text-slate-700">${item.name}</span><span class="price-tag font-bold text-[#0f766e]">₹${item.price}/-</span>`;
+            btn.innerHTML = `<span class="font-semibold text-sm text-slate-700"><i class="fa-solid ${parentIcon} mr-2"></i>${item.name}</span><span class="price-tag font-bold text-[#0f766e]">₹${item.price}/-</span>`;
             btn.onclick = () => selectPackage(`${category} - ${item.name}`, item.price);
             grid.appendChild(btn);
         });
@@ -409,23 +407,23 @@ function showGroomingPackages(breedSize) {
     });
 }
 
-function showSubCategoryPackages(category, subCat) {
+function showSubCategoryPackages(category, subCat, parentIcon = 'fa-paw text-teal-600') {
     const grid = document.getElementById('packageListGrid');
     const header = document.getElementById('packageHeaderTitle');
     
     grid.innerHTML = '';
-    header.innerText = `Step 2: ${subCat} Sizes`;
+    header.innerText = `Step 2: ${subCat} Packages`;
 
     const backBtn = document.createElement('div');
     backBtn.className = "col-span-full mb-1 text-xs font-bold text-[#0f766e] cursor-pointer hover:underline flex items-center gap-1";
-    backBtn.innerHTML = `<i class="fa-solid fa-arrow-left"></i> Change Bathing Type`;
+    backBtn.innerHTML = `<i class="fa-solid fa-arrow-left"></i> Change ${category} Option`;
     backBtn.onclick = () => selectCategory(category);
     grid.appendChild(backBtn);
 
     packageData[category].subCategories[subCat].forEach(item => {
         const btn = document.createElement('div');
         btn.className = "sub-item p-4 rounded-xl border border-slate-200 hover:border-[#0f766e] hover:bg-slate-50 cursor-pointer flex items-center justify-between transition";
-        btn.innerHTML = `<span class="font-semibold text-sm text-slate-700">${subCat} - ${item.name}</span><span class="price-tag font-bold text-[#0f766e]">₹${item.price}/-</span>`;
+        btn.innerHTML = `<span class="font-semibold text-sm text-slate-700"><i class="fa-solid ${parentIcon} mr-2"></i>${subCat} - ${item.name}</span><span class="price-tag font-bold text-[#0f766e]">₹${item.price}/-</span>`;
         btn.onclick = () => selectPackage(`${subCat} (${item.name})`, item.price);
         grid.appendChild(btn);
     });

@@ -354,9 +354,24 @@ function selectCategory(category) {
         const subCats = Object.keys(packageData[category].subCategories);
 
         subCats.forEach(subCat => {
+            const lowerSub = subCat.toLowerCase();
+            let subIcon = 'fa-bath text-teal-600';
+            if (lowerSub.includes('tick') || lowerSub.includes('flea')) {
+                subIcon = 'fa-bug text-red-600';
+            } else if (lowerSub.includes('medicat') || lowerSub.includes('anti')) {
+                subIcon = 'fa-pump-soap text-teal-700';
+            } else if (lowerSub.includes('spa') || lowerSub.includes('massage')) {
+                subIcon = 'fa-spa text-purple-600';
+            } else if (lowerSub.includes('trim') || lowerSub.includes('cut') || lowerSub.includes('groom')) {
+                subIcon = 'fa-scissors text-[#D81B60]';
+            } else if (lowerSub.includes('board') || lowerSub.includes('stay')) {
+                subIcon = 'fa-house-chimney text-indigo-600';
+            } else if (lowerSub.includes('nail') || lowerSub.includes('paw')) {
+                subIcon = 'fa-paw text-amber-600';
+            }
             const btn = document.createElement('div');
             btn.className = "sub-item p-4 rounded-xl border border-slate-200 hover:border-[#0f766e] hover:bg-slate-50 cursor-pointer flex items-center justify-between transition bg-teal-50/30";
-            btn.innerHTML = `<span class="font-extrabold text-sm text-[#023047]"><i class="fa-solid fa-shower text-teal-600 mr-2 text-base"></i>${subCat}</span><span class="text-xs font-bold text-slate-500">View Sizes <i class="fa-solid fa-chevron-right ml-1"></i></span>`;
+            btn.innerHTML = `<span class="font-extrabold text-sm text-[#023047]"><i class="fa-solid ${subIcon} mr-2 text-base"></i>${subCat}</span><span class="text-xs font-bold text-slate-500">View Sizes <i class="fa-solid fa-chevron-right ml-1"></i></span>`;
             btn.onclick = () => showSubCategoryPackages(category, subCat);
             grid.appendChild(btn);
         });

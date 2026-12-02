@@ -1,6 +1,7 @@
-import { formatE164, getTwilioConfig } from "./send-booking-sms.js";
+import { createLogger } from "../_lib/logger.js";
+import { getWhatsAppConfig, normalizeWhatsAppPhone, sendWhatsAppTemplate } from "./_whatsapp.js";
 
-export { formatE164, getTwilioConfig };
+export { getWhatsAppConfig, normalizeWhatsAppPhone };
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -33,7 +34,7 @@ export function formatOrderTimeIST(isoOrDate) {
 }
 
 /**
- * Format concise product summary capped so the SMS stays clean.
+ * Format concise product summary capped so the WhatsApp template variable stays clean.
  */
 export function formatOrderItemsSummary(items, maxLen = 120) {
   if (!Array.isArray(items) || items.length === 0) {
@@ -63,157 +64,84 @@ export function formatOrderItemsSummary(items, maxLen = 120) {
 }
 
 /**
- * Format clean Order Confirmation SMS body.
+ * Build the 5 WhatsApp template parameters for order confirmation:
+ * [customerName, orderId, orderTimeIST, totalPriceFormatted, itemsSummary]
  */
-export function formatOrderSmsBody({
+export function buildOrderTemplateParams({
   customerName = "Customer",
   orderId,
   orderTime,
   totalAmount,
-  items = [],
-  paymentMethod = "COD"
+  items = []
 }) {
   const cleanName = String(customerName || "Customer")
     .replace(/[<>]/g, "")
     .trim()
     .slice(0, 50);
-  const cleanOrderId = String(orderId || "").replace(/^#/, "").trim();
+  const cleanOrderId = `#${String(orderId || "").replace(/^#/, "").trim()}`;
   const istTime = formatOrderTimeIST(orderTime);
   const numericTotal = Number(totalAmount);
   const formattedPrice = Number.isFinite(numericTotal)
     ? `Rs. ${Math.round(numericTotal).toLocaleString("en-IN")}`
     : "Rs. 0";
   const productSummary = formatOrderItemsSummary(items);
-  const methodLabel = String(paymentMethod || "COD").toUpperCase() === "ONLINE" ? "Paid Online" : "Cash on Delivery";
 
-  return (
-    `Hello ${cleanName}, your AlphaTails order is confirmed!\n\n` +
-    `Order ID: #${cleanOrderId}\n` +
-    `Time: ${istTime}\n` +
-    `Total: ${formattedPrice} (${methodLabel})\n` +
-    `Items: ${productSummary}\n\n` +
-    `Thank you for shopping with AlphaTails!`
-  );
+  return [cleanName, cleanOrderId, istTime, formattedPrice, productSummary];
 }
 
 /**
- * Core Workers-native Twilio order SMS dispatcher.
+ * Core Workers-native Meta WhatsApp Order Confirmation dispatcher.
  */
-export async function sendOrderSms(env, order) {
-  const formattedPhone = formatE164(order?.phone);
-  if (!formattedPhone) {
-    return {
-      status: 400,
-      body: {
-        ok: false,
-        error: "INVALID_PHONE_FORMAT",
-        message: "Phone number must be a valid E.164 format (e.g. +91XXXXXXXXXX or 10-digit Indian mobile)."
+export async function sendOrderSms(env, order, logger = null) {
+  const templateName =
+    typeof env?.WHATSAPP_ORDER_TEMPLATE === "string" && env.WHATSAPP_ORDER_TEMPLATE.trim()
+      ? env.WHATSAPP_ORDER_TEMPLATE.trim()
+      : "alphatails_order_confirmation";
+
+  const params = buildOrderTemplateParams(order);
+
+  const result = await sendWhatsAppTemplate({
+    env,
+    to: order?.phone,
+    templateName,
+    languageCode: "en",
+    components: [
+      {
+        type: "body",
+        parameters: params.map((text) => ({ type: "text", text }))
       }
-    };
-  }
+    ],
+    logger
+  });
 
-  const twilioConfig = getTwilioConfig(env);
-  if (!twilioConfig) {
-    console.warn(
-      "[TWILIO/ORDER_NOTICE] Twilio credentials or sender not configured; skipping order SMS gracefully."
-    );
-    return {
-      status: 200,
-      body: {
-        ok: false,
-        skipped: true,
-        reason: "TWILIO_NOT_CONFIGURED"
-      }
-    };
-  }
-
-  const messageBody = formatOrderSmsBody(order);
-
-  try {
-    const endpoint = `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(
-      twilioConfig.accountSid
-    )}/Messages.json`;
-
-    const params = new URLSearchParams();
-    params.set("To", formattedPhone);
-    params.set("Body", messageBody);
-    if (twilioConfig.messagingServiceSid) {
-      params.set("MessagingServiceSid", twilioConfig.messagingServiceSid);
-    } else {
-      params.set("From", twilioConfig.fromNumber);
-    }
-
-    const authTokenHeader = `Basic ${btoa(`${twilioConfig.accountSid}:${twilioConfig.authToken}`)}`;
-
-    const twilioRes = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        Authorization: authTokenHeader,
-        "Content-Type": "application/x-www-form-urlencoded"
-      },
-      body: params.toString()
-    });
-
-    const data = await twilioRes.json().catch(() => ({}));
-
-    if (!twilioRes.ok) {
-      console.error(
-        `[TWILIO/ORDER_DISPATCH_ERROR] HTTP=${twilioRes.status} code=${data.code || "unknown"} message=${data.message || "unknown"}`
-      );
-      return {
-        status: 502,
-        body: {
-          ok: false,
-          error: "TWILIO_DISPATCH_FAILED",
-          httpStatus: 502,
-          twilioStatus: twilioRes.status,
-          twilioCode: data.code || null,
-          message: data.message || `Twilio API error (${twilioRes.status})`
-        }
-      };
-    }
-
+  if (result.body?.ok) {
     return {
       status: 200,
       body: {
         ok: true,
-        sid: data.sid,
-        status: data.status,
+        messageId: result.body.messageId,
+        sid: result.body.messageId,
         orderId: order.orderId
       }
     };
-  } catch (err) {
-    console.error("[TWILIO/ORDER_DISPATCH_ERROR]", err.message);
-    return {
-      status: 502,
-      body: {
-        ok: false,
-        error: "TWILIO_DISPATCH_FAILED",
-        httpStatus: 502,
-        twilioStatus: null,
-        twilioCode: null,
-        message: err.message
-      }
-    };
   }
+
+  return result;
 }
 
 /**
- * Cloudflare Pages Function: POST /api/send-order-sms
+ * Cloudflare Pages Function: POST /api/send-order-sms (and /api/send-order-whatsapp)
  */
 export async function onRequestPost(context) {
   const { request, env } = context;
+  const log = createLogger(context, "/api/send-order-sms");
 
   let body;
   try {
     body = await request.json();
   } catch (_) {
     return jsonResponse(
-      {
-        ok: false,
-        error: "VALIDATION_ERROR",
-        message: "Malformed JSON request body"
-      },
+      { ok: false, error: "VALIDATION_ERROR", message: "Malformed JSON request body" },
       400
     );
   }
@@ -224,7 +152,6 @@ export async function onRequestPost(context) {
   const totalAmount = Number(body?.totalAmount);
   const items = Array.isArray(body?.items) ? body.items : [];
   const orderTime = typeof body?.orderTime === "string" ? body.orderTime.trim() : undefined;
-  const paymentMethod = typeof body?.paymentMethod === "string" ? body.paymentMethod.trim() : "COD";
 
   if (!orderId || orderId.length < 3 || !phone || !Number.isFinite(totalAmount) || totalAmount < 0) {
     return jsonResponse(
@@ -237,15 +164,11 @@ export async function onRequestPost(context) {
     );
   }
 
-  const result = await sendOrderSms(env, {
-    orderId,
-    phone,
-    customerName,
-    totalAmount,
-    items,
-    orderTime,
-    paymentMethod
-  });
+  const result = await sendOrderSms(
+    env,
+    { orderId, phone, customerName, totalAmount, items, orderTime },
+    log
+  );
 
   return jsonResponse(result.body, result.status);
 }

@@ -15,11 +15,13 @@ R2_PUBLIC_BASE_URL=
 # Administrator Authorization (Optional static API key for backend automation / tests)
 ADMIN_API_KEY=
 
-# Twilio SMS Gateway (Web Standard REST API)
-TWILIO_ACCOUNT_SID=
-TWILIO_AUTH_TOKEN=
-TWILIO_PHONE_NUMBER=
-TWILIO_MESSAGING_SERVICE_SID=
+# Meta WhatsApp Business Cloud API
+WHATSAPP_ACCESS_TOKEN=
+WHATSAPP_PHONE_NUMBER_ID=
+WHATSAPP_GRAPH_VERSION=v22.0
+WHATSAPP_BOOKING_TEMPLATE=alphatails_booking_confirmation
+WHATSAPP_ORDER_TEMPLATE=alphatails_order_confirmation
+WHATSAPP_OTP_TEMPLATE=alphatails_auth_otp
 
 # Cashfree Payment Gateway (PG v2023-08-01)
 CASHFREE_APP_ID=

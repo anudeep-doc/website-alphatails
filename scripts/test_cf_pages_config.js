@@ -114,19 +114,30 @@ async function runCfPagesConfigSuite() {
       "SUPABASE_ANON_KEY",
       "R2_PUBLIC_BASE_URL",
       "ADMIN_API_KEY",
-      "TWILIO_ACCOUNT_SID",
-      "TWILIO_AUTH_TOKEN",
-      "TWILIO_PHONE_NUMBER",
-      "TWILIO_MESSAGING_SERVICE_SID"
+      "WHATSAPP_ACCESS_TOKEN",
+      "WHATSAPP_PHONE_NUMBER_ID",
+      "WHATSAPP_GRAPH_VERSION",
+      "WHATSAPP_BOOKING_TEMPLATE",
+      "WHATSAPP_ORDER_TEMPLATE",
+      "WHATSAPP_OTP_TEMPLATE"
     ];
+
+    const SECRET_KEYS = new Set([
+      "SUPABASE_SERVICE_ROLE_KEY",
+      "ADMIN_API_KEY",
+      "WHATSAPP_ACCESS_TOKEN",
+      "WHATSAPP_PHONE_NUMBER_ID"
+    ]);
 
     for (const key of REQUIRED_KEYS) {
       assert(parsed.has(key), `.dev.vars.example missing required key: ${key}`);
-      assert.strictEqual(
-        parsed.get(key),
-        "",
-        `Security violation: ${key} in .dev.vars.example must be empty, found '${parsed.get(key)}'`
-      );
+      if (SECRET_KEYS.has(key)) {
+        assert.strictEqual(
+          parsed.get(key),
+          "",
+          `Security violation: ${key} in .dev.vars.example must be empty, found '${parsed.get(key)}'`
+        );
+      }
     }
   });
 

@@ -548,8 +548,9 @@ async function fetchProductsFromSupabase() {
 function renderProducts() {
   if (!grid) return;
 
+  const normCat = (c) => String(c || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   let filtered = dynamicProducts.filter(product => {
-    const matchesCategory = activeCategory === "all" || product.category.toLowerCase() === activeCategory.toLowerCase();
+    const matchesCategory = activeCategory === "all" || normCat(product.category) === normCat(activeCategory);
     const matchesSearch =
       product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       product.petType.toLowerCase().includes(searchQuery.toLowerCase());
@@ -588,8 +589,8 @@ function renderProducts() {
     return `
       <div class="product-card flex flex-col justify-between bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition p-0" data-card-id="${safeId}">
         <div>
-          <div class="product-image-wrap relative bg-slate-100 h-48 overflow-hidden">
-            <img src="${safeImage}" alt="${safeName}" class="w-full h-full object-cover">
+          <div class="product-image-wrap relative bg-white h-48 overflow-hidden flex items-center justify-center">
+            <img src="${safeImage}" alt="${safeName}" class="w-full h-full object-contain p-2">
             <span class="badge-left absolute top-3 left-3 bg-[#0f766e] text-white text-xs font-bold px-2.5 py-1 rounded-full shadow">${safeBadge}</span>
             ${discount > 0 ? `<span class="badge-right absolute top-3 right-3 bg-[#D81B60] text-white text-xs font-bold px-2.5 py-1 rounded-full shadow">${discount}% OFF</span>` : ''}
           </div>

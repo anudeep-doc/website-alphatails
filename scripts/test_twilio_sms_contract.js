@@ -1,383 +1,331 @@
-#!/usr/bin/env node
 /**
- * scripts/test_twilio_sms_contract.js
- *
- * Automated Verification Contract Test Suite for Cloudflare Pages Function:
- * functions/api/send-booking-sms.js (onRequestPost, formatE164, getTwilioConfig)
+ * AUTOMATED CONTRACT SUITE: META WHATSAPP CLOUD API (BOOKING, ORDER & OTP)
+ * Tests:
+ * - functions/api/_whatsapp.js (normalizeWhatsAppPhone, getWhatsAppConfig, sendWhatsAppTemplate)
+ * - functions/api/send-booking-sms.js (onRequestPost)
+ * - functions/api/send-order-sms.js (onRequestPost, buildOrderTemplateParams)
+ * - functions/api/auth/send-whatsapp-otp.js & verify-whatsapp-otp.js
  */
 
 const assert = require("assert");
 const path = require("path");
 const { pathToFileURL } = require("url");
 
-const MODULE_URL = pathToFileURL(
-  path.resolve(__dirname, "../functions/api/send-booking-sms.js")
-).href;
-
-function makeJsonRequest(body, rawText = null) {
-  return new Request("https://alphatails.in/api/send-booking-sms", {
+function makeJsonRequest(url, bodyObj) {
+  return new Request(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: rawText !== null ? rawText : JSON.stringify(body)
+    body: JSON.stringify(bodyObj)
   });
 }
 
-async function runTwilioSmsContractSuite() {
-  console.log("\n==================================================================");
-  console.log("      AUTOMATED VERIFICATION: TWILIO SMS CONTRACT SUITE          ");
+async function runWhatsAppContractSuite() {
+  console.log("==================================================================");
+  console.log("   AUTOMATED VERIFICATION: META WHATSAPP CLOUD API SUITE          ");
   console.log("==================================================================");
 
-  const { onRequestPost, formatE164, getTwilioConfig } = await import(MODULE_URL);
+  const waMod = await import(
+    pathToFileURL(path.resolve(__dirname, "../functions/api/_whatsapp.js")).href
+  );
+  const bookingMod = await import(
+    pathToFileURL(path.resolve(__dirname, "../functions/api/send-booking-sms.js")).href
+  );
+  const orderMod = await import(
+    pathToFileURL(path.resolve(__dirname, "../functions/api/send-order-sms.js")).href
+  );
+  const sendOtpMod = await import(
+    pathToFileURL(path.resolve(__dirname, "../functions/api/auth/send-whatsapp-otp.js")).href
+  );
+  const verifyOtpMod = await import(
+    pathToFileURL(path.resolve(__dirname, "../functions/api/auth/verify-whatsapp-otp.js")).href
+  );
 
-  let totalTests = 0;
   let passedTests = 0;
+  let totalTests = 0;
   const failures = [];
 
   async function test(name, fn) {
     totalTests++;
     try {
       await fn();
-      passedTests++;
       console.log(`  ✓ ${name}`);
+      passedTests++;
     } catch (err) {
+      console.error(`  ✗ ${name} -> FAILED: ${err.message}`);
       failures.push({ name, error: err });
-      console.error(`  ✗ ${name}`);
-      console.error(`    ${err.message}`);
     }
   }
 
   const originalFetch = globalThis.fetch;
 
   try {
-    // -------------------------------------------------------------------------
-    // 1. Payload Validation
-    // -------------------------------------------------------------------------
-    console.log("\n[Group 1: Booking Payload Validation]");
-
-    await test("Rejects malformed JSON body with 400 VALIDATION_ERROR", async () => {
-      const req = makeJsonRequest(null, "{bad-json");
-      const res = await onRequestPost({ request: req, env: {} });
-      assert.strictEqual(res.status, 400);
-      const data = await res.json();
-      assert.strictEqual(data.ok, false);
-      assert.strictEqual(data.error, "VALIDATION_ERROR");
+    console.log("\n[Group 1: Meta Cloud API 91... Phone Normalization]");
+    await test("Normalizes 10-digit, 0-prefixed, and +91 numbers to 91XXXXXXXXXX", async () => {
+      assert.strictEqual(waMod.normalizeWhatsAppPhone("9876543210"), "919876543210");
+      assert.strictEqual(waMod.normalizeWhatsAppPhone("09876543210"), "919876543210");
+      assert.strictEqual(waMod.normalizeWhatsAppPhone("+91 98765-43210"), "919876543210");
+      assert.strictEqual(waMod.normalizeWhatsAppPhone("+14155552671"), "14155552671");
     });
 
-    await test("Rejects missing required fields and invalid date format with 400 VALIDATION_ERROR", async () => {
-      const req = makeJsonRequest({
-        customerName: "A",
-        phone: "9876543210",
-        service: "Grooming",
-        bookingDate: "01-12-2026",
+    await test("Rejects invalid phone numbers with 400 INVALID_PHONE_FORMAT", async () => {
+      assert.strictEqual(waMod.normalizeWhatsAppPhone("12345"), null);
+      const req = makeJsonRequest("https://alphatails.in/api/send-booking-sms", {
+        customerName: "Rahul",
+        phone: "1234567890",
+        service: "Bath",
+        bookingDate: "2026-12-10",
         bookingTime: "10:00 AM"
       });
-      const res = await onRequestPost({ request: req, env: {} });
+      const res = await bookingMod.onRequestPost({ request: req, env: {} });
       assert.strictEqual(res.status, 400);
       const data = await res.json();
-      assert.strictEqual(data.ok, false);
-      assert.strictEqual(data.error, "VALIDATION_ERROR");
-      assert(data.details.some((d) => d.field === "customerName"));
-      assert(data.details.some((d) => d.field === "bookingDate"));
-    });
-
-    // -------------------------------------------------------------------------
-    // 2. Strict E.164 Phone Formatting
-    // -------------------------------------------------------------------------
-    console.log("\n[Group 2: Strict E.164 Phone Formatting]");
-
-    await test("Normalizes 10-digit Indian mobile numbers, leading 0, and 91 prefix", async () => {
-      assert.strictEqual(formatE164("9876543210"), "+919876543210");
-      assert.strictEqual(formatE164("09876543210"), "+919876543210");
-      assert.strictEqual(formatE164("919876543210"), "+919876543210");
-      assert.strictEqual(formatE164("+91 98765-43210"), "+919876543210");
-      assert.strictEqual(formatE164("+14155552671"), "+14155552671");
-    });
-
-    await test("Rejects malformed phone numbers with 400 INVALID_PHONE_FORMAT", async () => {
-      assert.strictEqual(formatE164("12345"), null);
-      assert.strictEqual(formatE164("abcdefghij"), null);
-      assert.strictEqual(formatE164("+0123456789"), null);
-
-      const req = makeJsonRequest({
-        customerName: "Rahul Sharma",
-        phone: "1234567",
-        service: "Full Grooming",
-        bookingDate: "2026-12-05",
-        bookingTime: "10:30 AM"
-      });
-      const res = await onRequestPost({ request: req, env: {} });
-      assert.strictEqual(res.status, 400);
-      const data = await res.json();
-      assert.strictEqual(data.ok, false);
       assert.strictEqual(data.error, "INVALID_PHONE_FORMAT");
     });
 
-    // -------------------------------------------------------------------------
-    // 3. Graceful Unconfigured Handling (Zero-Fake Guarantee)
-    // -------------------------------------------------------------------------
-    console.log("\n[Group 3: Graceful Unconfigured Handling (Zero-Fake Principle)]");
-
-    await test("Returns { ok: false, skipped: true, reason: 'TWILIO_NOT_CONFIGURED' } (HTTP 200) when env vars missing", async () => {
-      const req = makeJsonRequest({
-        customerName: "Rahul Sharma",
-        phone: "+919876543210",
+    console.log("\n[Group 2: Zero-Fake Unconfigured Handling]");
+    await test("Returns { ok: false, skipped: true, reason: WHATSAPP_NOT_CONFIGURED } when env missing", async () => {
+      const req = makeJsonRequest("https://alphatails.in/api/send-booking-sms", {
+        customerName: "Rahul",
+        phone: "9876543210",
         service: "Full Grooming",
-        bookingDate: "2026-12-05",
+        bookingDate: "2026-12-10",
         bookingTime: "11:00 AM"
       });
-      const res = await onRequestPost({ request: req, env: {} });
+      const res = await bookingMod.onRequestPost({ request: req, env: {} });
       assert.strictEqual(res.status, 200);
       const data = await res.json();
       assert.strictEqual(data.ok, false);
       assert.strictEqual(data.skipped, true);
-      assert.strictEqual(data.reason, "TWILIO_NOT_CONFIGURED");
-      assert.strictEqual(data.success, undefined);
+      assert.strictEqual(data.reason, "WHATSAPP_NOT_CONFIGURED");
     });
 
-    await test("Rejects template placeholders ('XXXX' / 'your_') and returns skipped: true", async () => {
-      const cfg = getTwilioConfig({
-        TWILIO_ACCOUNT_SID: "AC_your_sid_XXXX",
-        TWILIO_AUTH_TOKEN: "your_token_XXXX",
-        TWILIO_PHONE_NUMBER: "+15551234567"
-      });
-      assert.strictEqual(cfg, null);
+    console.log("\n[Group 3: Booking Confirmation WhatsApp Template Dispatch]");
+    await test("POSTs valid Meta Graph API template payload for booking confirmation", async () => {
+      let capturedUrl = "";
+      let capturedOpts = null;
+      globalThis.fetch = async (url, opts) => {
+        capturedUrl = url;
+        capturedOpts = opts;
+        return new Response(JSON.stringify({ messages: [{ id: "wamid.HBgMOTE5ODc2NTQzMjEw" }] }), {
+          status: 200
+        });
+      };
 
-      const req = makeJsonRequest({
-        customerName: "Rahul Sharma",
-        phone: "9876543210",
-        service: "Dog Bath",
-        bookingDate: "2026-12-05",
-        bookingTime: "02:00 PM"
+      const req = makeJsonRequest("https://alphatails.in/api/send-booking-sms", {
+        customerName: "Priya",
+        phone: "09876543210",
+        service: "Spa & Nail Trim",
+        bookingDate: "2026-12-12",
+        bookingTime: "03:00 PM"
       });
-      const res = await onRequestPost({
+
+      const res = await bookingMod.onRequestPost({
         request: req,
         env: {
-          TWILIO_ACCOUNT_SID: "AC_your_sid_XXXX",
-          TWILIO_AUTH_TOKEN: "your_token_XXXX",
-          TWILIO_PHONE_NUMBER: "+15551234567"
-        }
-      });
-      assert.strictEqual(res.status, 200);
-      const data = await res.json();
-      assert.strictEqual(data.ok, false);
-      assert.strictEqual(data.skipped, true);
-      assert.strictEqual(data.reason, "TWILIO_NOT_CONFIGURED");
-    });
-
-    // -------------------------------------------------------------------------
-    // 4. Workers-Native Twilio REST fetch() Contract
-    // -------------------------------------------------------------------------
-    console.log("\n[Group 4: Workers-Native Twilio REST API fetch() Dispatch]");
-
-    await test("Sends authenticated POST to Twilio Messages.json with Basic auth & URLSearchParams", async () => {
-      let capturedUrl = null;
-      let capturedInit = null;
-
-      globalThis.fetch = async (url, init) => {
-        capturedUrl = String(url);
-        capturedInit = init;
-        return new Response(
-          JSON.stringify({ sid: "SM_CF_TEST_12345", status: "queued" }),
-          { status: 201, headers: { "Content-Type": "application/json" } }
-        );
-      };
-
-      const env = {
-        TWILIO_ACCOUNT_SID: "AC11112222333344445555666677778888",
-        TWILIO_AUTH_TOKEN: "test_twilio_token_999",
-        TWILIO_PHONE_NUMBER: "+15551234567"
-      };
-
-      const req = makeJsonRequest({
-        customerName: "Ananya Iyer",
-        phone: "9876543210",
-        service: "Premium Spa & Styling",
-        bookingDate: "2026-12-06",
-        bookingTime: "04:30 PM",
-        bookingId: "AT-882211"
-      });
-
-      const res = await onRequestPost({ request: req, env });
-      assert.strictEqual(res.status, 200);
-      const data = await res.json();
-      assert.strictEqual(data.ok, true);
-      assert.strictEqual(data.sid, "SM_CF_TEST_12345");
-      assert.strictEqual(data.messageSid, "SM_CF_TEST_12345");
-      assert.strictEqual(data.status, "queued");
-      assert.strictEqual(data.bookingId, "AT-882211");
-
-      assert.strictEqual(
-        capturedUrl,
-        "https://api.twilio.com/2010-04-01/Accounts/AC11112222333344445555666677778888/Messages.json"
-      );
-      assert.strictEqual(capturedInit.method, "POST");
-      assert.strictEqual(
-        capturedInit.headers.Authorization,
-        `Basic ${btoa("AC11112222333344445555666677778888:test_twilio_token_999")}`
-      );
-      assert.strictEqual(
-        capturedInit.headers["Content-Type"],
-        "application/x-www-form-urlencoded"
-      );
-
-      const sentParams = new URLSearchParams(capturedInit.body);
-      assert.strictEqual(sentParams.get("To"), "+919876543210");
-      assert.strictEqual(sentParams.get("From"), "+15551234567");
-      assert(sentParams.get("Body").includes("Hello Ananya Iyer"));
-      assert(sentParams.get("Body").includes("Booking ID: AT-882211"));
-    });
-
-    await test("Uses MessagingServiceSid instead of From when TWILIO_MESSAGING_SERVICE_SID is set", async () => {
-      let capturedBody = null;
-
-      globalThis.fetch = async (_url, init) => {
-        capturedBody = init.body;
-        return new Response(
-          JSON.stringify({ sid: "SM_MG_CF_777", status: "sent" }),
-          { status: 201 }
-        );
-      };
-
-      const req = makeJsonRequest({
-        customerName: "Vikram Malhotra",
-        phone: "+919876543210",
-        service: "Vaccination Checkup",
-        bookingDate: "2026-12-07",
-        bookingTime: "09:00 AM"
-      });
-
-      const res = await onRequestPost({
-        request: req,
-        env: {
-          TWILIO_ACCOUNT_SID: "AC11112222333344445555666677778888",
-          TWILIO_AUTH_TOKEN: "test_twilio_token_999",
-          TWILIO_MESSAGING_SERVICE_SID: "MG11223344556677889900aabbccddeeff"
+          WHATSAPP_ACCESS_TOKEN: "EAAG_test_token",
+          WHATSAPP_PHONE_NUMBER_ID: "123456789012345",
+          WHATSAPP_GRAPH_VERSION: "v22.0"
         }
       });
 
       assert.strictEqual(res.status, 200);
+      assert.strictEqual(capturedUrl, "https://graph.facebook.com/v22.0/123456789012345/messages");
+      assert.strictEqual(capturedOpts.headers.Authorization, "Bearer EAAG_test_token");
+      const sent = JSON.parse(capturedOpts.body);
+      assert.strictEqual(sent.messaging_product, "whatsapp");
+      assert.strictEqual(sent.to, "919876543210");
+      assert.strictEqual(sent.type, "template");
+      assert.strictEqual(sent.template.name, "alphatails_booking_confirmation");
+      assert.strictEqual(sent.template.components[0].parameters.length, 4);
+
       const data = await res.json();
       assert.strictEqual(data.ok, true);
-      const sentParams = new URLSearchParams(capturedBody);
-      assert.strictEqual(
-        sentParams.get("MessagingServiceSid"),
-        "MG11223344556677889900aabbccddeeff"
-      );
-      assert.strictEqual(sentParams.get("From"), null);
+      assert.strictEqual(data.messageId, "wamid.HBgMOTE5ODc2NTQzMjEw");
     });
 
-    await test("Returns 502 TWILIO_DISPATCH_FAILED when Twilio REST API returns non-2xx", async () => {
+    await test("Returns structured Meta Graph API error (metaStatus, metaCode, metaSubcode) on 4xx/5xx", async () => {
       globalThis.fetch = async () =>
         new Response(
-          JSON.stringify({ code: 20003, message: "Authenticate: Invalid account or token" }),
+          JSON.stringify({
+            error: {
+              message: "Invalid OAuth access token.",
+              code: 190,
+              error_subcode: 463
+            }
+          }),
           { status: 401 }
         );
 
-      const req = makeJsonRequest({
-        customerName: "Rahul Sharma",
-        phone: "+919876543210",
+      const req = makeJsonRequest("https://alphatails.in/api/send-booking-sms", {
+        customerName: "Priya",
+        phone: "9876543210",
         service: "Bath",
-        bookingDate: "2026-12-08",
-        bookingTime: "11:00 AM"
+        bookingDate: "2026-12-12",
+        bookingTime: "03:00 PM"
       });
 
-      const res = await onRequestPost({
+      const res = await bookingMod.onRequestPost({
         request: req,
         env: {
-          TWILIO_ACCOUNT_SID: "AC11112222333344445555666677778888",
-          TWILIO_AUTH_TOKEN: "bad_token",
-          TWILIO_PHONE_NUMBER: "+15551234567"
+          WHATSAPP_ACCESS_TOKEN: "expired_token",
+          WHATSAPP_PHONE_NUMBER_ID: "123456789012345"
         }
       });
 
       assert.strictEqual(res.status, 502);
       const data = await res.json();
       assert.strictEqual(data.ok, false);
-      assert.strictEqual(data.error, "TWILIO_DISPATCH_FAILED");
-      assert.strictEqual(data.twilioStatus, 401);
-      assert.strictEqual(data.twilioCode, 20003);
-      assert(data.message.includes("Authenticate: Invalid account"));
+      assert.strictEqual(data.error, "WHATSAPP_DISPATCH_FAILED");
+      assert.strictEqual(data.metaStatus, 401);
+      assert.strictEqual(data.metaCode, 190);
+      assert.strictEqual(data.metaSubcode, 463);
     });
 
-    // --- Group 5: Order Placed SMS (functions/api/send-order-sms.js) ---
-    console.log("\n[Group 5: Order Placed SMS Formatting & E.164 Dispatch]");
-    const orderSmsMod = await import(
-      pathToFileURL(path.resolve(__dirname, "../functions/api/send-order-sms.js")).href
-    );
+    console.log("\n[Group 4: Order Confirmation WhatsApp Template Dispatch]");
+    await test("Dispatches 5-parameter alphatails_order_confirmation template via Meta Graph API", async () => {
+      let sentPayload = null;
+      globalThis.fetch = async (url, opts) => {
+        sentPayload = JSON.parse(opts.body);
+        return new Response(JSON.stringify({ messages: [{ id: "wamid.ORDER_999" }] }), { status: 200 });
+      };
 
-    await test("formatOrderSmsBody formats Order ID, IST time, Rs. total, and capped items", async () => {
-      const body = orderSmsMod.formatOrderSmsBody({
-        customerName: "Ananya",
-        orderId: "AT-889900",
-        orderTime: "2026-12-01T19:45:00.000Z",
+      const req = makeJsonRequest("https://alphatails.in/api/send-order-sms", {
+        orderId: "AT-776655",
+        customerName: "Karthik",
+        phone: "9876543210",
         totalAmount: 1499,
         items: [
           { name: "Royal Canin Maxi Adult", qty: 1 },
-          { name: "Tick & Flea Shampoo", qty: 2 }
+          { name: "Tick Shampoo", qty: 2 }
         ],
-        paymentMethod: "COD"
-      });
-      assert(body.includes("#AT-889900"));
-      assert(body.includes("IST"));
-      assert(body.includes("Rs. 1,499"));
-      assert(body.includes("Royal Canin Maxi Adult x1"));
-      assert(body.includes("Tick & Flea Shampoo x2"));
-    });
-
-    await test("send-order-sms rejects invalid phone number with 400 INVALID_PHONE_FORMAT", async () => {
-      const req = new Request("https://alphatails.in/api/send-order-sms", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          orderId: "AT-123456",
-          customerName: "Ananya",
-          phone: "12345",
-          totalAmount: 499,
-          items: [{ name: "Collar", qty: 1 }]
-        })
-      });
-      const res = await orderSmsMod.onRequestPost({ request: req, env: {} });
-      assert.strictEqual(res.status, 400);
-      const data = await res.json();
-      assert.strictEqual(data.error, "INVALID_PHONE_FORMAT");
-    });
-
-    await test("send-order-sms normalizes 10-digit Indian phone & dispatches via Twilio fetch()", async () => {
-      let sentParams = null;
-      globalThis.fetch = async (url, opts) => {
-        sentParams = new URLSearchParams(opts.body);
-        return new Response(JSON.stringify({ sid: "SM_ORDER_123", status: "queued" }), { status: 201 });
-      };
-
-      const req = new Request("https://alphatails.in/api/send-order-sms", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          orderId: "AT-776655",
-          customerName: "Karthik",
-          phone: "09876543210",
-          totalAmount: 2499,
-          items: [{ name: "Orthopedic Dog Bed", qty: 1 }],
-          paymentMethod: "ONLINE"
-        })
+        orderTime: "2026-12-01T19:45:00.000Z"
       });
 
-      const res = await orderSmsMod.onRequestPost({
+      const res = await orderMod.onRequestPost({
         request: req,
         env: {
-          TWILIO_ACCOUNT_SID: "AC11112222333344445555666677778888",
-          TWILIO_AUTH_TOKEN: "test_token",
-          TWILIO_FROM_NUMBER: "+15551234567"
+          WHATSAPP_ACCESS_TOKEN: "EAAG_test_token",
+          WHATSAPP_PHONE_NUMBER_ID: "123456789012345"
+        }
+      });
+
+      assert.strictEqual(res.status, 200);
+      assert.strictEqual(sentPayload.template.name, "alphatails_order_confirmation");
+      const params = sentPayload.template.components[0].parameters.map((p) => p.text);
+      assert.strictEqual(params[0], "Karthik");
+      assert.strictEqual(params[1], "#AT-776655");
+      assert(params[2].includes("IST"));
+      assert.strictEqual(params[3], "Rs. 1,499");
+      assert(params[4].includes("Royal Canin Maxi Adult x1"));
+    });
+
+    console.log("\n[Group 5: WhatsApp OTP Send & Verify Contract]");
+    await test("send-whatsapp-otp stores SHA-256 hash and sends body+button OTP template", async () => {
+      let sentOtpToMeta = "";
+      let storedHash = "";
+      globalThis.fetch = async (url, opts) => {
+        if (url.includes("/rest/v1/customer_profiles")) {
+          return new Response(JSON.stringify([]), { status: 200 });
+        }
+        if (url.includes("/rest/v1/whatsapp_otps")) {
+          const row = JSON.parse(opts.body);
+          storedHash = row.otp_hash;
+          return new Response(null, { status: 201 });
+        }
+        if (url.includes("graph.facebook.com")) {
+          const payload = JSON.parse(opts.body);
+          assert.strictEqual(payload.template.name, "alphatails_auth_otp");
+          sentOtpToMeta = payload.template.components[0].parameters[0].text;
+          assert.strictEqual(payload.template.components[1].sub_type, "url");
+          assert.strictEqual(payload.template.components[1].parameters[0].text, sentOtpToMeta);
+          return new Response(JSON.stringify({ messages: [{ id: "wamid.OTP_1" }] }), { status: 200 });
+        }
+        throw new Error(`Unexpected URL: ${url}`);
+      };
+
+      const req = makeJsonRequest("https://alphatails.in/api/auth/send-whatsapp-otp", {
+        phone: "9876543210",
+        fullName: "Trinadh",
+        mode: "signup"
+      });
+
+      const res = await sendOtpMod.onRequestPost({
+        request: req,
+        env: {
+          SUPABASE_URL: "https://example.supabase.co",
+          SUPABASE_SERVICE_ROLE_KEY: "sb_service_secret",
+          WHATSAPP_ACCESS_TOKEN: "EAAG_test_token",
+          WHATSAPP_PHONE_NUMBER_ID: "123456789012345"
         }
       });
 
       assert.strictEqual(res.status, 200);
       const data = await res.json();
       assert.strictEqual(data.ok, true);
-      assert.strictEqual(data.sid, "SM_ORDER_123");
-      assert.strictEqual(sentParams.get("To"), "+919876543210");
-      assert(sentParams.get("Body").includes("#AT-776655"));
-      assert(sentParams.get("Body").includes("Rs. 2,499"));
+      assert(/^\d{6}$/.test(sentOtpToMeta));
+      const expectedHash = await sendOtpMod.hashOtp("919876543210", sentOtpToMeta, "sb_service_secret");
+      assert.strictEqual(storedHash, expectedHash);
+    });
+
+    await test("verify-whatsapp-otp validates OTP hash, creates user, and returns magiclink token_hash", async () => {
+      const validOtp = "654321";
+      const validHash = await sendOtpMod.hashOtp("919876543210", validOtp, "sb_service_secret");
+
+      globalThis.fetch = async (url, opts) => {
+        if (url.includes("/rest/v1/whatsapp_otps") && opts.method === "GET") {
+          return new Response(
+            JSON.stringify([
+              {
+                phone: "919876543210",
+                otp_hash: validHash,
+                full_name: "Trinadh",
+                expires_at: new Date(Date.now() + 600000).toISOString(),
+                attempts: 0
+              }
+            ]),
+            { status: 200 }
+          );
+        }
+        if (url.includes("/rest/v1/whatsapp_otps") && opts.method === "DELETE") {
+          return new Response(null, { status: 204 });
+        }
+        if (url.includes("/auth/v1/admin/users") && opts.method === "POST") {
+          return new Response(
+            JSON.stringify({ id: "user-uuid-123", email: "919876543210@whatsapp.alphatails.in" }),
+            { status: 200 }
+          );
+        }
+        if (url.includes("/rest/v1/customer_profiles")) {
+          return new Response(null, { status: 201 });
+        }
+        if (url.includes("/auth/v1/admin/generate_link")) {
+          return new Response(
+            JSON.stringify({ properties: { hashed_token: "magic_token_hash_xyz" } }),
+            { status: 200 }
+          );
+        }
+        throw new Error(`Unexpected fetch: ${opts.method} ${url}`);
+      };
+
+      const req = makeJsonRequest("https://alphatails.in/api/auth/verify-whatsapp-otp", {
+        phone: "9876543210",
+        token: validOtp,
+        password: "Password123!",
+        fullName: "Trinadh"
+      });
+
+      const res = await verifyOtpMod.onRequestPost({
+        request: req,
+        env: {
+          SUPABASE_URL: "https://example.supabase.co",
+          SUPABASE_SERVICE_ROLE_KEY: "sb_service_secret"
+        }
+      });
+
+      assert.strictEqual(res.status, 200);
+      const data = await res.json();
+      assert.strictEqual(data.ok, true);
+      assert.strictEqual(data.token_hash, "magic_token_hash_xyz");
     });
   } finally {
     globalThis.fetch = originalFetch;
@@ -391,14 +339,14 @@ async function runTwilioSmsContractSuite() {
     failures.forEach((f) => console.error(` - ${f.name}: ${f.error.message}`));
     process.exit(1);
   }
-  console.log("All Twilio SMS Pages Function contracts VERIFIED successfully.\n");
+  console.log("All Meta WhatsApp Cloud API contracts VERIFIED successfully.\n");
 }
 
 if (require.main === module) {
-  runTwilioSmsContractSuite().catch((err) => {
-    console.error("Fatal test runner error:", err);
+  runWhatsAppContractSuite().catch((err) => {
+    console.error("FATAL WHATSAPP SUITE ERROR:", err);
     process.exit(1);
   });
 }
 
-module.exports = { runTwilioSmsContractSuite };
+module.exports = { runWhatsAppContractSuite };

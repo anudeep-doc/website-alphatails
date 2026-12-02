@@ -10,7 +10,7 @@
  */
 
 const { runR2UploadContractSuite } = require("./test_r2_upload_contract.js");
-const { runTwilioSmsContractSuite } = require("./test_twilio_sms_contract.js");
+const { runWhatsAppContractSuite } = require("./test_twilio_sms_contract.js");
 const { runCfPagesConfigSuite } = require("./test_cf_pages_config.js");
 
 async function runMasterSuite() {
@@ -23,8 +23,8 @@ async function runMasterSuite() {
     // 1. Cloudflare R2 Pages Function Contract
     await runR2UploadContractSuite();
 
-    // 2. Twilio SMS Pages Function Contract
-    await runTwilioSmsContractSuite();
+    // 2. Meta WhatsApp Cloud API Pages Function Contract
+    await runWhatsAppContractSuite();
 
     // 3. Cloudflare Pages Config, _headers, .dev.vars.example & Zero-Vercel Audit
     await runCfPagesConfigSuite();

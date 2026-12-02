@@ -302,36 +302,25 @@ async function requestSignupOtp(isResend = false) {
     if (msgEl) msgEl.textContent = '';
 
     try {
-        if (isResend && signupOtpSent) {
-            const { error: resendErr } = await sb.auth.resend({
-                type: 'sms',
-                phone: normalizedPhone
-            });
-            if (resendErr) throw resendErr;
-        } else {
-            const userData = { full_name: fullName, role: 'customer' };
-            if (optionalEmail) userData.email = optionalEmail;
-
-            const { data, error } = await sb.auth.signUp({
+        const res = await fetch('/api/auth/send-whatsapp-otp', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
                 phone: normalizedPhone,
-                password,
-                options: { data: userData }
-            });
+                fullName,
+                email: optionalEmail,
+                mode: isResend && signupOtpSent ? 'resend' : 'signup'
+            })
+        });
+        const data = await res.json().catch(() => ({}));
 
-            if (error) {
-                const lower = (error.message || '').toLowerCase();
-                if (lower.includes('already registered') || lower.includes('already exists') || lower.includes('duplicate')) {
-                    showAlreadyExistsMessage(msgEl);
-                    return;
-                }
-                throw error;
-            }
+        if (res.status === 409 || data.error === 'PHONE_ALREADY_EXISTS') {
+            showAlreadyExistsMessage(msgEl);
+            return;
+        }
 
-            // Supabase returns empty identities[] when phone/email already exists
-            if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-                showAlreadyExistsMessage(msgEl);
-                return;
-            }
+        if (!res.ok || !data.ok) {
+            throw new Error(data.message || 'Unable to send WhatsApp OTP.');
         }
 
         signupOtpSent = true;
@@ -344,13 +333,13 @@ async function requestSignupOtp(isResend = false) {
 
         if (msgEl) {
             msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
-            msgEl.textContent = `OTP sent to ${normalizedPhone}. Enter the 6-digit code once to complete signup.`;
+            msgEl.textContent = `WhatsApp OTP sent to ${normalizedPhone}. Enter the 6-digit code once to complete signup.`;
         }
         if (submitBtn) submitBtn.textContent = 'Create Account';
     } catch (err) {
         if (msgEl) {
             msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
-            msgEl.textContent = err.message || 'Unable to send OTP. Ensure Phone Auth is enabled in Supabase.';
+            msgEl.textContent = err.message || 'Unable to send WhatsApp OTP.';
         }
     } finally {
         if (getOtpBtn) {
@@ -365,6 +354,7 @@ async function verifySignupOtp() {
     const fullName = document.getElementById('authName')?.value.trim() || '';
     const rawPhone = document.getElementById('authPhone')?.value.trim() || '';
     const optionalEmail = document.getElementById('authEmail')?.value.trim() || '';
+    const password = document.getElementById('authPassword')?.value || '';
     const token = document.getElementById('authOtpCode')?.value.trim() || '';
     const msgEl = document.getElementById('authMessage');
     const submitBtn = document.getElementById('authSubmitBtn');
@@ -380,7 +370,7 @@ async function verifySignupOtp() {
     if (!/^\d{6}$/.test(token)) {
         if (msgEl) {
             msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
-            msgEl.textContent = "Please enter the 6-digit OTP code.";
+            msgEl.textContent = "Please enter the 6-digit WhatsApp OTP code.";
         }
         return;
     }
@@ -390,38 +380,35 @@ async function verifySignupOtp() {
 
     if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-2"></i> Verifying OTP...`;
+        submitBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-2"></i> Verifying WhatsApp OTP...`;
     }
 
     try {
-        const { data, error } = await sb.auth.verifyOtp({
-            phone: normalizedPhone,
-            token,
-            type: 'sms'
-        });
-        if (error) throw error;
-
-        const user = data?.user || data?.session?.user;
-        if (user) {
-            const profilePayload = {
-                id: user.id,
+        const verifyRes = await fetch('/api/auth/verify-whatsapp-otp', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
                 phone: normalizedPhone,
-                full_name: fullName,
-                updated_at: new Date().toISOString()
-            };
-            if (optionalEmail) profilePayload.email = optionalEmail;
-
-            const { error: profileErr } = await sb
-                .from('customer_profiles')
-                .upsert([profilePayload], { onConflict: 'id' });
-            if (profileErr) {
-                console.warn('[SIGNUP/PROFILE_UPSERT_NOTICE]', profileErr.message);
-            }
+                token,
+                password,
+                fullName,
+                email: optionalEmail
+            })
+        });
+        const verifyData = await verifyRes.json().catch(() => ({}));
+        if (!verifyRes.ok || !verifyData.ok || !verifyData.token_hash) {
+            throw new Error(verifyData.message || 'Invalid or expired WhatsApp OTP code.');
         }
+
+        const { error: sessionErr } = await sb.auth.verifyOtp({
+            token_hash: verifyData.token_hash,
+            type: 'magiclink'
+        });
+        if (sessionErr) throw sessionErr;
 
         if (msgEl) {
             msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
-            msgEl.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i> Account verified! Redirecting...`;
+            msgEl.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i> WhatsApp verified! Redirecting...`;
         }
 
         let target = redirectTarget && redirectTarget !== '/login' ? redirectTarget : '/profile';

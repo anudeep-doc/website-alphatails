@@ -1,0 +1,260 @@
+import { createLogger } from "../../_lib/logger.js";
+import { normalizeWhatsAppPhone } from "../_whatsapp.js";
+import { hashOtp } from "./send-whatsapp-otp.js";
+
+function jsonResponse(payload, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    }
+  });
+}
+
+function timingSafeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+/**
+ * Cloudflare Pages Function: POST /api/auth/verify-whatsapp-otp
+ */
+export async function onRequestPost(context) {
+  const { request, env } = context;
+  const log = createLogger(context, "/api/auth/verify-whatsapp-otp");
+
+  let body;
+  try {
+    body = await request.json();
+  } catch (_) {
+    return jsonResponse({ ok: false, error: "VALIDATION_ERROR", message: "Malformed JSON body" }, 400);
+  }
+
+  const phoneDigits = normalizeWhatsAppPhone(body?.phone);
+  const token = typeof body?.token === "string" ? body.token.trim() : "";
+  const password = typeof body?.password === "string" ? body.password : "";
+  const fullNameInput = typeof body?.fullName === "string" ? body.fullName.trim().slice(0, 80) : "";
+  const emailInput = typeof body?.email === "string" ? body.email.trim().slice(0, 120) : "";
+
+  if (!phoneDigits) {
+    return jsonResponse({ ok: false, error: "INVALID_PHONE_FORMAT", message: "Invalid mobile number." }, 400);
+  }
+  if (!/^\d{6}$/.test(token)) {
+    return jsonResponse({ ok: false, error: "INVALID_OTP_FORMAT", message: "Enter a 6-digit OTP code." }, 400);
+  }
+
+  const supabaseUrl = typeof env.SUPABASE_URL === "string" ? env.SUPABASE_URL.trim().replace(/\/+$/, "") : "";
+  const serviceKey =
+    typeof env.SUPABASE_SERVICE_ROLE_KEY === "string" ? env.SUPABASE_SERVICE_ROLE_KEY.trim() : "";
+
+  if (!supabaseUrl || !serviceKey) {
+    return jsonResponse(
+      { ok: false, error: "SUPABASE_NOT_CONFIGURED", message: "Supabase service credentials missing." },
+      503
+    );
+  }
+
+  // 1. Fetch OTP record
+  const otpRes = await fetch(
+    `${supabaseUrl}/rest/v1/whatsapp_otps?phone=eq.${encodeURIComponent(phoneDigits)}&limit=1`,
+    {
+      method: "GET",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`
+      }
+    }
+  );
+
+  if (!otpRes.ok) {
+    return jsonResponse({ ok: false, error: "OTP_LOOKUP_FAILED", message: "Unable to verify OTP." }, 500);
+  }
+
+  const otpRows = await otpRes.json().catch(() => []);
+  const otpRow = Array.isArray(otpRows) ? otpRows[0] : null;
+
+  if (!otpRow) {
+    return jsonResponse(
+      { ok: false, error: "OTP_NOT_FOUND", message: "No active OTP found. Please click Get OTP." },
+      400
+    );
+  }
+
+  if (Number(otpRow.attempts || 0) >= 5) {
+    return jsonResponse(
+      { ok: false, error: "OTP_MAX_ATTEMPTS", message: "Too many failed attempts. Please request a new OTP." },
+      429
+    );
+  }
+
+  if (new Date(otpRow.expires_at).getTime() < Date.now()) {
+    return jsonResponse(
+      { ok: false, error: "OTP_EXPIRED", message: "OTP has expired. Please request a new OTP." },
+      400
+    );
+  }
+
+  // 2. Verify SHA-256 hash
+  const expectedHash = await hashOtp(phoneDigits, token, serviceKey);
+  if (!timingSafeEqual(expectedHash, otpRow.otp_hash)) {
+    await fetch(
+      `${supabaseUrl}/rest/v1/whatsapp_otps?phone=eq.${encodeURIComponent(phoneDigits)}`,
+      {
+        method: "PATCH",
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+          "Content-Type": "application/json",
+          Prefer: "return=minimal"
+        },
+        body: JSON.stringify({ attempts: Number(otpRow.attempts || 0) + 1 })
+      }
+    ).catch(() => {});
+
+    return jsonResponse({ ok: false, error: "INVALID_OTP", message: "Incorrect OTP code. Please try again." }, 401);
+  }
+
+  // 3. Delete used OTP row
+  await fetch(
+    `${supabaseUrl}/rest/v1/whatsapp_otps?phone=eq.${encodeURIComponent(phoneDigits)}`,
+    {
+      method: "DELETE",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`
+      }
+    }
+  ).catch(() => {});
+
+  // 4. Find or create Supabase Auth user
+  const fullName = fullNameInput || otpRow.full_name || "AlphaTails User";
+  const optionalEmail = emailInput || otpRow.email || "";
+  const syntheticEmail = `${phoneDigits}@whatsapp.alphatails.in`;
+  const authEmail = optionalEmail || syntheticEmail;
+  const e164Phone = `+${phoneDigits}`;
+
+  let authUser = null;
+  const createUserRes = await fetch(`${supabaseUrl}/auth/v1/admin/users`, {
+    method: "POST",
+    headers: {
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      email: authEmail,
+      phone: e164Phone,
+      ...(password ? { password } : {}),
+      email_confirm: true,
+      phone_confirm: true,
+      user_metadata: {
+        full_name: fullName,
+        role: "customer",
+        phone: e164Phone
+      }
+    })
+  });
+
+  if (createUserRes.ok) {
+    authUser = await createUserRes.json();
+  } else {
+    // User may already exist in Auth; look up via list users
+    const listRes = await fetch(
+      `${supabaseUrl}/auth/v1/admin/users?page=1&per_page=100`,
+      {
+        method: "GET",
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`
+        }
+      }
+    );
+    if (listRes.ok) {
+      const listData = await listRes.json().catch(() => ({}));
+      const users = Array.isArray(listData?.users) ? listData.users : [];
+      authUser = users.find(
+        (u) =>
+          u.phone === e164Phone ||
+          u.phone === phoneDigits ||
+          u.email === authEmail ||
+          u.email === syntheticEmail
+      );
+    }
+  }
+
+  if (!authUser || !authUser.id) {
+    const errText = await createUserRes.text().catch(() => "Unknown user creation failure");
+    log.error("AUTH_USER_CREATE_FAILED", errText, { phoneDigits });
+    return jsonResponse(
+      { ok: false, error: "USER_PROVISION_FAILED", message: "Unable to create user account." },
+      500
+    );
+  }
+
+  const finalEmail = authUser.email || authEmail;
+
+  // 5. Upsert public.customer_profiles
+  await fetch(`${supabaseUrl}/rest/v1/customer_profiles?on_conflict=id`, {
+    method: "POST",
+    headers: {
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
+      "Content-Type": "application/json",
+      Prefer: "resolution=merge-duplicates,return=minimal"
+    },
+    body: JSON.stringify({
+      id: authUser.id,
+      phone: e164Phone,
+      full_name: fullName,
+      ...(optionalEmail ? { email: optionalEmail } : {}),
+      updated_at: new Date().toISOString()
+    })
+  }).catch(() => {});
+
+  // 6. Generate magiclink token_hash so client completes session via verifyOtp({ token_hash, type: 'magiclink' })
+  const linkRes = await fetch(`${supabaseUrl}/auth/v1/admin/generate_link`, {
+    method: "POST",
+    headers: {
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      type: "magiclink",
+      email: finalEmail
+    })
+  });
+
+  if (!linkRes.ok) {
+    const errText = await linkRes.text().catch(() => `HTTP ${linkRes.status}`);
+    log.error("GENERATE_LINK_FAILED", errText, { userId: authUser.id });
+    return jsonResponse(
+      { ok: false, error: "SESSION_LINK_FAILED", message: "OTP verified, but session link generation failed." },
+      500
+    );
+  }
+
+  const linkData = await linkRes.json().catch(() => ({}));
+  const tokenHash = linkData?.properties?.hashed_token || linkData?.hashed_token || "";
+
+  if (!tokenHash) {
+    return jsonResponse(
+      { ok: false, error: "SESSION_TOKEN_MISSING", message: "Unable to generate session token." },
+      500
+    );
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      token_hash: tokenHash,
+      email: finalEmail
+    },
+    200
+  );
+}

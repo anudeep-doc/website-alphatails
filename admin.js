@@ -890,7 +890,7 @@ function switchImageSource(source) {
 }
 
 // Client-side image processor: validates, resizes & compresses image
-function processImageFile(file, maxWidth = 800, maxHeight = 800, quality = 0.85) {
+function processImageFile(file, maxWidth = 1400, maxHeight = 1400, quality = 0.92) {
     return new Promise((resolve, reject) => {
         // 1. Strict File Size Limit (Max 5MB)
         const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -899,16 +899,28 @@ function processImageFile(file, maxWidth = 800, maxHeight = 800, quality = 0.85)
         }
 
         // 2. Strict Content Type Allowlist (No SVG, HTML, or executable polyglots)
-        const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+        const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
         if (!file.type || !ALLOWED_TYPES.includes(file.type)) {
-            return reject(new Error('Invalid image type. Only JPG, PNG, and WEBP images are permitted.'));
+            return reject(new Error('Invalid image type. Only JPG, PNG, WEBP, and AVIF images are permitted.'));
         }
         const reader = new FileReader();
         reader.onerror = () => reject(new Error('Failed to read image file'));
         reader.onload = (e) => {
+            const rawDataUrl = e.target.result;
             const img = new Image();
             img.onerror = () => reject(new Error('Failed to load image format'));
             img.onload = () => {
+                // Keep original crisp image if already within max dimensions and <= 1.5MB
+                if (img.width <= maxWidth && img.height <= maxHeight && file.size <= 1.5 * 1024 * 1024) {
+                    return resolve({
+                        dataUrl: rawDataUrl,
+                        width: img.width,
+                        height: img.height,
+                        originalName: file.name,
+                        sizeKb: Math.round(file.size / 1024)
+                    });
+                }
+
                 let { width, height } = img;
                 if (width > maxWidth || height > maxHeight) {
                     if (width > height) {
@@ -923,9 +935,11 @@ function processImageFile(file, maxWidth = 800, maxHeight = 800, quality = 0.85)
                 canvas.width = width;
                 canvas.height = height;
                 const ctx = canvas.getContext('2d');
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
                 ctx.drawImage(img, 0, 0, width, height);
 
-                const mime = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+                const mime = file.type === 'image/png' ? 'image/png' : (file.type === 'image/webp' ? 'image/webp' : 'image/jpeg');
                 const dataUrl = canvas.toDataURL(mime, quality);
                 resolve({
                     dataUrl,
@@ -935,7 +949,7 @@ function processImageFile(file, maxWidth = 800, maxHeight = 800, quality = 0.85)
                     sizeKb: Math.round(dataUrl.length * 0.75 / 1024)
                 });
             };
-            img.src = e.target.result;
+            img.src = rawDataUrl;
         };
         reader.readAsDataURL(file);
     });

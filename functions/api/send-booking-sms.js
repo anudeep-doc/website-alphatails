@@ -1,8 +1,8 @@
 import { createLogger } from "../_lib/logger.js";
+import { getWhatsAppConfig, normalizeWhatsAppPhone, sendWhatsAppTemplate } from "./_whatsapp.js";
 
-/**
- * Create a Web Standard JSON Response.
- */
+export { getWhatsAppConfig, normalizeWhatsAppPhone };
+
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
     status,
@@ -13,84 +13,6 @@ function jsonResponse(payload, status = 200) {
   });
 }
 
-/**
- * Enforce and normalize phone number into strict E.164 international format (+[1-9]\d{6,14}).
- */
-export function formatE164(rawPhone) {
-  if (!rawPhone || typeof rawPhone !== "string") {
-    return null;
-  }
-
-  const cleaned = rawPhone.replace(/[\s().-]/g, "");
-
-  // Standard E.164 international format (+ followed by 7 to 15 digits)
-  if (/^\+[1-9]\d{6,14}$/.test(cleaned)) {
-    return cleaned;
-  }
-
-  // Standard 10-digit Indian mobile number starting with 6, 7, 8, or 9
-  if (/^[6-9]\d{9}$/.test(cleaned)) {
-    return `+91${cleaned}`;
-  }
-
-  // 11-digit Indian number with leading zero (09876543210)
-  if (/^0[6-9]\d{9}$/.test(cleaned)) {
-    return `+91${cleaned.slice(1)}`;
-  }
-
-  // 12-digit Indian number with country code without plus (919876543210)
-  if (/^91[6-9]\d{9}$/.test(cleaned)) {
-    return `+${cleaned}`;
-  }
-
-  return null;
-}
-
-/**
- * Retrieve verified Twilio configuration from Cloudflare Pages env.
- */
-export function getTwilioConfig(env = {}) {
-  const accountSid = typeof env.TWILIO_ACCOUNT_SID === "string" ? env.TWILIO_ACCOUNT_SID.trim() : "";
-  const authToken = typeof env.TWILIO_AUTH_TOKEN === "string" ? env.TWILIO_AUTH_TOKEN.trim() : "";
-  const rawFrom =
-    typeof env.TWILIO_PHONE_NUMBER === "string" && env.TWILIO_PHONE_NUMBER.trim()
-      ? env.TWILIO_PHONE_NUMBER
-      : env.TWILIO_FROM_NUMBER;
-  const fromNumber = typeof rawFrom === "string" ? rawFrom.trim() : "";
-  const messagingServiceSid =
-    typeof env.TWILIO_MESSAGING_SERVICE_SID === "string"
-      ? env.TWILIO_MESSAGING_SERVICE_SID.trim()
-      : "";
-
-  if (!accountSid || !authToken) {
-    return null;
-  }
-
-  if (
-    accountSid.includes("XXXX") ||
-    accountSid.includes("your_") ||
-    authToken.includes("XXXX") ||
-    authToken.includes("your_")
-  ) {
-    return null;
-  }
-
-  const sender = messagingServiceSid || fromNumber;
-  if (!sender || sender.includes("XXXX") || sender.includes("your_")) {
-    return null;
-  }
-
-  return {
-    accountSid,
-    authToken,
-    fromNumber,
-    messagingServiceSid
-  };
-}
-
-/**
- * Validate booking SMS JSON payload.
- */
 function validateBookingPayload(body) {
   if (!body || typeof body !== "object") {
     return { valid: false, details: [{ field: "body", message: "JSON body required" }] };
@@ -130,18 +52,15 @@ function validateBookingPayload(body) {
   };
 }
 
-/**
- * Generate a 6-digit booking reference using Web Crypto API.
- */
 function generateBookingRef() {
   const arr = new Uint32Array(1);
   crypto.getRandomValues(arr);
-  const num = 100000 + (arr[0] % 900000);
-  return `AT-${num}`;
+  return `AT-${100000 + (arr[0] % 900000)}`;
 }
 
 /**
- * Cloudflare Pages Function: POST /api/send-booking-sms
+ * Cloudflare Pages Function: POST /api/send-booking-sms (and /api/send-booking-whatsapp)
+ * Dispatches booking confirmation via Meta WhatsApp Business Cloud API template.
  */
 export async function onRequestPost(context) {
   const { request, env } = context;
@@ -152,11 +71,7 @@ export async function onRequestPost(context) {
     body = await request.json();
   } catch (_) {
     return jsonResponse(
-      {
-        ok: false,
-        error: "VALIDATION_ERROR",
-        message: "Malformed JSON request body"
-      },
+      { ok: false, error: "VALIDATION_ERROR", message: "Malformed JSON request body" },
       400
     );
   }
@@ -175,36 +90,6 @@ export async function onRequestPost(context) {
   }
 
   const { customerName, phone, service, bookingDate, bookingTime, bookingId } = validation.data;
-
-  // 1. Enforce E.164 phone format
-  const formattedPhone = formatE164(phone);
-  if (!formattedPhone) {
-    return jsonResponse(
-      {
-        ok: false,
-        error: "INVALID_PHONE_FORMAT",
-        message: "Phone number must be a valid E.164 format (e.g. +91XXXXXXXXXX or 10-digit Indian mobile)."
-      },
-      400
-    );
-  }
-
-  // 2. Check Twilio configuration (never fake success)
-  const twilioConfig = getTwilioConfig(env);
-  if (!twilioConfig) {
-    console.warn(
-      "[TWILIO/NOTICE] Twilio credentials or sender not configured; skipping SMS dispatch gracefully."
-    );
-    return jsonResponse(
-      {
-        ok: false,
-        skipped: true,
-        reason: "TWILIO_NOT_CONFIGURED"
-      },
-      200
-    );
-  }
-
   const authoritativeBookingId =
     bookingId && /^AT-\d{6}$/.test(bookingId) ? bookingId : generateBookingRef();
 
@@ -212,78 +97,41 @@ export async function onRequestPost(context) {
   const cleanService = service.replace(/[<>]/g, "").trim().slice(0, 70);
   const cleanTime = bookingTime.replace(/[<>]/g, "").trim();
 
-  const messageBody =
-    `Hello ${cleanName}, your appointment with AlphaTails is confirmed!\n\n` +
-    `Service: ${cleanService}\n` +
-    `Date: ${bookingDate}\n` +
-    `Time: ${cleanTime}\n` +
-    `Booking ID: ${authoritativeBookingId}\n\n` +
-    `Thank you for choosing AlphaTails!`;
+  const templateName =
+    typeof env.WHATSAPP_BOOKING_TEMPLATE === "string" && env.WHATSAPP_BOOKING_TEMPLATE.trim()
+      ? env.WHATSAPP_BOOKING_TEMPLATE.trim()
+      : "alphatails_booking_confirmation";
 
-  // 3. Dispatch SMS via Twilio REST API using Web Standard fetch()
-  try {
-    const endpoint = `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(
-      twilioConfig.accountSid
-    )}/Messages.json`;
+  const result = await sendWhatsAppTemplate({
+    env,
+    to: phone,
+    templateName,
+    languageCode: "en",
+    components: [
+      {
+        type: "body",
+        parameters: [
+          { type: "text", text: cleanName },
+          { type: "text", text: cleanService },
+          { type: "text", text: bookingDate },
+          { type: "text", text: cleanTime }
+        ]
+      }
+    ],
+    logger: log
+  });
 
-    const params = new URLSearchParams();
-    params.set("To", formattedPhone);
-    params.set("Body", messageBody);
-    if (twilioConfig.messagingServiceSid) {
-      params.set("MessagingServiceSid", twilioConfig.messagingServiceSid);
-    } else {
-      params.set("From", twilioConfig.fromNumber);
-    }
-
-    const authTokenHeader = `Basic ${btoa(`${twilioConfig.accountSid}:${twilioConfig.authToken}`)}`;
-
-    const twilioRes = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        Authorization: authTokenHeader,
-        "Content-Type": "application/x-www-form-urlencoded"
-      },
-      body: params.toString()
-    });
-
-    const data = await twilioRes.json().catch(() => ({}));
-
-    if (!twilioRes.ok) {
-      log.error("TWILIO_DISPATCH_FAILED", data.message || `HTTP ${twilioRes.status}`, {
-        twilioStatus: twilioRes.status,
-        twilioCode: data.code || null
-      });
-      return jsonResponse(
-        {
-          ok: false,
-          error: "TWILIO_DISPATCH_FAILED",
-          twilioStatus: twilioRes.status,
-          twilioCode: data.code || null,
-          message: data.message || `Twilio API error (${twilioRes.status})`
-        },
-        502
-      );
-    }
-
+  if (result.body?.ok) {
     return jsonResponse(
       {
         ok: true,
-        sid: data.sid,
-        messageSid: data.sid,
-        status: data.status,
+        messageId: result.body.messageId,
+        sid: result.body.messageId,
         bookingId: authoritativeBookingId
       },
       200
     );
-  } catch (err) {
-    console.error("[TWILIO/DISPATCH_ERROR]", err.message);
-    return jsonResponse(
-      {
-        ok: false,
-        error: "TWILIO_DISPATCH_FAILED",
-        message: err.message
-      },
-      502
-    );
   }
+
+  return jsonResponse(result.body, result.status);
 }

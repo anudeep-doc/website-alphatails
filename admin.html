@@ -264,13 +264,15 @@
                             <label>Category</label>
                             <select id="main-category" required>
                                 <option value="">--Select Category--</option>
-                                <option value="dogfood">Dog Food</option>
-                                <option value="catfood">Cat Food</option>
-                                <option value="deworming">Deworming & Healthcare</option>
-                                <option value="Accessories">Accessories & Leashes</option>
-                                <option value="Grooming">Grooming & Shampoo</option>
-                                <option value="Toys">Pet Toys</option>
-                                <option value="Bedding">Beds & Crates</option>
+                                <option value="Dog Food">Dog Food</option>
+                                <option value="Cat Food">Cat Food</option>
+                                <option value="Dog Treats">Dog Treats</option>
+                                <option value="Cat Treats">Cat Treats</option>
+                                <option value="deworming">Deworming &amp; Healthcare</option>
+                                <option value="Accessories">Collars, Harnesses &amp; Leashes</option>
+                                <option value="Grooming">Grooming &amp; Shampoo</option>
+                                <option value="Toys">Interactive Toys</option>
+                                <option value="Bedding">Beds &amp; Bowls</option>
                             </select>
                         </div>
                         <div class="form-group">
@@ -337,7 +339,7 @@
 
                         <!-- 3. Unified Live Preview Box -->
                         <div id="prod-image-preview-container" style="display: none; margin-top: 12px; align-items: center; gap: 14px; background: #ffffff; border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; box-shadow: 0 2px 6px rgba(0,0,0,0.03);">
-                            <img id="prod-image-preview" src="" alt="Product Preview" style="width: 60px; height: 60px; object-fit: cover; border-radius: 8px; border: 1px solid #e5e7eb; background: #f8fafc;">
+                            <img id="prod-image-preview" src="" alt="Product Preview" style="width: 60px; height: 60px; object-fit: contain; border-radius: 8px; border: 1px solid #e5e7eb; background: #ffffff;">
                             <div style="flex: 1; min-width: 0;">
                                 <div id="prod-image-filename" style="font-size: 0.85rem; font-weight: 700; color: var(--text-dark); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Selected Image</div>
                                 <div id="prod-image-meta" style="font-size: 0.75rem; color: #0f766e; font-weight: 600; margin-top: 2px;">Ready to publish</div>
@@ -714,7 +716,7 @@
                         </button>
                     </label>
                     <div style="display: flex; gap: 10px; align-items: center; margin-top: 6px;">
-                        <img id="edit-prod-thumb" src="" alt="Thumbnail" style="width: 48px; height: 48px; object-fit: cover; border-radius: 8px; border: 1px solid #e5e7eb; background: #f8fafc; flex-shrink: 0;">
+                        <img id="edit-prod-thumb" src="" alt="Thumbnail" style="width: 48px; height: 48px; object-fit: contain; border-radius: 8px; border: 1px solid #e5e7eb; background: #ffffff; flex-shrink: 0;">
                         <input type="text" id="edit-prod-image" class="modal-input" placeholder="Image URL or upload from device" style="flex: 1; font-size: 0.82rem;">
                     </div>
                     <div id="edit-prod-upload-status" style="display: none; font-size: 0.78rem; font-weight: 600; margin-top: 6px; padding: 6px 10px; border-radius: 6px; transition: all 0.2s;"></div>

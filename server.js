@@ -7,7 +7,6 @@ const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const { z } = require('zod');
-const twilio = require('twilio');
 
 const app = express();
 
@@ -291,10 +290,6 @@ const bookAppointmentSchema = z.object({
     serviceName: z.string().trim().min(2, "Service name required").max(70, "Service name too long").regex(/^[\p{L}\d\s.&'()-]+$/u, "Invalid characters in service")
 }).strict();
 
-// Twilio API Endpoint (Local fallback)
-const accountSid = process.env.TWILIO_ACCOUNT_SID;
-const authToken = process.env.TWILIO_AUTH_TOKEN;
-
 app.post('/api/book-appointment', async (req, res) => {
     // Validate input schema with Zod
     const parseResult = bookAppointmentSchema.safeParse(req.body);
@@ -311,30 +306,37 @@ app.post('/api/book-appointment', async (req, res) => {
     // Issue C: Authoritative server-side bookingId generation (prevents client spoofing)
     const authoritativeBookingId = 'AT-' + crypto.randomInt(100000, 999999);
 
-    // Sanitize strings
-    const safeName = patientName.replace(/[<>]/g, '').slice(0, 50);
-    const safeService = serviceName.replace(/[<>]/g, '').slice(0, 70);
-
-    if (accountSid && authToken) {
-        try {
-            const client = twilio(accountSid, authToken);
-            const message = await client.messages.create({
-                body: `Hello ${safeName}, your booking (${authoritativeBookingId}) for ${safeService} at AlphaTails is confirmed for ${appointmentDate}. We look forward to seeing you!`,
-                from: process.env.TWILIO_PHONE_NUMBER,
-                to: patientPhone
-            });
-            return res.status(200).json({ success: true, bookingId: authoritativeBookingId, messageId: message.sid });
-        } catch (error) {
-            console.error('[SECURITY/TWILIO]', error.message);
-            return res.status(500).json({ success: false, message: 'Unable to dispatch confirmation SMS at this time.' });
+    try {
+        const { sendWhatsAppTemplate } = await import('./functions/api/_whatsapp.js');
+        const waRes = await sendWhatsAppTemplate({
+            env: process.env,
+            to: patientPhone,
+            templateName: process.env.WHATSAPP_BOOKING_TEMPLATE || 'alphatails_booking_confirmation',
+            languageCode: 'en',
+            components: [
+                {
+                    type: 'body',
+                    parameters: [
+                        { type: 'text', text: patientName.replace(/[<>]/g, '').slice(0, 50) },
+                        { type: 'text', text: serviceName.replace(/[<>]/g, '').slice(0, 70) },
+                        { type: 'text', text: appointmentDate },
+                        { type: 'text', text: 'Scheduled' }
+                    ]
+                }
+            ]
+        });
+        if (!waRes.body?.ok && !waRes.body?.skipped) {
+            return res.status(waRes.status || 502).json(waRes.body);
         }
-    } else {
-        // Safe staging confirmation when external SMS gateway is unconfigured
         return res.status(200).json({
             success: true,
             bookingId: authoritativeBookingId,
-            message: 'Appointment confirmed and scheduled successfully.'
+            messageId: waRes.body?.messageId || null,
+            skipped: Boolean(waRes.body?.skipped)
         });
+    } catch (error) {
+        console.error('[SECURITY/WHATSAPP]', error.message);
+        return res.status(500).json({ success: false, message: 'Unable to dispatch confirmation notification at this time.' });
     }
 });
 
@@ -360,7 +362,11 @@ async function invokePagesPostFunction(modulePath, req, res) {
 }
 
 app.all('/api/send-booking-sms', (req, res) => invokePagesPostFunction('./functions/api/send-booking-sms.js', req, res));
+app.all('/api/send-booking-whatsapp', (req, res) => invokePagesPostFunction('./functions/api/send-booking-whatsapp.js', req, res));
 app.all('/api/send-order-sms', (req, res) => invokePagesPostFunction('./functions/api/send-order-sms.js', req, res));
+app.all('/api/send-order-whatsapp', (req, res) => invokePagesPostFunction('./functions/api/send-order-whatsapp.js', req, res));
+app.all('/api/auth/send-whatsapp-otp', (req, res) => invokePagesPostFunction('./functions/api/auth/send-whatsapp-otp.js', req, res));
+app.all('/api/auth/verify-whatsapp-otp', (req, res) => invokePagesPostFunction('./functions/api/auth/verify-whatsapp-otp.js', req, res));
 
 // Image Upload Endpoint with Cloudflare R2 & Magic-Byte Inspection
 try {

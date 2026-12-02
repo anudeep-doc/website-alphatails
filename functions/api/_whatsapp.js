@@ -1,0 +1,198 @@
+/**
+ * Workers-native Meta WhatsApp Business Cloud API Helper.
+ * Zero Node-only dependencies; uses Web Standard fetch() and context.env.
+ */
+
+/**
+ * Normalize phone number to digits-only international format required by Meta Cloud API.
+ * e.g., "9876543210", "09876543210", "+919876543210" -> "919876543210"
+ */
+export function normalizeWhatsAppPhone(rawPhone) {
+  if (!rawPhone || typeof rawPhone !== "string") {
+    return null;
+  }
+
+  const cleaned = rawPhone.replace(/[\s().-]/g, "");
+
+  // International with leading + (e.g. +919876543210, +14155552671)
+  if (/^\+[1-9]\d{6,14}$/.test(cleaned)) {
+    return cleaned.slice(1);
+  }
+
+  // Standard 10-digit Indian mobile number starting with 6, 7, 8, or 9
+  if (/^[6-9]\d{9}$/.test(cleaned)) {
+    return `91${cleaned}`;
+  }
+
+  // 11-digit Indian number with leading zero (09876543210)
+  if (/^0[6-9]\d{9}$/.test(cleaned)) {
+    return `91${cleaned.slice(1)}`;
+  }
+
+  // 12-digit Indian number with country code without plus (919876543210)
+  if (/^91[6-9]\d{9}$/.test(cleaned)) {
+    return cleaned;
+  }
+
+  return null;
+}
+
+/**
+ * Retrieve verified Meta WhatsApp Cloud API configuration from Cloudflare Pages env.
+ */
+export function getWhatsAppConfig(env = {}) {
+  const accessToken =
+    typeof env.WHATSAPP_ACCESS_TOKEN === "string" ? env.WHATSAPP_ACCESS_TOKEN.trim() : "";
+  const phoneNumberId =
+    typeof env.WHATSAPP_PHONE_NUMBER_ID === "string" ? env.WHATSAPP_PHONE_NUMBER_ID.trim() : "";
+  const graphVersion =
+    typeof env.WHATSAPP_GRAPH_VERSION === "string" && env.WHATSAPP_GRAPH_VERSION.trim()
+      ? env.WHATSAPP_GRAPH_VERSION.trim()
+      : "v22.0";
+
+  if (!accessToken || !phoneNumberId) {
+    return null;
+  }
+
+  if (
+    accessToken.includes("XXXX") ||
+    accessToken.includes("your_") ||
+    phoneNumberId.includes("XXXX") ||
+    phoneNumberId.includes("your_")
+  ) {
+    return null;
+  }
+
+  return {
+    accessToken,
+    phoneNumberId,
+    graphVersion
+  };
+}
+
+/**
+ * Send a WhatsApp template message via Meta Graph API.
+ */
+export async function sendWhatsAppTemplate({
+  env = {},
+  to,
+  templateName,
+  languageCode = "en",
+  components = [],
+  logger = null
+}) {
+  const normalizedPhone = normalizeWhatsAppPhone(to);
+  if (!normalizedPhone) {
+    return {
+      status: 400,
+      body: {
+        ok: false,
+        error: "INVALID_PHONE_FORMAT",
+        message: "Phone number must be a valid 10-digit Indian mobile or international E.164 number."
+      }
+    };
+  }
+
+  const config = getWhatsAppConfig(env);
+  if (!config) {
+    console.warn(
+      "[WHATSAPP/NOTICE] WHATSAPP_ACCESS_TOKEN or WHATSAPP_PHONE_NUMBER_ID not configured; skipping WhatsApp dispatch."
+    );
+    return {
+      status: 200,
+      body: {
+        ok: false,
+        skipped: true,
+        reason: "WHATSAPP_NOT_CONFIGURED"
+      }
+    };
+  }
+
+  const endpoint = `https://graph.facebook.com/${encodeURIComponent(
+    config.graphVersion
+  )}/${encodeURIComponent(config.phoneNumberId)}/messages`;
+
+  const payload = {
+    messaging_product: "whatsapp",
+    recipient_type: "individual",
+    to: normalizedPhone,
+    type: "template",
+    template: {
+      name: templateName,
+      language: { code: languageCode },
+      components
+    }
+  };
+
+  try {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${config.accessToken}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(payload)
+    });
+
+    const data = await res.json().catch(() => ({}));
+
+    if (!res.ok) {
+      const errObj = data?.error || {};
+      const errMsg = errObj.message || `Meta Graph API error (${res.status})`;
+      if (logger) {
+        logger.error("WHATSAPP_DISPATCH_FAILED", errMsg, {
+          metaStatus: res.status,
+          metaCode: errObj.code || null,
+          metaSubcode: errObj.error_subcode || null,
+          templateName
+        });
+      } else {
+        console.error(
+          `[WHATSAPP/DISPATCH_ERROR] HTTP=${res.status} code=${errObj.code || "unknown"} subcode=${errObj.error_subcode || "none"} message=${errMsg}`
+        );
+      }
+
+      return {
+        status: 502,
+        body: {
+          ok: false,
+          error: "WHATSAPP_DISPATCH_FAILED",
+          httpStatus: 502,
+          metaStatus: res.status,
+          metaCode: errObj.code || null,
+          metaSubcode: errObj.error_subcode || null,
+          message: errMsg
+        }
+      };
+    }
+
+    const messageId = data?.messages?.[0]?.id || null;
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        messageId,
+        to: normalizedPhone
+      }
+    };
+  } catch (err) {
+    if (logger) {
+      logger.error("WHATSAPP_DISPATCH_ERROR", err.message, { templateName });
+    } else {
+      console.error("[WHATSAPP/DISPATCH_ERROR]", err.message);
+    }
+
+    return {
+      status: 502,
+      body: {
+        ok: false,
+        error: "WHATSAPP_DISPATCH_FAILED",
+        httpStatus: 502,
+        metaStatus: null,
+        metaCode: null,
+        metaSubcode: null,
+        message: err.message
+      }
+    };
+  }
+}

@@ -176,15 +176,32 @@
                             <label>Select Date to Block *</label>
                             <input type="date" id="block-date-input" required class="form-control" style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem;">
                         </div>
-                        <div class="form-group">
-                            <label>Slot to Block *</label>
-                            <select id="block-slot-select" required class="form-control" style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem;">
-                                <option value="ALL">Entire Day (All Slots Blocked)</option>
-                                <option value="09:00">09:00 AM Slot</option>
-                                <option value="11:00">11:00 AM Slot</option>
-                                <option value="15:00">03:00 PM Slot</option>
-                                <option value="17:00">05:00 PM Slot</option>
-                            </select>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px;">
+                            <div class="form-group">
+                                <label>Service Category *</label>
+                                <select id="block-category-select" required class="form-control" style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem;">
+                                    <option value="ALL">All Services (Entire Clinic)</option>
+                                    <option value="Grooming">Grooming</option>
+                                    <option value="Deworming">Deworming</option>
+                                    <option value="Tick Treatment">De-tick / Tick Treatment</option>
+                                    <option value="Vaccination">Vaccination</option>
+                                    <option value="Bathing & Drying">Bathing &amp; Drying</option>
+                                    <option value="Premium & Medicated Bathing">Premium &amp; Medicated Bathing</option>
+                                    <option value="Spa">Spa Add-ons</option>
+                                    <option value="Hygiene">Anal Gland / Hygiene</option>
+                                    <option value="Consultation">Vet Consultation</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Slot / Entire Day to Block *</label>
+                                <select id="block-slot-select" required class="form-control" style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem;">
+                                    <option value="ALL">Entire Day (All Slots Blocked)</option>
+                                    <option value="09:00">09:00 AM Slot</option>
+                                    <option value="11:00">11:00 AM Slot</option>
+                                    <option value="15:00">03:00 PM Slot</option>
+                                    <option value="17:00">05:00 PM Slot</option>
+                                </select>
+                            </div>
                         </div>
                         <div class="form-group">
                             <label>Reason for Blocking *</label>
@@ -1050,7 +1067,7 @@
 
     <!-- Supabase Connection & Admin Script -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="auth.js?v=20261202h"></script>
-    <script src="admin.js?v=20261202h"></script>
+    <script src="auth.js?v=20261202i"></script>
+    <script src="admin.js?v=20261202i"></script>
 </body>
 </html>

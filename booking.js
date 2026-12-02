@@ -327,6 +327,7 @@ async function syncServicePricesFromSupabase() {
 }
 
 function selectCategory(category) {
+    window.__activeBookingCategory = category;
     const container = document.getElementById('packageContainer');
     const grid = document.getElementById('packageListGrid');
     const header = document.getElementById('packageHeaderTitle');
@@ -553,7 +554,7 @@ async function handleFinalBooking(event) {
             const [{ data: activeBlocks }, { data: existingSlotBookings }] = await Promise.all([
                 supabaseClient
                     .from('slot_blocks')
-                    .select('slot_time, reason')
+                    .select('slot_time, service_category, reason')
                     .eq('block_date', date),
                 supabaseClient
                     .from('bookings')
@@ -563,9 +564,12 @@ async function handleFinalBooking(event) {
             ]);
 
             const normTime = normalizeSlotKey(time);
-            const blockedMatch = (activeBlocks || []).find(
-                b => normalizeSlotKey(b.slot_time) === 'ALL' || normalizeSlotKey(b.slot_time) === normTime
-            );
+            const activeCat = window.__activeBookingCategory || '';
+            const blockedMatch = (activeBlocks || []).find(b => {
+                const cat = normalizeSlotKey(b.service_category || 'ALL');
+                const catMatches = !cat || cat === 'ALL' || !activeCat || cat === normalizeSlotKey(activeCat);
+                return catMatches && (normalizeSlotKey(b.slot_time) === 'ALL' || normalizeSlotKey(b.slot_time) === normTime);
+            });
             if (blockedMatch) {
                 alert(`Sorry, this slot was blocked by the clinic (${blockedMatch.reason || 'Unavailable'}). Please choose another slot.`);
                 if (document.getElementById('bookingTime')) document.getElementById('bookingTime').value = '';
@@ -1075,6 +1079,12 @@ async function loadAndRenderGroomingSlots(dateStr, preSelectedTime = '') {
         const localBlocks = JSON.parse(localStorage.getItem('alphatails_slot_blocks') || '[]');
         dateBlocks = localBlocks.filter(b => b.block_date === dateStr);
     }
+
+    const activeCat = window.__activeBookingCategory || '';
+    dateBlocks = dateBlocks.filter(b => {
+        const cat = normalizeSlotKey(b.service_category || 'ALL');
+        return !cat || cat === 'ALL' || !activeCat || cat === normalizeSlotKey(activeCat);
+    });
 
     // 3. Fetch existing bookings for dateStr
     let bookedTimes = [];

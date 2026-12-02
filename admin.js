@@ -2136,9 +2136,10 @@ function renderSlotBlocksTable() {
     tbody.innerHTML = '';
     activeSlotBlocks.forEach(block => {
         const tr = document.createElement('tr');
+        const catLabel = block.service_category && block.service_category !== 'ALL' ? escapeHtml(block.service_category) : 'All Services';
         const slotDesc = block.slot_time === 'ALL' 
-            ? `<span class="badge" style="background: #fee2e2; color: #b91c1c; font-weight: 700;">Entire Day Blocked</span>` 
-            : `<span class="badge" style="background: #fef3c7; color: #92400e; font-weight: 700;">${getSlotLabel(block.slot_time)}</span>`;
+            ? `<span class="badge" style="background: #fee2e2; color: #b91c1c; font-weight: 700;">Entire Day Blocked</span> <span style="font-size:0.74rem;color:#64748b;font-weight:700;">(${catLabel})</span>` 
+            : `<span class="badge" style="background: #fef3c7; color: #92400e; font-weight: 700;">${getSlotLabel(block.slot_time)}</span> <span style="font-size:0.74rem;color:#64748b;font-weight:700;">(${catLabel})</span>`;
 
         tr.innerHTML = `
             <td><strong>${block.block_date}</strong></td>
@@ -2165,12 +2166,14 @@ function getSlotLabel(slotTime) {
 async function handleBlockSlotSubmit(event) {
     event.preventDefault();
     const dateInput = document.getElementById('block-date-input');
+    const categorySelect = document.getElementById('block-category-select');
     const slotSelect = document.getElementById('block-slot-select');
     const reasonInput = document.getElementById('block-reason-input');
     const statusEl = document.getElementById('block-form-status');
     const btn = document.getElementById('block-submit-btn');
 
     const blockDate = dateInput.value;
+    const serviceCategory = categorySelect ? categorySelect.value : 'ALL';
     const slotTime = slotSelect.value;
     const reason = reasonInput.value.trim();
 
@@ -2186,6 +2189,7 @@ async function handleBlockSlotSubmit(event) {
     const newBlock = {
         id: 'block-' + Date.now(),
         block_date: blockDate,
+        service_category: serviceCategory,
         slot_time: slotTime,
         reason: reason,
         created_at: new Date().toISOString()
@@ -2202,6 +2206,7 @@ async function handleBlockSlotSubmit(event) {
                 .from('slot_blocks')
                 .insert([{
                     block_date: blockDate,
+                    service_category: serviceCategory,
                     slot_time: slotTime,
                     reason: reason
                 }])

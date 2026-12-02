@@ -140,15 +140,12 @@ async function handleBookingSubmit(e) {
     if (!loggedInUser) return;
   }
 
-  // Check if Admin blocked Consultation or All Services on preferredDate
-  const sbCheck = typeof getSupabase === 'function' ? getSupabase() : window.supabaseClient;
-  if (sbCheck) {
-    try {
-      const { data: blocks } = await sbCheck
-        .from('slot_blocks')
-        .select('slot_time, service_category, reason')
-        .eq('block_date', preferredDate);
-      const blocked = (blocks || []).find(b => {
+  // Check if Admin blocked Consultation or All Services on preferredDate via /api/slots
+  try {
+    const slotRes = await fetch(`/api/slots?date=${encodeURIComponent(preferredDate)}`, { cache: 'no-store' });
+    const slotData = await slotRes.json().catch(() => ({}));
+    if (slotRes.ok && slotData.ok) {
+      const blocked = (slotData.blocks || []).find(b => {
         const cat = String(b.service_category || 'ALL').trim().toUpperCase();
         const st = String(b.slot_time || 'ALL').trim().toUpperCase();
         const catOk = cat === 'ALL' || cat === 'CONSULTATION';
@@ -159,8 +156,8 @@ async function handleBookingSubmit(e) {
         alert(`Consultations are unavailable on ${preferredDate}: ${blocked.reason || 'Blocked by clinic'}. Please choose another date.`);
         return;
       }
-    } catch (_) {}
-  }
+    }
+  } catch (_) {}
 
   const consultRef = 'DOC-' + Math.floor(100000 + Math.random() * 900000);
 

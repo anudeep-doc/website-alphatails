@@ -2098,26 +2098,23 @@ async function saveGroomingSlotsConfig() {
 async function loadSlotBlocks() {
     let blocks = [];
 
-    // Check LocalStorage first for instant offline/caching resilience
+    try {
+        const res = await fetch('/api/slots?allBlocks=1', { cache: 'no-store' });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok && Array.isArray(data.blocks)) {
+            blocks = data.blocks;
+            localStorage.setItem('alphatails_slot_blocks', JSON.stringify(blocks));
+            activeSlotBlocks = blocks;
+            renderSlotBlocksTable();
+            return;
+        }
+    } catch (err) {
+        console.warn('API /api/slots blocks fetch warning:', err);
+    }
+
     const saved = localStorage.getItem('alphatails_slot_blocks');
     if (saved) {
         try { blocks = JSON.parse(saved); } catch (e) {}
-    }
-
-    if (typeof supabaseClient !== 'undefined') {
-        try {
-            const { data, error } = await supabaseClient
-                .from('slot_blocks')
-                .select('*')
-                .order('block_date', { ascending: false });
-
-            if (!error && data && data.length > 0) {
-                blocks = data;
-                localStorage.setItem('alphatails_slot_blocks', JSON.stringify(blocks));
-            }
-        } catch (err) {
-            console.warn('Slot blocks fetch warning:', err);
-        }
     }
 
     activeSlotBlocks = blocks;
@@ -2199,29 +2196,37 @@ async function handleBlockSlotSubmit(event) {
     activeSlotBlocks.unshift(newBlock);
     localStorage.setItem('alphatails_slot_blocks', JSON.stringify(activeSlotBlocks));
 
-    // 2. Try saving to Supabase
-    if (typeof supabaseClient !== 'undefined') {
-        try {
-            const { data, error } = await supabaseClient
-                .from('slot_blocks')
-                .insert([{
+    // 2. Save to Supabase via Admin /api/slots endpoint (bypasses browser RLS limits)
+    let savedToServer = false;
+    try {
+        const token = await getAdminAuthToken();
+        if (token) {
+            const res = await fetch('/api/slots', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify({
+                    action: 'block',
                     block_date: blockDate,
                     service_category: serviceCategory,
                     slot_time: slotTime,
-                    reason: reason
-                }])
-                .select();
-
-            if (!error && data && data[0]) {
-                newBlock.id = data[0].id;
+                    reason
+                })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.ok && data.block) {
+                newBlock.id = data.block.id;
+                savedToServer = true;
                 localStorage.setItem('alphatails_slot_blocks', JSON.stringify(activeSlotBlocks));
-            } else if (error) {
-                console.warn('Supabase slot block insert error:', error);
-                showAdminToast('Slot block saved locally, but Supabase sync failed: ' + error.message, 'error', 6000);
+            } else {
+                showAdminToast('Failed saving block to server: ' + (data.message || data.error || `HTTP ${res.status}`), 'error', 6000);
             }
-        } catch (err) {
-            console.warn('Supabase slot block exception:', err);
         }
+    } catch (err) {
+        console.warn('Admin /api/slots block exception:', err);
+        showAdminToast('Block network error: ' + err.message, 'error', 6000);
     }
 
     // 3. Immediately update the Active Blocks table below
@@ -2254,16 +2259,26 @@ async function unblockSlot(blockId, blockDate, slotTime) {
     activeSlotBlocks = activeSlotBlocks.filter(b => b.id !== blockId && !(b.block_date === blockDate && b.slot_time === slotTime));
     localStorage.setItem('alphatails_slot_blocks', JSON.stringify(activeSlotBlocks));
 
-    // 2. Remove from Supabase if online
-    if (typeof supabaseClient !== 'undefined' && blockId && !blockId.startsWith('block-')) {
-        try {
-            await supabaseClient
-                .from('slot_blocks')
-                .delete()
-                .eq('id', blockId);
-        } catch (err) {
-            console.warn('Supabase unblock error:', err);
+    // 2. Remove from Supabase via /api/slots
+    try {
+        const token = await getAdminAuthToken();
+        if (token) {
+            await fetch('/api/slots', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify({
+                    action: 'unblock',
+                    id: blockId,
+                    block_date: blockDate,
+                    slot_time: slotTime
+                })
+            });
         }
+    } catch (err) {
+        console.warn('Admin /api/slots unblock error:', err);
     }
 
     renderSlotBlocksTable();

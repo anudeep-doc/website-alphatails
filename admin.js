@@ -114,14 +114,19 @@ function attachAdminEventListeners() {
     // Payment Refunds Section & Confirmation Modal
     const refundLookupBtn = document.getElementById('refundLookupBtn');
     const refundForm = document.getElementById('refund-form');
+    const refundSourceType = document.getElementById('refund-source-type');
+    const refundChannel = document.getElementById('refund-channel');
     const confirmRefundSubmitBtn = document.getElementById('confirmRefundSubmitBtn');
     const cancelRefundModalBtn = document.getElementById('cancelRefundModalBtn');
     const refreshRefundsBtn = document.getElementById('refreshRefundsBtn');
     if (refundLookupBtn) refundLookupBtn.addEventListener('click', handleRefundLookup);
     if (refundForm) refundForm.addEventListener('submit', handleRefundFormSubmit);
+    if (refundSourceType) refundSourceType.addEventListener('change', syncRefundChannelFields);
+    if (refundChannel) refundChannel.addEventListener('change', syncRefundChannelFields);
     if (confirmRefundSubmitBtn) confirmRefundSubmitBtn.addEventListener('click', executeConfirmedRefund);
     if (cancelRefundModalBtn) cancelRefundModalBtn.addEventListener('click', closeRefundConfirmModal);
     if (refreshRefundsBtn) refreshRefundsBtn.addEventListener('click', loadRefundHistory);
+    syncRefundChannelFields();
 
     // 2. Admin Logout
     const adminLogoutBtn = document.getElementById('adminLogoutBtn');
@@ -3506,6 +3511,22 @@ async function handleCsvBulkSave() {
 // ==========================================
 let pendingRefundPayload = null;
 
+function syncRefundChannelFields() {
+    const sourceType = document.getElementById('refund-source-type')?.value || 'shopping';
+    const channel = document.getElementById('refund-channel')?.value || 'auto';
+    const upiGroup = document.getElementById('refund-upi-group');
+    const txnGroup = document.getElementById('refund-txn-group');
+    const cfNote = document.getElementById('refund-cashfree-note');
+    const upiInput = document.getElementById('refund-upi-id');
+
+    const isCashfreeMode = channel === 'cashfree' || (channel === 'auto' && sourceType === 'shopping');
+
+    if (upiGroup) upiGroup.style.display = isCashfreeMode ? 'none' : 'flex';
+    if (txnGroup) txnGroup.style.display = isCashfreeMode ? 'none' : 'flex';
+    if (cfNote) cfNote.style.display = isCashfreeMode ? 'block' : 'none';
+    if (isCashfreeMode && upiInput) upiInput.value = '';
+}
+
 async function handleRefundLookup() {
     const typeEl = document.getElementById('refund-source-type');
     const idEl = document.getElementById('refund-source-id');
@@ -3558,6 +3579,7 @@ async function handleRefundLookup() {
                 ? 'cashfree'
                 : 'upi';
         }
+        syncRefundChannelFields();
 
         if (infoEl) {
             infoEl.style.background = '#dcfce7';

@@ -787,15 +787,20 @@
                             </select>
                         </div>
 
-                        <div class="form-group">
-                            <label>Customer UPI ID (Required for UPI Account Refund)</label>
+                        <div class="form-group" id="refund-upi-group" style="display: none;">
+                            <label>Customer UPI ID (For Offline / Clinic / COD Refunds)</label>
                             <input type="text" id="refund-upi-id" placeholder="e.g. 9876543210@ybl or name@okaxis">
                         </div>
 
-                        <div class="form-group">
+                        <div class="form-group" id="refund-txn-group" style="display: none;">
                             <label>Original Transaction / UTR Ref (Optional)</label>
-                            <input type="text" id="refund-txn-ref" placeholder="UPI UTR / Cashfree Payment Ref">
+                            <input type="text" id="refund-txn-ref" placeholder="UPI UTR / Payment Ref">
                         </div>
+                    </div>
+
+                    <div id="refund-cashfree-note" style="margin: 12px 0; padding: 10px 14px; border-radius: 10px; background: #f0fdfa; border: 1px solid #99f6e4; color: #0f766e; font-size: 0.82rem; font-weight: 600;">
+                        <i class="fa-solid fa-circle-info" style="margin-right: 6px;"></i>
+                        <strong>Auto-Revert via Cashfree PG:</strong> Online orders revert directly to the customer's original UPI app, card, or bank account — no UPI ID needed.
                     </div>
 
                     <div id="refund-lookup-info" style="display: none; margin: 12px 0; padding: 10px 14px; border-radius: 10px; font-size: 0.82rem; font-weight: 600;"></div>
@@ -1045,7 +1050,7 @@
 
     <!-- Supabase Connection & Admin Script -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="auth.js?v=20261202g"></script>
-    <script src="admin.js?v=20261202g"></script>
+    <script src="auth.js?v=20261202h"></script>
+    <script src="admin.js?v=20261202h"></script>
 </body>
 </html>

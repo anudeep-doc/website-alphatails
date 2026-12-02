@@ -196,7 +196,10 @@ export async function onRequestGet(context) {
  */
 export async function onRequestPost(context) {
   const { request, env } = context;
-  const logger = createLogger({ env, waitUntil: context.waitUntil }, "/api/payments/refund");
+  const logger = createLogger(
+    { env, waitUntil: typeof context.waitUntil === "function" ? context.waitUntil.bind(context) : undefined },
+    "/api/payments/refund"
+  );
 
   const authCheck = await verifyAdminAuth(request, env);
   if (!authCheck.authorized) {
@@ -373,14 +376,19 @@ export async function onRequestPost(context) {
     );
   }
 
-  logger.info("REFUND_INITIALIZED", `Refund ${refundRef} initialized for ${sourceType} ${resolvedSourceId}`, {
-    refundRef,
-    sourceType,
-    sourceId: resolvedSourceId,
-    refundAmount,
-    gateway,
-    gatewayStatus
-  });
+  logger.info(
+    "REFUND_INITIALIZED",
+    `Refund ${refundRef} initialized for ${sourceType} ${resolvedSourceId}`,
+    {
+      refundRef,
+      sourceType,
+      sourceId: resolvedSourceId,
+      refundAmount,
+      gateway,
+      gatewayStatus
+    },
+    { forcePersist: true }
+  );
 
   return jsonResponse({ ok: true, refund: savedRefund }, 200);
 }

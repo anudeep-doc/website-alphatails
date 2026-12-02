@@ -40,7 +40,10 @@ export async function onRequestPost(context) {
     return jsonResponse({ ok: false, error: "MESSAGE_REQUIRED" }, 400);
   }
 
-  const logger = createLogger({ env, waitUntil: context.waitUntil }, "/api/log");
+  const logger = createLogger(
+    { env, waitUntil: typeof context.waitUntil === "function" ? context.waitUntil.bind(context) : undefined },
+    "/api/log"
+  );
   const entry =
     level === "error"
       ? logger.error(event, message, meta, { source: "client", pageUrl })

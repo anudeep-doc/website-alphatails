@@ -361,14 +361,15 @@ button:active {
 
 .form-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 16px;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 18px;
 }
 
 .form-group {
     display: flex;
     flex-direction: column;
     gap: 6px;
+    min-width: 0;
 }
 
 .form-group.full-width {
@@ -383,6 +384,9 @@ button:active {
 
 .form-group input,
 .form-group select {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
     padding: 10px 12px;
     border: 1px solid var(--border);
     border-radius: 8px;

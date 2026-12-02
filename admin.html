@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AlphaTails - Clinic Admin & Shop Portal</title>
-    <link rel="stylesheet" href="admin.css?v=20261202c">
+    <link rel="stylesheet" href="admin.css?v=20261202g">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
@@ -527,7 +527,7 @@
 
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; margin-top: 16px;">
                 <!-- Card 1: Configuration Form -->
-                <div class="stat-card" style="padding: 24px; border-radius: 16px; border: 1px solid var(--border); background: #ffffff;">
+                <div class="form-card" style="padding: 24px; border-radius: 16px; border: 1px solid var(--border); background: #ffffff;">
                     <h3 style="font-size: 1.1rem; font-weight: 800; color: var(--navy); margin-bottom: 16px; display: flex; align-items: center; gap: 8px;">
                         <i class="fa-solid fa-sliders" style="color: var(--primary);"></i> Pricing & Distance Rules
                     </h3>
@@ -606,7 +606,7 @@
                 </div>
 
                 <!-- Card 2: Interactive Delivery Fee Simulator & Tester -->
-                <div class="stat-card" style="padding: 24px; border-radius: 16px; border: 1px solid var(--border); background: #ffffff;">
+                <div class="form-card" style="padding: 24px; border-radius: 16px; border: 1px solid var(--border); background: #ffffff;">
                     <h3 style="font-size: 1.1rem; font-weight: 800; color: var(--navy); margin-bottom: 16px; display: flex; align-items: center; gap: 8px;">
                         <i class="fa-solid fa-calculator" style="color: var(--primary);"></i> Live Pricing Simulator
                     </h3>
@@ -686,7 +686,7 @@
 
         <!-- TAB 8: SYSTEM LOGS & ERROR MONITOR -->
         <section id="logs-tab" class="tab-section">
-            <div class="stat-card" style="padding: 24px; border-radius: 16px; border: 1px solid var(--border); background: #ffffff;">
+            <div class="form-card" style="padding: 24px; border-radius: 16px; border: 1px solid var(--border); background: #ffffff;">
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px;">
                     <div>
                         <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--navy); margin-bottom: 4px; display: flex; align-items: center; gap: 10px;">
@@ -731,13 +731,13 @@
 
         <!-- TAB 9: PAYMENT REFUNDS (ADMIN ONLY) -->
         <section id="refunds-tab" class="tab-section">
-            <div class="stat-card" style="padding: 24px; border-radius: 16px; border: 1px solid var(--border); background: #ffffff; margin-bottom: 20px;">
-                <div style="margin-bottom: 18px;">
-                    <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--navy); margin-bottom: 4px; display: flex; align-items: center; gap: 10px;">
+            <div class="form-card" style="padding: 24px; border-radius: 16px; border: 1px solid var(--border); background: #ffffff; margin-bottom: 24px;">
+                <div style="margin-bottom: 20px;">
+                    <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--navy); margin-bottom: 6px; display: flex; align-items: center; gap: 10px;">
                         <i class="fa-solid fa-rotate-left" style="color: var(--primary);"></i>
                         <span>Initialize Customer Refund (UPI / Cashfree PG)</span>
                     </h3>
-                    <p style="font-size: 0.84rem; color: var(--text-muted); margin: 0;">
+                    <p style="font-size: 0.85rem; color: var(--text-muted); margin: 0; line-height: 1.5;">
                         Enter the Shopping Order ID (<code>ORD-...</code>), Grooming Booking ID, or Vet Consultation ID (<code>DOC-...</code>) to look up details and initialize a refund.
                     </p>
                 </div>
@@ -755,10 +755,10 @@
 
                         <div class="form-group">
                             <label>Order / Booking / Consultation ID</label>
-                            <div style="display: flex; gap: 8px;">
-                                <input type="text" id="refund-source-id" required placeholder="e.g. ORD-123456 or DOC-123456 or Booking ID" style="flex: 1;">
-                                <button type="button" id="refundLookupBtn" style="background: #e6f7f5; color: var(--primary-dark); border: 1px solid var(--primary); padding: 8px 14px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; cursor: pointer; white-space: nowrap;">
-                                    <i class="fa-solid fa-magnifying-glass"></i> Lookup ID
+                            <div style="display: flex; gap: 8px; width: 100%; min-width: 0;">
+                                <input type="text" id="refund-source-id" required placeholder="e.g. ORD-123456 or DOC-123456" style="flex: 1; min-width: 0;">
+                                <button type="button" id="refundLookupBtn" style="background: #e6f7f5; color: var(--primary-dark); border: 1px solid var(--primary); padding: 8px 12px; border-radius: 8px; font-size: 0.8rem; font-weight: 700; cursor: pointer; white-space: nowrap; flex-shrink: 0;">
+                                    <i class="fa-solid fa-magnifying-glass"></i> Lookup
                                 </button>
                             </div>
                         </div>
@@ -811,7 +811,7 @@
                 </form>
             </div>
 
-            <div class="stat-card" style="padding: 24px; border-radius: 16px; border: 1px solid var(--border); background: #ffffff;">
+            <div class="form-card" style="padding: 24px; border-radius: 16px; border: 1px solid var(--border); background: #ffffff;">
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
                     <h3 style="font-size: 1.05rem; font-weight: 800; color: var(--navy); margin: 0;">
                         <i class="fa-solid fa-clock-rotate-left" style="color: var(--primary); margin-right: 6px;"></i>
@@ -1045,7 +1045,7 @@
 
     <!-- Supabase Connection & Admin Script -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="auth.js?v=20261202f"></script>
-    <script src="admin.js?v=20261202f"></script>
+    <script src="auth.js?v=20261202g"></script>
+    <script src="admin.js?v=20261202g"></script>
 </body>
 </html>

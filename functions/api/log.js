@@ -19,6 +19,17 @@ const ALLOWED_LEVELS = new Set(["info", "warn", "error"]);
 export async function onRequestPost(context) {
   const { request, env } = context;
 
+  // Reject cross-origin log ingestion when Origin header is present
+  const originHeader = request.headers.get("Origin");
+  if (originHeader) {
+    try {
+      const expectedOrigin = new URL(request.url).origin;
+      if (originHeader !== expectedOrigin) {
+        return jsonResponse({ ok: false, error: "FORBIDDEN_ORIGIN" }, 403);
+      }
+    } catch (_) {}
+  }
+
   let body;
   try {
     const raw = await request.text();

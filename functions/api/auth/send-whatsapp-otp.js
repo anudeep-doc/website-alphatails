@@ -61,13 +61,16 @@ export async function onRequestPost(context) {
   const supabaseUrl = typeof env.SUPABASE_URL === "string" ? env.SUPABASE_URL.trim().replace(/\/+$/, "") : "";
   const serviceKey =
     typeof env.SUPABASE_SERVICE_ROLE_KEY === "string" ? env.SUPABASE_SERVICE_ROLE_KEY.trim() : "";
+  const otpSecret = typeof env.OTP_HMAC_SECRET === "string" ? env.OTP_HMAC_SECRET.trim() : "";
 
-  if (!supabaseUrl || !serviceKey) {
+  if (!supabaseUrl || !serviceKey || !otpSecret) {
     return jsonResponse(
       {
         ok: false,
-        error: "SUPABASE_NOT_CONFIGURED",
-        message: "Supabase service credentials are not configured on the server."
+        error: !otpSecret ? "OTP_SECRET_NOT_CONFIGURED" : "SUPABASE_NOT_CONFIGURED",
+        message: !otpSecret
+          ? "OTP_HMAC_SECRET is not configured on the server."
+          : "Supabase service credentials are not configured on the server."
       },
       503
     );
@@ -129,7 +132,7 @@ export async function onRequestPost(context) {
   } catch (_) {}
 
   const otp = generateSixDigitOtp();
-  const otpHash = await hashOtp(phoneDigits, otp, serviceKey);
+  const otpHash = await hashOtp(phoneDigits, otp, otpSecret);
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
 
   // Store hashed OTP in public.whatsapp_otps

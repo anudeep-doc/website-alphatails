@@ -254,6 +254,7 @@ async function runWhatsAppContractSuite() {
         env: {
           SUPABASE_URL: "https://example.supabase.co",
           SUPABASE_SERVICE_ROLE_KEY: "sb_service_secret",
+          OTP_HMAC_SECRET: "otp_hmac_secret_test",
           WHATSAPP_ACCESS_TOKEN: "EAAG_test_token",
           WHATSAPP_PHONE_NUMBER_ID: "123456789012345"
         }
@@ -263,13 +264,83 @@ async function runWhatsAppContractSuite() {
       const data = await res.json();
       assert.strictEqual(data.ok, true);
       assert(/^\d{6}$/.test(sentOtpToMeta));
-      const expectedHash = await sendOtpMod.hashOtp("919876543210", sentOtpToMeta, "sb_service_secret");
+      const expectedHash = await sendOtpMod.hashOtp("919876543210", sentOtpToMeta, "otp_hmac_secret_test");
       assert.strictEqual(storedHash, expectedHash);
+    });
+
+    await test("End-to-end send-whatsapp-otp -> verify-whatsapp-otp using OTP_HMAC_SECRET", async () => {
+      const otpStore = new Map();
+      let dispatchedOtp = null;
+
+      globalThis.fetch = async (url, opts = {}) => {
+        const u = String(url);
+        if (u.includes("/rest/v1/whatsapp_otps") && opts.method === "GET") {
+          const rec = otpStore.get("919876543210");
+          return new Response(JSON.stringify(rec ? [rec] : []), { status: 200 });
+        }
+        if (u.includes("/rest/v1/whatsapp_otps") && opts.method === "POST") {
+          const row = JSON.parse(opts.body);
+          otpStore.set(row.phone, row);
+          return new Response(null, { status: 201 });
+        }
+        if (u.includes("/rest/v1/whatsapp_otps") && opts.method === "DELETE") {
+          otpStore.delete("919876543210");
+          return new Response(null, { status: 204 });
+        }
+        if (u.includes("graph.facebook.com")) {
+          const payload = JSON.parse(opts.body);
+          dispatchedOtp = payload.template.components[0].parameters[0].text;
+          return new Response(JSON.stringify({ messages: [{ id: "wamid.e2e" }] }), { status: 200 });
+        }
+        if (u.includes("/auth/v1/admin/users") && opts.method === "POST") {
+          return new Response(JSON.stringify({ id: "u-e2e", email: "919876543210@whatsapp.alphatails.in" }), { status: 200 });
+        }
+        if (u.includes("/rest/v1/customer_profiles")) {
+          return new Response(null, { status: 201 });
+        }
+        if (u.includes("/auth/v1/admin/generate_link")) {
+          return new Response(JSON.stringify({ properties: { hashed_token: "e2e_magic_hash" } }), { status: 200 });
+        }
+        throw new Error(`Unexpected fetch: ${opts.method} ${u}`);
+      };
+
+      const env = {
+        SUPABASE_URL: "https://example.supabase.co",
+        SUPABASE_SERVICE_ROLE_KEY: "sb_service_secret",
+        OTP_HMAC_SECRET: "dedicated_otp_hmac_secret_123",
+        WHATSAPP_ACCESS_TOKEN: "EAAG_test_token",
+        WHATSAPP_PHONE_NUMBER_ID: "123456789012345"
+      };
+
+      const sendRes = await sendOtpMod.onRequestPost({
+        request: makeJsonRequest("https://alphatails.in/api/auth/send-whatsapp-otp", {
+          phone: "9876543210",
+          fullName: "Trinadh",
+          mode: "signup"
+        }),
+        env
+      });
+      assert.strictEqual(sendRes.status, 200);
+      assert(/^\d{6}$/.test(dispatchedOtp));
+
+      const verifyRes = await verifyOtpMod.onRequestPost({
+        request: makeJsonRequest("https://alphatails.in/api/auth/verify-whatsapp-otp", {
+          phone: "9876543210",
+          token: dispatchedOtp,
+          password: "Password123!",
+          fullName: "Trinadh"
+        }),
+        env
+      });
+      assert.strictEqual(verifyRes.status, 200);
+      const verifyData = await verifyRes.json();
+      assert.strictEqual(verifyData.ok, true);
+      assert.strictEqual(verifyData.token_hash, "e2e_magic_hash");
     });
 
     await test("verify-whatsapp-otp validates OTP hash, creates user, and returns magiclink token_hash", async () => {
       const validOtp = "654321";
-      const validHash = await sendOtpMod.hashOtp("919876543210", validOtp, "sb_service_secret");
+      const validHash = await sendOtpMod.hashOtp("919876543210", validOtp, "otp_hmac_secret_test");
 
       globalThis.fetch = async (url, opts) => {
         if (url.includes("/rest/v1/whatsapp_otps") && opts.method === "GET") {
@@ -318,7 +389,8 @@ async function runWhatsAppContractSuite() {
         request: req,
         env: {
           SUPABASE_URL: "https://example.supabase.co",
-          SUPABASE_SERVICE_ROLE_KEY: "sb_service_secret"
+          SUPABASE_SERVICE_ROLE_KEY: "sb_service_secret",
+          OTP_HMAC_SECRET: "otp_hmac_secret_test"
         }
       });
 

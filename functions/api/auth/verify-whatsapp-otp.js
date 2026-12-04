@@ -51,10 +51,15 @@ export async function onRequestPost(context) {
   const supabaseUrl = typeof env.SUPABASE_URL === "string" ? env.SUPABASE_URL.trim().replace(/\/+$/, "") : "";
   const serviceKey =
     typeof env.SUPABASE_SERVICE_ROLE_KEY === "string" ? env.SUPABASE_SERVICE_ROLE_KEY.trim() : "";
+  const otpSecret = typeof env.OTP_HMAC_SECRET === "string" ? env.OTP_HMAC_SECRET.trim() : "";
 
-  if (!supabaseUrl || !serviceKey) {
+  if (!supabaseUrl || !serviceKey || !otpSecret) {
     return jsonResponse(
-      { ok: false, error: "SUPABASE_NOT_CONFIGURED", message: "Supabase service credentials missing." },
+      {
+        ok: false,
+        error: !otpSecret ? "OTP_SECRET_NOT_CONFIGURED" : "SUPABASE_NOT_CONFIGURED",
+        message: !otpSecret ? "OTP_HMAC_SECRET is not configured." : "Supabase service credentials missing."
+      },
       503
     );
   }
@@ -99,8 +104,8 @@ export async function onRequestPost(context) {
     );
   }
 
-  // 2. Verify SHA-256 hash
-  const expectedHash = await hashOtp(phoneDigits, token, serviceKey);
+  // 2. Verify HMAC-SHA256 hash using dedicated OTP_HMAC_SECRET
+  const expectedHash = await hashOtp(phoneDigits, token, otpSecret);
   if (!timingSafeEqual(expectedHash, otpRow.otp_hash)) {
     await fetch(
       `${supabaseUrl}/rest/v1/whatsapp_otps?phone=eq.${encodeURIComponent(phoneDigits)}`,

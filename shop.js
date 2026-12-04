@@ -1517,15 +1517,29 @@ async function handleOrderSubmit(e) {
   if (paymentMethod === "ONLINE") {
     if (submitBtn) submitBtn.textContent = "Connecting to Cashfree...";
     try {
+      const createHeaders = { "Content-Type": "application/json" };
+      const sbClient = typeof getSupabase === "function" ? getSupabase() : window.supabaseClient;
+      if (sbClient?.auth) {
+        const { data: sessData } = await sbClient.auth.getSession().catch(() => ({ data: null }));
+        if (sessData?.session?.access_token) {
+          createHeaders["Authorization"] = `Bearer ${sessData.session.access_token}`;
+        }
+      }
       const createRes = await fetch("/api/payments/create-order", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: createHeaders,
         body: JSON.stringify({
           order_id: orderRef,
           order_amount: grandTotal,
           items: cartItems.map(i => ({ id: i.id, qty: i.qty || 1 })),
           distanceKm: customerLocation?.distanceKm || 0,
           pincode: cleanPin,
+          delivery_address: address,
+          city,
+          dispatch_store: customerLocation.assignedStore ? customerLocation.assignedStore.name : "AlphaTails Main Clinic",
+          dispatch_store_id: customerLocation.assignedStore ? customerLocation.assignedStore.id : "hub-1",
+          lat: customerLocation.lat,
+          lon: customerLocation.lon,
           customer_name: name,
           customer_phone: phone,
           customer_email: "orders@alphatails.in",
@@ -1640,20 +1654,10 @@ async function handleOrderSubmit(e) {
     created_at: new Date().toISOString()
   };
 
-  // orderPayload mirrors dbPayload for localStorage (includes user_id)
+  // orderPayload mirrors order details for localStorage (server create-order & verify-order own shop_orders writes)
   const orderPayload = { ...dbPayload };
 
   try {
-    if (sb) {
-      const { error } = await sb
-        .from('shop_orders')
-        .insert([dbPayload]);
-
-      if (error) {
-        console.warn('Supabase shop_orders insert error:', error.message);
-      }
-    }
-
     // Backup to LocalStorage for Admin Dashboard
     const localOrders = JSON.parse(localStorage.getItem('alphatails_orders') || '[]');
     localOrders.unshift(orderPayload);

@@ -116,26 +116,28 @@ async function computeAuthoritativeOrderAmount(body, env) {
     const uniqueIds = [...qtyById.keys()];
     const inFilter = uniqueIds.map((id) => `"${id.replace(/"/g, "")}"`).join(",");
     const prodRes = await fetch(
-      `${supabaseUrl}/rest/v1/products?id=in.(${encodeURIComponent(inFilter)})&select=id,price,is_active`,
+      `${supabaseUrl}/rest/v1/products?id=in.(${encodeURIComponent(inFilter)})&select=id,name,price,is_active`,
       { method: "GET", headers: sbHeaders }
     );
     if (!prodRes.ok) {
       return { ok: false, status: 502, error: "PRICING_LOOKUP_FAILED", message: "Unable to verify product prices." };
     }
     const products = await prodRes.json().catch(() => []);
-    const priceMap = new Map(
+    const productMap = new Map(
       (Array.isArray(products) ? products : [])
         .filter((p) => p.is_active !== false)
-        .map((p) => [String(p.id), Number(p.price)])
+        .map((p) => [String(p.id), { id: String(p.id), name: p.name || String(p.id), price: Number(p.price) }])
     );
 
     let subtotal = 0;
+    const resolvedItems = [];
     for (const [id, qty] of qtyById.entries()) {
-      const unitPrice = priceMap.get(id);
-      if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+      const prod = productMap.get(id);
+      if (!prod || !Number.isFinite(prod.price) || prod.price < 0) {
         return { ok: false, status: 400, error: "INVALID_CART_ITEM", message: `Product ${id} is unavailable or inactive.` };
       }
-      subtotal += unitPrice * qty;
+      subtotal += prod.price * qty;
+      resolvedItems.push({ id: prod.id, name: prod.name, price: prod.price, qty });
     }
 
     // Delivery config from clinic_settings
@@ -169,7 +171,12 @@ async function computeAuthoritativeOrderAmount(body, env) {
     if (total <= 0) {
       return { ok: false, status: 400, error: "INVALID_ORDER_TOTAL", message: "Computed order total must be > 0." };
     }
-    return { ok: true, usedServerPricing: true, amount: total };
+    return {
+      ok: true,
+      usedServerPricing: true,
+      amount: total,
+      serverCart: { resolvedItems, subtotal, deliveryFee, distKm, cleanPin, total }
+    };
   }
 
   // 2. Booking service pricing
@@ -338,6 +345,85 @@ export async function onRequestPost(context) {
       );
     }
 
+    if (pricing.usedServerPricing && pricing.serverCart) {
+      const supabaseUrl = typeof env.SUPABASE_URL === "string" ? env.SUPABASE_URL.trim().replace(/\/+$/, "") : "";
+      const serviceKey = typeof env.SUPABASE_SERVICE_ROLE_KEY === "string" ? env.SUPABASE_SERVICE_ROLE_KEY.trim() : "";
+      if (supabaseUrl && serviceKey) {
+        let authUserId = null;
+        const authHdr = request.headers.get("Authorization") || "";
+        if (authHdr.startsWith("Bearer ")) {
+          const tok = authHdr.slice(7).trim();
+          if (tok) {
+            try {
+              const uRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
+                method: "GET",
+                headers: { apikey: serviceKey, Authorization: `Bearer ${tok}` }
+              });
+              if (uRes.ok) {
+                const u = await uRes.json().catch(() => null);
+                if (u?.id) authUserId = u.id;
+              }
+            } catch (_) {}
+          }
+        }
+
+        const deliveryAddress = String(body.delivery_address || "").trim().slice(0, 400);
+        const city = String(body.city || "Tirupati").trim().slice(0, 80);
+        const deliveryNotes = pricing.serverCart.cleanPin !== "517501"
+          ? "Pincode beyond 517501 - representative will contact for delivery charges"
+          : null;
+
+        const orderRow = {
+          order_ref: order_id,
+          ...(authUserId ? { user_id: authUserId } : {}),
+          customer_name,
+          phone: clean_phone,
+          delivery_address: deliveryAddress || "Not Specified",
+          shipping_address: deliveryAddress || "Not Specified",
+          city,
+          pincode: pricing.serverCart.cleanPin,
+          total_amount: order_amount,
+          payment_method: "ONLINE",
+          payment_status: "Pending",
+          order_status: "Pending Payment",
+          items: pricing.serverCart.resolvedItems,
+          raw_items_snapshot: {
+            items: pricing.serverCart.resolvedItems,
+            items_subtotal: pricing.serverCart.subtotal,
+            delivery_distance_km: pricing.serverCart.distKm,
+            delivery_fee: pricing.serverCart.deliveryFee,
+            delivery_notes: deliveryNotes,
+            dispatch_store: String(body.dispatch_store || "AlphaTails Main Clinic").slice(0, 120),
+            dispatch_store_id: String(body.dispatch_store_id || "hub-1").slice(0, 60),
+            lat: Number.isFinite(Number(body.lat)) ? Number(body.lat) : null,
+            lon: Number.isFinite(Number(body.lon)) ? Number(body.lon) : null,
+            cashfree_order_id: cfData.cf_order_id || null,
+            payment_session_id: cfData.payment_session_id || null,
+            payment_gateway: "Cashfree"
+          }
+        };
+
+        const sbOrderRes = await fetch(`${supabaseUrl}/rest/v1/shop_orders?on_conflict=order_ref`, {
+          method: "POST",
+          headers: {
+            apikey: serviceKey,
+            Authorization: `Bearer ${serviceKey}`,
+            "Content-Type": "application/json",
+            Prefer: "resolution=merge-duplicates,return=minimal"
+          },
+          body: JSON.stringify(orderRow)
+        });
+        if (!sbOrderRes.ok) {
+          const errText = await sbOrderRes.text().catch(() => `HTTP ${sbOrderRes.status}`);
+          console.error("[CREATE_ORDER/SUPABASE_ERR]", errText);
+          return jsonResponse(
+            { ok: false, success: false, error: "ORDER_PERSIST_FAILED", message: "Unable to record order in database." },
+            502
+          );
+        }
+      }
+    }
+
     return jsonResponse(
       {
         ok: true,
@@ -345,6 +431,7 @@ export async function onRequestPost(context) {
         payment_session_id: cfData.payment_session_id,
         cf_order_id: cfData.cf_order_id,
         order_id: cfData.order_id,
+        order_amount,
         order_status: cfData.order_status,
         env: config.env
       },

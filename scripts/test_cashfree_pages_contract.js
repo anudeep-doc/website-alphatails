@@ -163,10 +163,11 @@ async function run() {
 
     await test("Overrides tampered client order_amount with server-computed cart total from Supabase", async () => {
       let sentAmount = null;
+      let insertedOrder = null;
       global.fetch = async (url, opts) => {
         const u = String(url);
         if (u.includes("/rest/v1/products")) {
-          return new Response(JSON.stringify([{ id: "p1", price: 600, is_active: true }]), { status: 200 });
+          return new Response(JSON.stringify([{ id: "p1", name: "Pet Food", price: 600, is_active: true }]), { status: 200 });
         }
         if (u.includes("/rest/v1/clinic_settings")) {
           return new Response(JSON.stringify([{ setting_value: { baseFee: 40, ratePerKm: 15, freeThreshold: 0 } }]), { status: 200 });
@@ -177,6 +178,10 @@ async function run() {
             JSON.stringify({ cf_order_id: 111, order_id: "ORD-TAMPER", order_status: "ACTIVE", payment_session_id: "sess_1" }),
             { status: 200 }
           );
+        }
+        if (u.includes("/rest/v1/shop_orders") && opts.method === "POST") {
+          insertedOrder = JSON.parse(opts.body);
+          return new Response(null, { status: 201 });
         }
         throw new Error(`Unexpected fetch: ${u}`);
       };
@@ -206,6 +211,28 @@ async function run() {
 
       assert.strictEqual(res.status, 200);
       assert.strictEqual(sentAmount, 1240); // 600*2 + 40 baseFee
+      assert.ok(insertedOrder, "Expected server-side shop_orders insert");
+      assert.strictEqual(insertedOrder.total_amount, 1240);
+      assert.strictEqual(insertedOrder.payment_status, "Pending");
+      assert.strictEqual(insertedOrder.order_status, "Pending Payment");
+      assert.strictEqual(insertedOrder.raw_items_snapshot.cashfree_order_id, 111);
+      assert.strictEqual(insertedOrder.items[0].price, 600);
+    });
+
+    await test("Client code cannot insert shop_orders directly and RLS revokes anon/authenticated writes", async () => {
+      const fs = require("fs");
+      const shopSrc = fs.readFileSync(path.resolve(__dirname, "../shop.js"), "utf8");
+      const checkoutSrc = fs.readFileSync(path.resolve(__dirname, "../checkout.js"), "utf8");
+      const rlsSql = fs.readFileSync(
+        path.resolve(__dirname, "../supabase/migrations/20261205_lock_shop_orders_rls.sql"),
+        "utf8"
+      );
+      assert.ok(!/\.from\(['"]shop_orders['"]\)\s*\.insert/i.test(shopSrc), "shop.js must not insert shop_orders");
+      assert.ok(!/\.from\(['"]shop_orders['"]\)\s*\.insert/i.test(checkoutSrc), "checkout.js must not insert shop_orders");
+      assert.ok(
+        /REVOKE INSERT, UPDATE, DELETE ON public\.shop_orders FROM anon, authenticated;/i.test(rlsSql),
+        "RLS migration must revoke INSERT/UPDATE/DELETE from anon and authenticated"
+      );
     });
 
     await test("Overrides tampered client order_amount for booking and rejects missing items/booking", async () => {
@@ -346,6 +373,9 @@ async function run() {
         if (u.includes("sandbox.cashfree.com/pg/orders")) {
           sentAmount = JSON.parse(opts.body).order_amount;
           return new Response(JSON.stringify({ cf_order_id: 333, order_id: "ORD-DUP-OK", order_status: "ACTIVE", payment_session_id: "s3" }), { status: 200 });
+        }
+        if (u.includes("/rest/v1/shop_orders") && opts.method === "POST") {
+          return new Response(null, { status: 201 });
         }
         throw new Error(`Unexpected fetch: ${u}`);
       };

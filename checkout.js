@@ -1025,15 +1025,29 @@ async function handlePlaceOrder() {
   if (selectedPaymentMethod === "ONLINE") {
     if (placeOrderBtnText) placeOrderBtnText.textContent = "Connecting to Cashfree...";
     try {
+      const createHeaders = { "Content-Type": "application/json" };
+      const sbClient = typeof getSupabase === "function" ? getSupabase() : window.supabaseClient;
+      if (sbClient?.auth) {
+        const { data: sessData } = await sbClient.auth.getSession().catch(() => ({ data: null }));
+        if (sessData?.session?.access_token) {
+          createHeaders["Authorization"] = `Bearer ${sessData.session.access_token}`;
+        }
+      }
       const orderCreateRes = await fetch("/api/payments/create-order", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: createHeaders,
         body: JSON.stringify({
           order_id: orderRef,
           order_amount: finalGrandTotal,
           items: cartItems.map(i => ({ id: i.id, qty: i.qty || 1 })),
           distanceKm: customerLocation?.distanceKm || 0,
           pincode: getNormalizedPincode(),
+          delivery_address: address,
+          city,
+          dispatch_store: assignedStore?.name || "AlphaTails Main Clinic",
+          dispatch_store_id: assignedStore?.id || "hub-1",
+          lat: customerLocation.lat,
+          lon: customerLocation.lon,
           customer_name: name,
           customer_phone: phone,
           customer_email: "orders@alphatails.in",
@@ -1185,20 +1199,7 @@ async function handlePlaceOrder() {
     dbPayload.user_id = currentUserId;
   }
 
-  try {
-    // 1. Supabase Insertion
-    const sb = typeof getSupabase === "function" ? getSupabase() : window.supabaseClient;
-    if (sb) {
-      const { data, error } = await sb.from("shop_orders").insert([dbPayload]);
-      if (error) {
-        console.warn("Supabase shop_orders table insert error, falling back to orders:", error.message);
-        await sb.from("orders").insert([dbPayload]);
-      }
-    }
-  } catch (err) {
-    console.warn("Supabase network error, order backed up locally:", err);
-  }
-
+  // 1. shop_orders is created server-side by /api/payments/create-order and updated by verify-order/webhook.
   // 2. Backup to LocalStorage ('alphatails_orders')
   try {
     const localOrders = JSON.parse(localStorage.getItem("alphatails_orders") || "[]");

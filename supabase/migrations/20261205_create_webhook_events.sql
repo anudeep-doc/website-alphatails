@@ -24,10 +24,10 @@ FOR ALL
 USING ((SELECT auth.role()) = 'service_role')
 WITH CHECK ((SELECT auth.role()) = 'service_role');
 
--- Purge helper for rows older than 24h+ (schedule hourly via Supabase pg_cron:
+-- Purge helper for rows older than 48h+ (schedule hourly via Supabase pg_cron:
 --   SELECT cron.schedule('purge-webhook-events', '0 * * * *', $$SELECT public.purge_old_webhook_events();$$);
 -- )
-CREATE OR REPLACE FUNCTION public.purge_old_webhook_events(retention INTERVAL DEFAULT INTERVAL '24 hours')
+CREATE OR REPLACE FUNCTION public.purge_old_webhook_events(retention INTERVAL DEFAULT INTERVAL '48 hours')
 RETURNS INTEGER
 LANGUAGE plpgsql
 SECURITY DEFINER

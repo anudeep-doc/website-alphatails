@@ -258,18 +258,9 @@ async function loadMyBookings() {
     }).join('');
 }
 
-async function syncLocalBookings(localBookings) {
-    for (const b of localBookings) {
-        if (b.synced || b.user_id === currentUser.id) continue;
-        try {
-            await supabaseClient.from('bookings').upsert({ ...b, user_id: currentUser.id });
-            // Mark synced in localStorage
-            const list = getLocalList('alphatails_bookings').map(x =>
-                (x.id === b.id || x.booking_ref === b.booking_ref) ? { ...x, synced: true, user_id: currentUser.id } : x
-            );
-            localStorage.setItem('alphatails_bookings', JSON.stringify(list));
-        } catch {}
-    }
+async function syncLocalBookings() {
+    // bookings are created and managed server-side via /api/bookings
+    return;
 }
 
 // ─── 3. Load Doctor Consultations ─────────────────────────────────────────────

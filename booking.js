@@ -888,12 +888,17 @@ async function handleFinalBooking(event) {
             bookingPayload.cashfreeOrderId = cashfreeOrderId;
         }
 
-        // 1. SAVE TO SUPABASE DATABASE (Live Realtime Sync)
+        // 1. SAVE TO SUPABASE DATABASE VIA SERVER-SIDE /api/bookings
         if (typeof supabaseClient !== 'undefined') {
-            const { data: sbData, error: sbError } = await supabaseClient
-                .from('bookings')
-                .insert([{
-                    user_id: loggedInUser.id,
+            const { data: sessData } = await supabaseClient.auth.getSession().catch(() => ({ data: null }));
+            const accessToken = sessData?.session?.access_token;
+            const bkRes = await fetch('/api/bookings', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
+                },
+                body: JSON.stringify({
                     booking_ref: bookingPayload.id,
                     owner_name: customerName,
                     phone: phone,
@@ -902,20 +907,20 @@ async function handleFinalBooking(event) {
                     service_type: service,
                     appointment_date: date,
                     appointment_time: time,
-                    notes: notes,
-                    status: 'Confirmed'
-                }]);
-
-            if (sbError) {
-                if (sbError.code === '23505') {
-                    alert('This time slot was just reserved by another customer. Please select another available slot.');
-                    if (document.getElementById('bookingTime')) document.getElementById('bookingTime').value = '';
-                    loadAndRenderGroomingSlots(date);
-                    submitBtn.disabled = false;
-                    submitBtn.innerHTML = `<i class="fa-solid fa-calendar-check mr-2"></i> Confirm & Book Appointment`;
-                    return;
-                }
-                console.error('Supabase insert error:', sbError);
+                    notes: notes
+                })
+            });
+            const bkData = await bkRes.json().catch(() => ({}));
+            if (bkRes.status === 409 || bkData.code === '23505') {
+                alert('This time slot was just reserved by another customer. Please select another available slot.');
+                if (document.getElementById('bookingTime')) document.getElementById('bookingTime').value = '';
+                loadAndRenderGroomingSlots(date);
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = `<i class="fa-solid fa-calendar-check mr-2"></i> Confirm & Book Appointment`;
+                return;
+            }
+            if (!bkRes.ok || !bkData.ok) {
+                console.error('Server booking insert error:', bkData);
             } else {
                 console.log('Booking saved to Supabase successfully!');
             }
@@ -951,13 +956,18 @@ async function handleFinalBooking(event) {
             console.warn('SMS dispatch notice:', smsErr);
         }
 
-        // Update SMS flag in Supabase if Twilio succeeded
+        // Update SMS flag via server /api/bookings if dispatch succeeded
         if (smsSuccess && typeof supabaseClient !== 'undefined') {
             try {
-                await supabaseClient
-                    .from('bookings')
-                    .update({ sms_sent: true })
-                    .eq('booking_ref', bookingPayload.id);
+                const { data: sessData } = await supabaseClient.auth.getSession().catch(() => ({ data: null }));
+                const accessToken = sessData?.session?.access_token;
+                if (accessToken) {
+                    await fetch('/api/bookings', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+                        body: JSON.stringify({ action: 'mark_sms_sent', booking_ref: bookingPayload.id })
+                    });
+                }
             } catch (uErr) {
                 console.warn('Supabase SMS status update notice:', uErr);
             }

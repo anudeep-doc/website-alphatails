@@ -375,27 +375,34 @@ async function loadDashboardStats() {
 
     try {
         // Pending Appointments (Bookings + Consultations)
-        const [resB, resC, resP, resS] = await Promise.all([
-            supabaseClient.from('bookings').select('id', { count: 'exact' }).eq('status', 'Pending'),
+        const [resC, resP, resS] = await Promise.all([
             supabaseClient.from('doctor_consultations').select('id', { count: 'exact' }).eq('status', 'Pending'),
             supabaseClient.from('products').select('id', { count: 'exact' }).eq('is_active', true),
             supabaseClient.from('services').select('id', { count: 'exact' }).eq('is_active', true)
         ]);
 
         let ordersCount = Array.isArray(liveOrders) ? liveOrders.length : 0;
+        let pendingBookingsCount = 0;
         try {
             const { data: sessData } = await supabaseClient.auth.getSession();
             const token = sessData?.session?.access_token;
             if (token) {
-                const ordRes = await fetch('/api/orders', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+                const [ordRes, bkRes] = await Promise.all([
+                    fetch('/api/orders', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }),
+                    fetch('/api/bookings', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+                ]);
                 const ordData = await ordRes.json().catch(() => ({}));
+                const bkData = await bkRes.json().catch(() => ({}));
                 if (ordRes.ok && ordData.ok && Array.isArray(ordData.orders)) {
                     ordersCount = ordData.orders.length;
+                }
+                if (bkRes.ok && bkData.ok && Array.isArray(bkData.bookings)) {
+                    pendingBookingsCount = bkData.bookings.filter(b => b.status === 'Pending').length;
                 }
             }
         } catch (_) {}
 
-        const pendingCount = (resB.count || 0) + (resC.count || 0);
+        const pendingCount = pendingBookingsCount + (resC.count || 0);
         document.getElementById('stat-pending').innerText = pendingCount;
         document.getElementById('stat-inventory').innerText = resP.count || 0;
         document.getElementById('stat-services').innerText = resS.count || 0;
@@ -416,10 +423,13 @@ async function loadAppointments() {
     }
 
     try {
-        const [bookingsRes, consultsRes] = await Promise.all([
-            supabaseClient.from('bookings').select('*').order('created_at', { ascending: false }),
+        const { data: sessData } = await supabaseClient.auth.getSession();
+        const token = sessData?.session?.access_token;
+        const [bkRes, consultsRes] = await Promise.all([
+            token ? fetch('/api/bookings', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }).then(r => r.json()).catch(() => ({ bookings: [] })) : Promise.resolve({ bookings: [] }),
             supabaseClient.from('doctor_consultations').select('*').order('created_at', { ascending: false })
         ]);
+        const bookingsRes = { data: bkRes?.bookings || [] };
 
         const list = [];
         if (bookingsRes.data) {
@@ -2354,12 +2364,18 @@ async function renderDaySlotInspector(dateStr) {
     let dayBookings = [];
     if (typeof supabaseClient !== 'undefined') {
         try {
-            const { data } = await supabaseClient
-                .from('bookings')
-                .select('*')
-                .eq('appointment_date', dateStr)
-                .neq('status', 'Cancelled');
-            if (data) dayBookings = data;
+            const { data: sessData } = await supabaseClient.auth.getSession();
+            const token = sessData?.session?.access_token;
+            if (token) {
+                const res = await fetch(`/api/bookings?date=${encodeURIComponent(dateStr)}`, {
+                    headers: { Authorization: `Bearer ${token}` },
+                    cache: 'no-store'
+                });
+                const payload = await res.json().catch(() => ({}));
+                if (res.ok && payload.ok && Array.isArray(payload.bookings)) {
+                    dayBookings = payload.bookings;
+                }
+            }
         } catch (e) {
             console.warn('Inspector bookings fetch error:', e);
         }

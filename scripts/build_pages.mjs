@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Builds the public Cloudflare Pages static asset directory (dist/).
- * Explicitly excludes server.js, supabase/, scripts/, package*.json, *.example, and dotfiles.
+ * Builds the public Cloudflare Pages static asset directory (dist/) using an explicit allowlist.
+ * Non-allowlisted files (server.js, supabase/, scripts/, package*.json, *.example, etc.) are never copied.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -11,39 +11,62 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const DIST = path.join(ROOT, "dist");
 
+const ALLOWLIST_FILES = [
+  "404.html",
+  "about.css",
+  "about.html",
+  "about.js",
+  "admin.css",
+  "admin.html",
+  "admin.js",
+  "auth.js",
+  "booking.css",
+  "booking.html",
+  "booking.js",
+  "checkout.css",
+  "checkout.html",
+  "checkout.js",
+  "consultation.css",
+  "consultation.html",
+  "consultation.js",
+  "contact.css",
+  "contact.html",
+  "contact.js",
+  "index.html",
+  "login.html",
+  "login.js",
+  "product.html",
+  "product.js",
+  "profile.html",
+  "profile.js",
+  "robots.txt",
+  "script.js",
+  "security.html",
+  "security.txt",
+  "shop-style.css",
+  "shop.html",
+  "shop.js",
+  "sitemap.xml",
+  "style.css",
+  "_headers",
+  "_redirects",
+  "styles/tailwind.css",
+  "vendor/email.min.js",
+  "vendor/supabase.min.js",
+  ".well-known/security.txt"
+];
+
 fs.rmSync(DIST, { recursive: true, force: true });
 fs.mkdirSync(DIST, { recursive: true });
 
-const STATIC_EXTS = new Set([".html", ".js", ".css", ".txt", ".xml", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".ico"]);
-const EXCLUDED_FILES = new Set(["server.js", "package.json", "package-lock.json", "wrangler.toml"]);
-
-for (const entry of fs.readdirSync(ROOT, { withFileTypes: true })) {
-  if (!entry.isFile()) continue;
-  if (EXCLUDED_FILES.has(entry.name)) continue;
-  if (entry.name.startsWith(".") && entry.name !== "_headers" && entry.name !== "_redirects") continue;
-  if (entry.name.endsWith(".example")) continue;
-  const ext = path.extname(entry.name).toLowerCase();
-  if (entry.name === "_headers" || entry.name === "_redirects" || STATIC_EXTS.has(ext)) {
-    fs.copyFileSync(path.join(ROOT, entry.name), path.join(DIST, entry.name));
+for (const relPath of ALLOWLIST_FILES) {
+  const src = path.join(ROOT, relPath);
+  if (!fs.existsSync(src)) {
+    throw new Error(`Allowlisted asset missing: ${relPath}`);
   }
+  const dest = path.join(DIST, relPath);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.copyFileSync(src, dest);
 }
 
-// Copy styles/tailwind.css
-fs.mkdirSync(path.join(DIST, "styles"), { recursive: true });
-fs.copyFileSync(path.join(ROOT, "styles/tailwind.css"), path.join(DIST, "styles/tailwind.css"));
-
-// Copy vendor/*.js
-fs.mkdirSync(path.join(DIST, "vendor"), { recursive: true });
-for (const f of fs.readdirSync(path.join(ROOT, "vendor"))) {
-  if (f.endsWith(".js")) {
-    fs.copyFileSync(path.join(ROOT, "vendor", f), path.join(DIST, "vendor", f));
-  }
-}
-
-// Copy .well-known/security.txt
-if (fs.existsSync(path.join(ROOT, ".well-known/security.txt"))) {
-  fs.mkdirSync(path.join(DIST, ".well-known"), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, ".well-known/security.txt"), path.join(DIST, ".well-known/security.txt"));
-}
-
-console.log(`Built clean Cloudflare Pages output in dist/ (${fs.readdirSync(DIST).length} top-level entries).`);
+console.log(`Built clean Cloudflare Pages output in dist/ (${ALLOWLIST_FILES.length} allowlisted files).`);

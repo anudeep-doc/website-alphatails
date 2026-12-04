@@ -276,7 +276,7 @@ async function run() {
       const shopSrc = fs.readFileSync(path.resolve(__dirname, "../shop.js"), "utf8");
       const checkoutSrc = fs.readFileSync(path.resolve(__dirname, "../checkout.js"), "utf8");
       const rlsSql = fs.readFileSync(
-        path.resolve(__dirname, "../supabase/migrations/20261205_lock_shop_orders_rls.sql"),
+        path.resolve(__dirname, "../supabase/migrations/20261205_02_lock_shop_orders_rls.sql"),
         "utf8"
       );
       assert.ok(!/\.from\(['"]shop_orders['"]\)\s*\.insert/i.test(shopSrc), "shop.js must not insert shop_orders");

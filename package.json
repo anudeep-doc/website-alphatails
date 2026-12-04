@@ -6,7 +6,7 @@
     "start": "node server.js",
     "dev": "node server.js",
     "dev:cf": "wrangler pages dev .",
-    "deploy:cf": "npm run build:css && wrangler pages deploy .",
+    "deploy:cf": "wrangler pages deploy .",
     "build:css": "tailwindcss -i styles/tailwind.input.css -o styles/tailwind.css --minify",
     "check:css": "npm run build:css && git diff --exit-code styles/tailwind.css",
     "check:agents": "python3 .agents/scripts/validate_kit.py .agents",

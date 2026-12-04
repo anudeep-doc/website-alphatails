@@ -7,6 +7,7 @@
     "dev": "node server.js",
     "dev:cf": "wrangler pages dev .",
     "deploy:cf": "wrangler pages deploy .",
+    "build:css": "tailwindcss -i styles/tailwind.input.css -o styles/tailwind.css --minify",
     "check:agents": "python3 .agents/scripts/validate_kit.py .agents",
     "check:antigravity": "node .agents/hooks/antigravity-doctor.mjs",
     "preview": "python3 .agents/scripts/auto_preview.py start"
@@ -21,7 +22,9 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
     "playwright": "^1.65.1",
+    "tailwindcss": "^4.3.5",
     "wrangler": "^4.169.1"
   }
 }

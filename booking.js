@@ -479,8 +479,30 @@ function recalculateBoardingPrice() {
     return { days, dailyRate, total, petType, breedSize };
 }
 
+function syncDewormingSelection() {
+    const petEl = document.getElementById('dewormingPetType');
+    const stageEl = document.getElementById('dewormingStage');
+    const serviceEl = document.getElementById('finalSelectedService');
+    const priceEl = document.getElementById('finalSelectedPrice');
+
+    const petType = petEl ? petEl.value : 'Dog';
+    const stage = stageEl ? stageEl.value : 'young';
+    const subCatKey = petType === 'Cat' ? 'Cat Deworming' : 'Dog Deworming';
+    const items = packageData['Deworming']?.subCategories?.[subCatKey] || [];
+    const matched = stage === 'adult'
+        ? (items.find(i => i.name.toLowerCase().includes('adult')) || items[1] || items[0])
+        : (items.find(i => i.name.toLowerCase().includes('puppy') || i.name.toLowerCase().includes('kitten')) || items[0]);
+
+    const label = matched ? `${subCatKey} (${matched.name})` : `${subCatKey} (${stage === 'adult' ? 'Adult' : (petType === 'Cat' ? 'Kitten' : 'Puppy')})`;
+    const price = matched ? Number(matched.price) : (stage === 'adult' ? 199 : 149);
+
+    if (serviceEl) serviceEl.value = label;
+    if (priceEl) priceEl.innerText = `₹${price.toLocaleString('en-IN')}/-`;
+}
+
 function selectPackage(serviceName, price) {
     const isBoarding = (window.__activeBookingCategory === 'Boarding') || serviceName.toLowerCase().includes('boarding');
+    const isDeworming = (window.__activeBookingCategory === 'Deworming') || serviceName.toLowerCase().includes('deworming');
     document.getElementById('finalSelectedService').value = serviceName;
     document.getElementById('finalSelectedPrice').innerText = `₹${price}/-`;
     document.getElementById('appointmentFormSection').classList.remove('hidden');
@@ -488,12 +510,28 @@ function selectPackage(serviceName, price) {
     const stdDateEl = document.getElementById('standardDateContainer');
     const timeContEl = document.getElementById('timeSelectionContainer');
     const boardingEl = document.getElementById('boardingFieldsSection');
+    const dewormingEl = document.getElementById('dewormingFieldsSection');
     const bookingDateEl = document.getElementById('bookingDate');
     const bookingTimeEl = document.getElementById('bookingTime');
     const fromEl = document.getElementById('boardingFromDate');
     const toEl = document.getElementById('boardingToDate');
     const petEl = document.getElementById('boardingPetType');
     const sizeEl = document.getElementById('boardingBreedSize');
+    const dwPetEl = document.getElementById('dewormingPetType');
+    const dwStageEl = document.getElementById('dewormingStage');
+
+    if (dewormingEl) dewormingEl.classList.toggle('hidden', !isDeworming);
+    if (isDeworming) {
+        if (dwPetEl) dwPetEl.value = serviceName.toLowerCase().includes('cat') || serviceName.toLowerCase().includes('kitten') ? 'Cat' : 'Dog';
+        if (dwStageEl) dwStageEl.value = serviceName.toLowerCase().includes('adult') ? 'adult' : 'young';
+        if (!window.__dewormingListenersAttached) {
+            window.__dewormingListenersAttached = true;
+            [dwPetEl, dwStageEl].forEach(el => {
+                if (el) el.addEventListener('change', syncDewormingSelection);
+            });
+        }
+        syncDewormingSelection();
+    }
 
     if (isBoarding) {
         if (stdDateEl) stdDateEl.classList.add('hidden');
@@ -621,6 +659,12 @@ async function handleFinalBooking(event) {
     const notesEl = document.getElementById('bookingNotes');
     let petName = petNameEl ? petNameEl.value.trim() : 'Not Specified';
     let notes = notesEl ? notesEl.value.trim() : '';
+    const isDeworming = (window.__activeBookingCategory === 'Deworming') || service.toLowerCase().includes('deworming');
+    if (isDeworming && (!petName || petName === 'Not Specified')) {
+        const dwPet = document.getElementById('dewormingPetType')?.value || 'Dog';
+        const dwStage = document.getElementById('dewormingStage')?.value === 'adult' ? 'Adult' : (dwPet === 'Cat' ? 'Kitten' : 'Puppy');
+        petName = `${dwPet} (${dwStage})`;
+    }
 
     if (isBoarding) {
         const fromDate = document.getElementById('boardingFromDate')?.value || '';

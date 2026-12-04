@@ -331,6 +331,29 @@
                         />
                     </div>
 
+                    <!-- DEWORMING PET & STAGE DETAILS (Shown when Deworming is selected) -->
+                    <div id="dewormingFieldsSection" class="hidden space-y-3 p-4 rounded-2xl bg-teal-50/50 border border-teal-100">
+                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-[#023047]">
+                            <i class="fa-solid fa-capsules mr-1.5 text-[#00796B]"></i> Deworming Pet Details
+                        </h4>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Pet Type *</label>
+                                <select id="dewormingPetType" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:outline-none text-sm">
+                                    <option value="Dog">Dog</option>
+                                    <option value="Cat">Cat</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Stage *</label>
+                                <select id="dewormingStage" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:outline-none text-sm">
+                                    <option value="young">Puppy / Kitten</option>
+                                    <option value="adult">Adult Dog / Adult Cat</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- BOARDING STAY DETAILS (Shown only when Boarding is selected) -->
                     <div id="boardingFieldsSection" class="hidden space-y-4 p-4 rounded-2xl bg-indigo-50/40 border border-indigo-100">
                         <div class="flex items-center justify-between flex-wrap gap-2">
@@ -501,7 +524,7 @@
     </div>
 
     <!-- BOOKING JAVASCRIPT -->
-    <script src="auth.js?v=20261204e"></script>
-    <script src="booking.js?v=20261204e"></script>
+    <script src="auth.js?v=20261204g"></script>
+    <script src="booking.js?v=20261204g"></script>
 </body>
 </html>

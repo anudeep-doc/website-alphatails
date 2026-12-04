@@ -43,11 +43,91 @@ export async function computeCashfreeSignature(secretKey, timestamp, rawBody) {
 }
 
 /**
+ * GET / HEAD /api/payments/webhook — Reachability check for Cashfree Dashboard test pings.
+ */
+export async function onRequestGet() {
+  return jsonResponse({ ok: true, status: "ready", endpoint: "/api/payments/webhook" }, 200);
+}
+
+export async function onRequestHead() {
+  return new Response(null, { status: 200, headers: { "Cache-Control": "no-store" } });
+}
+
+async function syncRefundWebhookStatus(env, refundData) {
+  const supabaseUrl = typeof env.SUPABASE_URL === "string" ? env.SUPABASE_URL.trim().replace(/\/+$/, "") : "";
+  const serviceKey = typeof env.SUPABASE_SERVICE_ROLE_KEY === "string" ? env.SUPABASE_SERVICE_ROLE_KEY.trim() : "";
+  const refundId = refundData?.refund_id || "";
+  const cfRefundId = refundData?.cf_refund_id ? String(refundData.cf_refund_id) : "";
+  const refundStatus = String(refundData?.refund_status || "").toUpperCase();
+  if (!supabaseUrl || !serviceKey || (!refundId && !cfRefundId)) return false;
+
+  const mappedStatus = refundStatus === "SUCCESS" ? "Completed" : (refundStatus === "FAILED" || refundStatus === "CANCELLED" ? "Failed" : "Initialized");
+  const filter = refundId
+    ? `refund_ref=eq.${encodeURIComponent(refundId)}`
+    : `gateway_refund_id=eq.${encodeURIComponent(cfRefundId)}`;
+  try {
+    const res = await fetch(`${supabaseUrl}/rest/v1/refunds?${filter}`, {
+      method: "PATCH",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        "Content-Type": "application/json",
+        Prefer: "return=minimal"
+      },
+      body: JSON.stringify({
+        gateway_status: refundStatus || "UPDATED",
+        status: mappedStatus
+      })
+    });
+    return res.ok;
+  } catch (_) {
+    return false;
+  }
+}
+
+/**
  * Cloudflare Pages Function: POST /api/payments/webhook
  */
 export async function onRequestPost(context) {
   const { request, env } = context;
-  const log = createLogger(context, "/api/payments/webhook");
+  const log = createLogger(
+    { env, waitUntil: typeof context.waitUntil === "function" ? context.waitUntil.bind(context) : undefined },
+    "/api/payments/webhook"
+  );
+
+  let rawBody = "";
+  try {
+    rawBody = await request.text();
+  } catch (_) {
+    return jsonResponse(
+      {
+        ok: false,
+        success: false,
+        error: "INVALID_BODY",
+        message: "Unable to read raw webhook payload."
+      },
+      400
+    );
+  }
+
+  const signature = request.headers.get("x-webhook-signature") || "";
+  const timestamp = request.headers.get("x-webhook-timestamp") || "";
+
+  // Allow unsigned empty/explicit dashboard reachability test pings without touching DB
+  if (!signature && !timestamp) {
+    const trimmed = rawBody.trim();
+    let parsedTest = null;
+    if (trimmed) {
+      try { parsedTest = JSON.parse(trimmed); } catch (_) {}
+    }
+    const isDashboardTestPing =
+      !trimmed ||
+      trimmed === "{}" ||
+      (parsedTest && typeof parsedTest === "object" && !parsedTest.data && (parsedTest.type === "WEBHOOK_TEST" || parsedTest.test === true));
+    if (isDashboardTestPing) {
+      return jsonResponse({ ok: true, success: true, test: true, message: "Webhook endpoint reachable." }, 200);
+    }
+  }
 
   const config = getCashfreeConfig(env);
   if (!config.configured) {
@@ -63,9 +143,6 @@ export async function onRequestPost(context) {
     );
   }
 
-  const signature = request.headers.get("x-webhook-signature") || "";
-  const timestamp = request.headers.get("x-webhook-timestamp") || "";
-
   if (!signature || !timestamp) {
     console.warn("[CASHFREE_WEBHOOK] Missing x-webhook-signature or x-webhook-timestamp header.");
     return jsonResponse(
@@ -76,21 +153,6 @@ export async function onRequestPost(context) {
         message: "Missing required webhook signature headers."
       },
       401
-    );
-  }
-
-  let rawBody = "";
-  try {
-    rawBody = await request.text();
-  } catch (_) {
-    return jsonResponse(
-      {
-        ok: false,
-        success: false,
-        error: "INVALID_BODY",
-        message: "Unable to read raw webhook payload."
-      },
-      400
     );
   }
 
@@ -132,6 +194,7 @@ export async function onRequestPost(context) {
     const eventType = String(payload.type || payload.event || "");
     const orderData = payload.data?.order || payload.order || {};
     const paymentData = payload.data?.payment || payload.payment || {};
+    const refundData = payload.data?.refund || payload.refund || null;
     const orderId = orderData.order_id || paymentData.order_id || payload.order_id;
     const paymentStatus = String(paymentData.payment_status || orderData.order_status || "");
 
@@ -149,7 +212,20 @@ export async function onRequestPost(context) {
     ) {
       const syncRes = await updateSupabaseOrderStatus(env, orderId, "Paid", "Processing");
       synced = syncRes.ok;
-      await sendOrderSmsOnceForPaidOrder(env, orderId).catch(() => {});
+      const smsPromise = sendOrderSmsOnceForPaidOrder(env, orderId).catch(() => {});
+      if (typeof context.waitUntil === "function") {
+        context.waitUntil(smsPromise);
+      } else {
+        await smsPromise;
+      }
+    } else if (orderId && (eventType.includes("FAILED") || paymentStatus === "FAILED")) {
+      const syncRes = await updateSupabaseOrderStatus(env, orderId, "Failed", "Payment Failed");
+      synced = syncRes.ok;
+    } else if (orderId && (eventType.includes("DROPPED") || paymentStatus === "USER_DROPPED")) {
+      const syncRes = await updateSupabaseOrderStatus(env, orderId, "Dropped", "Payment Dropped");
+      synced = syncRes.ok;
+    } else if (refundData && eventType.includes("REFUND")) {
+      synced = await syncRefundWebhookStatus(env, refundData);
     }
 
     return jsonResponse(

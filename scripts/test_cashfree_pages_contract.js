@@ -215,6 +215,24 @@ async function run() {
 
     // --- 4. webhook.js ---
     console.log("\n[Group 4: /api/payments/webhook (HMAC-SHA256)]");
+    await test("Responds 200 OK to GET, HEAD, and empty unsigned dashboard Test pings", async () => {
+      const getRes = await webhookMod.onRequestGet();
+      assert.strictEqual(getRes.status, 200);
+      const headRes = await webhookMod.onRequestHead();
+      assert.strictEqual(headRes.status, 200);
+      const pingRes = await webhookMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/webhook", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}"
+        }),
+        env: {}
+      });
+      assert.strictEqual(pingRes.status, 200);
+      const pingData = await pingRes.json();
+      assert.strictEqual(pingData.test, true);
+    });
+
     await test("Rejects missing signature headers with 401 MISSING_WEBHOOK_SIGNATURE", async () => {
       const req = new Request("https://alphatails.in/api/payments/webhook", {
         method: "POST",

@@ -6,8 +6,9 @@
     "start": "node server.js",
     "dev": "node server.js",
     "dev:cf": "wrangler pages dev .",
-    "deploy:cf": "wrangler pages deploy .",
+    "deploy:cf": "npm run build:css && wrangler pages deploy .",
     "build:css": "tailwindcss -i styles/tailwind.input.css -o styles/tailwind.css --minify",
+    "check:css": "npm run build:css && git diff --exit-code styles/tailwind.css",
     "check:agents": "python3 .agents/scripts/validate_kit.py .agents",
     "check:antigravity": "node .agents/hooks/antigravity-doctor.mjs",
     "preview": "python3 .agents/scripts/auto_preview.py start"

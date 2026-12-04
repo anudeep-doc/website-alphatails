@@ -218,10 +218,11 @@ async function requireAdminLogin() {
                     <p style="color: #94a3b8; font-size: 0.8rem; margin-bottom: 24px;">Admin access is strictly restricted to authorized staff and clinic management accounts.</p>
                     <div style="display: flex; gap: 12px; justify-content: center;">
                         <a href="/" style="background: #334155; color: #f8fafc; padding: 10px 18px; border-radius: 12px; font-weight: 700; text-decoration: none; font-size: 0.85rem;">Return Home</a>
-                        <button onclick="logoutCustomerAndGoAdminLogin()" style="background: #0f766e; color: white; padding: 10px 18px; border-radius: 12px; font-weight: 700; border: none; cursor: pointer; font-size: 0.85rem;">Login as Admin</button>
+                        <button type="button" id="adminLogoutRedirectBtn" style="background: #0f766e; color: white; padding: 10px 18px; border-radius: 12px; font-weight: 700; border: none; cursor: pointer; font-size: 0.85rem;">Login as Admin</button>
                     </div>
                 </div>
             `;
+            document.getElementById('adminLogoutRedirectBtn')?.addEventListener('click', logoutCustomerAndGoAdminLogin);
         }
         return null;
     }

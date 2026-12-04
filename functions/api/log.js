@@ -30,6 +30,11 @@ export async function onRequestPost(context) {
     } catch (_) {}
   }
 
+  const ct = (request.headers.get("Content-Type") || "").toLowerCase();
+  if (!ct.includes("application/json")) {
+    return jsonResponse({ ok: false, error: "UNSUPPORTED_MEDIA_TYPE" }, 415);
+  }
+
   const contentLen = Number(request.headers.get("Content-Length") || 0);
   if (Number.isFinite(contentLen) && contentLen > 8192) {
     return jsonResponse({ ok: false, error: "PAYLOAD_TOO_LARGE" }, 413);
@@ -37,13 +42,14 @@ export async function onRequestPost(context) {
 
   let body;
   try {
-    const raw = await request.text();
-    if (!raw) {
+    const buf = await request.arrayBuffer();
+    if (!buf || buf.byteLength === 0) {
       return jsonResponse({ ok: false, error: "INVALID_LOG_PAYLOAD" }, 400);
     }
-    if (raw.length > 8192) {
+    if (buf.byteLength > 8192) {
       return jsonResponse({ ok: false, error: "PAYLOAD_TOO_LARGE" }, 413);
     }
+    const raw = new TextDecoder().decode(buf);
     body = JSON.parse(raw);
   } catch (_) {
     return jsonResponse({ ok: false, error: "MALFORMED_JSON" }, 400);

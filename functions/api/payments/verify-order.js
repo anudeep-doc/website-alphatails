@@ -1,13 +1,13 @@
 import { getCashfreeConfig, jsonResponse, sendOrderSmsOnceForPaidOrder, updateSupabaseOrderStatus } from "./_shared.js";
 
 async function verifyOrder(orderId, env) {
-  if (!orderId || orderId.length < 3 || orderId.length > 64) {
+  if (!orderId || !/^[A-Za-z0-9_-]{3,64}$/.test(orderId)) {
     return jsonResponse(
       {
         ok: false,
         success: false,
-        error: "VALIDATION_ERROR",
-        message: "Valid order_id (3-64 characters) is required."
+        error: "INVALID_ORDER_ID",
+        message: "Valid order_id (3-64 alphanumeric/dash/underscore characters) is required."
       },
       400
     );
@@ -61,8 +61,6 @@ async function verifyOrder(orderId, env) {
       {
         ok: true,
         success: true,
-        order_id: cfData.order_id,
-        cf_order_id: cfData.cf_order_id,
         order_status: cfData.order_status,
         payment_status: isPaid ? "Paid" : "Pending",
         is_paid: isPaid,
@@ -89,6 +87,10 @@ async function verifyOrder(orderId, env) {
  * Cloudflare Pages Function: POST /api/payments/verify-order
  */
 export async function onRequestPost(context) {
+  const ct = (context.request.headers.get("Content-Type") || "").toLowerCase();
+  if (!ct.includes("application/json")) {
+    return jsonResponse({ ok: false, success: false, error: "UNSUPPORTED_MEDIA_TYPE" }, 415);
+  }
   let body;
   try {
     body = await context.request.json();

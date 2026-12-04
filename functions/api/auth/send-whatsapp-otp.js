@@ -1,5 +1,8 @@
 import { createLogger } from "../../_lib/logger.js";
+import { hashOtp } from "../../_lib/otp.js";
 import { normalizeWhatsAppPhone, sendWhatsAppTemplate } from "../_whatsapp.js";
+
+export { hashOtp };
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -9,21 +12,6 @@ function jsonResponse(payload, status = 200) {
       "Cache-Control": "no-store"
     }
   });
-}
-
-export async function hashOtp(phoneDigits, otp, secret) {
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    "raw",
-    enc.encode(String(secret)),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(`${phoneDigits}:${otp}`));
-  return Array.from(new Uint8Array(sig))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
 }
 
 function generateSixDigitOtp() {
@@ -68,6 +56,9 @@ export async function onRequestPost(context) {
   const otpSecret = typeof env.OTP_HMAC_SECRET === "string" ? env.OTP_HMAC_SECRET.trim() : "";
 
   if (!supabaseUrl || !serviceKey || !otpSecret) {
+    if (!otpSecret) {
+      log.error("OTP_SECRET_NOT_CONFIGURED", "OTP_HMAC_SECRET is missing; failing closed.");
+    }
     return jsonResponse(
       {
         ok: false,

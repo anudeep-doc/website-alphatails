@@ -1,6 +1,6 @@
 import { createLogger } from "../../_lib/logger.js";
+import { hashOtp } from "../../_lib/otp.js";
 import { normalizeWhatsAppPhone } from "../_whatsapp.js";
-import { hashOtp } from "./send-whatsapp-otp.js";
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -58,6 +58,9 @@ export async function onRequestPost(context) {
   const otpSecret = typeof env.OTP_HMAC_SECRET === "string" ? env.OTP_HMAC_SECRET.trim() : "";
 
   if (!supabaseUrl || !serviceKey || !otpSecret) {
+    if (!otpSecret) {
+      log.error("OTP_SECRET_NOT_CONFIGURED", "OTP_HMAC_SECRET is missing; failing closed.");
+    }
     return jsonResponse(
       {
         ok: false,

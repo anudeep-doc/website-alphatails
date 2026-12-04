@@ -267,6 +267,124 @@ async function run() {
       assert.strictEqual((await resMissing.json()).error, "ITEMS_OR_BOOKING_REQUIRED");
     });
 
+    await test("Fails closed (503 PRICING_SERVICE_UNAVAILABLE) in production when Supabase is unconfigured", async () => {
+      const res = await createOrderMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/create-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            order_id: "ORD-PROD-NOSB",
+            order_amount: 500,
+            items: [{ id: "p1", qty: 1 }],
+            customer_name: "Priya",
+            customer_phone: "9876543210"
+          })
+        }),
+        env: { CASHFREE_APP_ID: "CF_APP", CASHFREE_SECRET_KEY: "CF_SEC", CASHFREE_ENV: "production" }
+      });
+      assert.strictEqual(res.status, 503);
+      assert.strictEqual((await res.json()).error, "PRICING_SERVICE_UNAVAILABLE");
+    });
+
+    await test("Rejects negative/zero/fractional/huge quantities, duplicate overflow, and inactive products", async () => {
+      const env = {
+        CASHFREE_APP_ID: "CF_APP",
+        CASHFREE_SECRET_KEY: "CF_SEC",
+        CASHFREE_ENV: "sandbox",
+        SUPABASE_URL: "https://example.supabase.co",
+        SUPABASE_SERVICE_ROLE_KEY: "sb_service_key"
+      };
+
+      for (const badQty of [-2, 0, 1.5, 1000]) {
+        const res = await createOrderMod.onRequestPost({
+          request: new Request("https://alphatails.in/api/payments/create-order", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              order_id: "ORD-BAD-QTY",
+              items: [{ id: "p1", qty: badQty }],
+              customer_name: "Priya",
+              customer_phone: "9876543210"
+            })
+          }),
+          env
+        });
+        assert.strictEqual(res.status, 400, `Expected 400 for qty=${badQty}`);
+        assert.strictEqual((await res.json()).error, "INVALID_CART_ITEMS");
+      }
+
+      // Duplicate product IDs exceeding 99 combined
+      const resDupOverflow = await createOrderMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/create-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            order_id: "ORD-DUP-OVER",
+            items: [{ id: "p1", qty: 60 }, { id: "p1", qty: 50 }],
+            customer_name: "Priya",
+            customer_phone: "9876543210"
+          })
+        }),
+        env
+      });
+      assert.strictEqual(resDupOverflow.status, 400);
+      assert.strictEqual((await resDupOverflow.json()).error, "INVALID_CART_ITEMS");
+
+      // Valid duplicate product IDs aggregated + inactive product rejection
+      let sentAmount = null;
+      global.fetch = async (url, opts) => {
+        const u = String(url);
+        if (u.includes("/rest/v1/products")) {
+          if (u.includes("p_inactive")) {
+            return new Response(JSON.stringify([{ id: "p_inactive", price: 500, is_active: false }]), { status: 200 });
+          }
+          return new Response(JSON.stringify([{ id: "p1", price: 600, is_active: true }]), { status: 200 });
+        }
+        if (u.includes("/rest/v1/clinic_settings")) {
+          return new Response(JSON.stringify([{ setting_value: { baseFee: 40, ratePerKm: 15, freeThreshold: 0 } }]), { status: 200 });
+        }
+        if (u.includes("sandbox.cashfree.com/pg/orders")) {
+          sentAmount = JSON.parse(opts.body).order_amount;
+          return new Response(JSON.stringify({ cf_order_id: 333, order_id: "ORD-DUP-OK", order_status: "ACTIVE", payment_session_id: "s3" }), { status: 200 });
+        }
+        throw new Error(`Unexpected fetch: ${u}`);
+      };
+
+      const resDupOk = await createOrderMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/create-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            order_id: "ORD-DUP-OK",
+            items: [{ id: "p1", qty: 2 }, { id: "p1", qty: 3 }],
+            distanceKm: 1,
+            pincode: "517501",
+            customer_name: "Priya",
+            customer_phone: "9876543210"
+          })
+        }),
+        env
+      });
+      assert.strictEqual(resDupOk.status, 200);
+      assert.strictEqual(sentAmount, 3040); // (2+3)*600 + 40
+
+      const resInactive = await createOrderMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/create-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            order_id: "ORD-INACT",
+            items: [{ id: "p_inactive", qty: 1 }],
+            customer_name: "Priya",
+            customer_phone: "9876543210"
+          })
+        }),
+        env
+      });
+      assert.strictEqual(resInactive.status, 400);
+      assert.strictEqual((await resInactive.json()).error, "INVALID_CART_ITEM");
+    });
+
     // --- 3. verify-order.js ---
     console.log("\n[Group 3: /api/payments/verify-order]");
     await test("Rejects missing credentials on verify-order with 503 CASHFREE_NOT_CONFIGURED", async () => {

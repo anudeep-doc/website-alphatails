@@ -69,7 +69,16 @@ function validateCreateOrderPayload(body) {
 async function computeAuthoritativeOrderAmount(body, env) {
   const supabaseUrl = typeof env.SUPABASE_URL === "string" ? env.SUPABASE_URL.trim().replace(/\/+$/, "") : "";
   const serviceKey = typeof env.SUPABASE_SERVICE_ROLE_KEY === "string" ? env.SUPABASE_SERVICE_ROLE_KEY.trim() : "";
+  const isProd = String(env.CASHFREE_ENV || "").trim().toLowerCase() === "production";
   if (!supabaseUrl || !serviceKey) {
+    if (isProd) {
+      return {
+        ok: false,
+        status: 503,
+        error: "PRICING_SERVICE_UNAVAILABLE",
+        message: "Server-side pricing database is not configured in production."
+      };
+    }
     return { ok: true, usedServerPricing: false, amount: null };
   }
 
@@ -80,14 +89,31 @@ async function computeAuthoritativeOrderAmount(body, env) {
 
   // 1. Cart items pricing
   if (Array.isArray(body.items) && body.items.length > 0) {
-    const cleanItems = body.items
-      .map((i) => ({ id: String(i?.id || "").trim(), qty: parseInt(i?.qty, 10) || 0 }))
-      .filter((i) => i.id && i.qty >= 1 && i.qty <= 99);
-    if (cleanItems.length === 0) {
-      return { ok: false, status: 400, error: "INVALID_CART_ITEMS", message: "Valid cart items are required." };
+    const qtyById = new Map();
+    for (const raw of body.items) {
+      const id = String(raw?.id || "").trim();
+      const qty = Number(raw?.qty);
+      if (!id || !Number.isInteger(qty) || qty < 1 || qty > 99) {
+        return {
+          ok: false,
+          status: 400,
+          error: "INVALID_CART_ITEMS",
+          message: "Each cart item must have a valid id and integer quantity between 1 and 99."
+        };
+      }
+      const combined = (qtyById.get(id) || 0) + qty;
+      if (combined > 99) {
+        return {
+          ok: false,
+          status: 400,
+          error: "INVALID_CART_ITEMS",
+          message: `Combined quantity for product ${id} exceeds maximum (99).`
+        };
+      }
+      qtyById.set(id, combined);
     }
 
-    const uniqueIds = [...new Set(cleanItems.map((i) => i.id))];
+    const uniqueIds = [...qtyById.keys()];
     const inFilter = uniqueIds.map((id) => `"${id.replace(/"/g, "")}"`).join(",");
     const prodRes = await fetch(
       `${supabaseUrl}/rest/v1/products?id=in.(${encodeURIComponent(inFilter)})&select=id,price,is_active`,
@@ -104,12 +130,12 @@ async function computeAuthoritativeOrderAmount(body, env) {
     );
 
     let subtotal = 0;
-    for (const item of cleanItems) {
-      const unitPrice = priceMap.get(item.id);
+    for (const [id, qty] of qtyById.entries()) {
+      const unitPrice = priceMap.get(id);
       if (!Number.isFinite(unitPrice) || unitPrice < 0) {
-        return { ok: false, status: 400, error: "INVALID_CART_ITEM", message: `Product ${item.id} is unavailable.` };
+        return { ok: false, status: 400, error: "INVALID_CART_ITEM", message: `Product ${id} is unavailable or inactive.` };
       }
-      subtotal += unitPrice * item.qty;
+      subtotal += unitPrice * qty;
     }
 
     // Delivery config from clinic_settings

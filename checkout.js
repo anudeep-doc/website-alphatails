@@ -1208,9 +1208,16 @@ async function handlePlaceOrder() {
   // 2.5. Dispatch Order Placed SMS Notification for COD orders (non-blocking)
   if (selectedPaymentMethod === "COD") {
     try {
+      const smsHeaders = { "Content-Type": "application/json" };
+      if (typeof supabaseClient !== "undefined" && supabaseClient?.auth) {
+        const { data } = await supabaseClient.auth.getSession().catch(() => ({ data: null }));
+        if (data?.session?.access_token) {
+          smsHeaders["Authorization"] = `Bearer ${data.session.access_token}`;
+        }
+      }
       const smsRes = await fetch("/api/send-order-sms", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: smsHeaders,
         body: JSON.stringify({
           orderId: orderRef,
           customerName: name,

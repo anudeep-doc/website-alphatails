@@ -251,3 +251,44 @@ export async function notifyAdminWhatsApp({
   const sent = results.filter((r) => r.status === "fulfilled" && r.value?.body?.ok).length;
   return { sent, total: adminPhones.length };
 }
+
+/**
+ * Verify that the caller holds a valid Supabase user JWT when Supabase is configured.
+ * Allows unit tests without SUPABASE_URL to run without mocking Auth.
+ */
+export async function verifySupabaseUserRequest(request, env = {}) {
+  const supabaseUrl = typeof env.SUPABASE_URL === "string" ? env.SUPABASE_URL.trim().replace(/\/+$/, "") : "";
+  const apiKey = (env.SUPABASE_ANON_KEY || env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (!supabaseUrl || !apiKey) {
+    return { authorized: true, skipped: true };
+  }
+
+  const authHeader = request.headers.get("Authorization") || "";
+  if (!authHeader.startsWith("Bearer ")) {
+    return { authorized: false, status: 401, error: "UNAUTHORIZED" };
+  }
+  const token = authHeader.slice(7).trim();
+  if (!token) {
+    return { authorized: false, status: 401, error: "UNAUTHORIZED" };
+  }
+
+  try {
+    const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      method: "GET",
+      headers: {
+        apikey: apiKey,
+        Authorization: `Bearer ${token}`
+      }
+    });
+    if (!res.ok) {
+      return { authorized: false, status: 401, error: "INVALID_SESSION" };
+    }
+    const user = await res.json().catch(() => null);
+    if (!user || !user.id) {
+      return { authorized: false, status: 401, error: "INVALID_SESSION" };
+    }
+    return { authorized: true, user };
+  } catch (_) {
+    return { authorized: false, status: 401, error: "AUTH_CHECK_FAILED" };
+  }
+}

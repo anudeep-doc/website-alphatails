@@ -1,5 +1,5 @@
 import { createLogger } from "../_lib/logger.js";
-import { getWhatsAppConfig, normalizeWhatsAppPhone, notifyAdminWhatsApp, sendWhatsAppTemplate } from "./_whatsapp.js";
+import { getWhatsAppConfig, normalizeWhatsAppPhone, notifyAdminWhatsApp, sendWhatsAppTemplate, verifySupabaseUserRequest } from "./_whatsapp.js";
 
 export { getWhatsAppConfig, normalizeWhatsAppPhone };
 
@@ -65,6 +65,11 @@ function generateBookingRef() {
 export async function onRequestPost(context) {
   const { request, env } = context;
   const log = createLogger(context, "/api/send-booking-sms");
+
+  const authCheck = await verifySupabaseUserRequest(request, env);
+  if (!authCheck.authorized) {
+    return jsonResponse({ ok: false, error: authCheck.error || "UNAUTHORIZED", message: "Login required." }, authCheck.status || 401);
+  }
 
   let body;
   try {

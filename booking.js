@@ -650,11 +650,16 @@ function selectPackage(serviceName, price) {
 // Twilio SMS Backend Dispatch
 async function sendBookingConfirmation(booking) {
     try {
+        const headers = { 'Content-Type': 'application/json' };
+        if (typeof supabaseClient !== 'undefined' && supabaseClient?.auth) {
+            const { data } = await supabaseClient.auth.getSession().catch(() => ({ data: null }));
+            if (data?.session?.access_token) {
+                headers['Authorization'] = `Bearer ${data.session.access_token}`;
+            }
+        }
         const response = await fetch('/api/send-booking-sms', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
+            headers,
             body: JSON.stringify({
                 customerName: booking.customerName,
                 phone: booking.phone,

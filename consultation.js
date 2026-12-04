@@ -191,19 +191,52 @@ async function handleBookingSubmit(e) {
     }
   } catch (_) {}
 
-  const consultRef = 'DOC-' + Math.floor(100000 + Math.random() * 900000);
+  let consultRef = 'DOC-' + Math.floor(100000 + Math.random() * 900000);
 
-  // 1. Save to Supabase doctor_consultations
+  // 1. Save via server-side POST /api/consultations
   const sb = typeof getSupabase === 'function' ? getSupabase() : window.supabaseClient;
   let userId = null;
+  let accessToken = null;
   try {
     if (sb && sb.auth) {
       const { data: { session } } = await sb.auth.getSession();
       userId = session?.user?.id || null;
+      accessToken = session?.access_token || null;
     }
   } catch (_) {}
 
-  const consultationRecord = {
+  let serverConsultation = null;
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
+    const apiRes = await fetch('/api/consultations', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        owner_name: ownerName,
+        phone,
+        pet_name: 'Pet',
+        doctor_name: service,
+        consultation_mode: 'Clinic Visit',
+        preferred_date: preferredDate,
+        preferred_time: '10:00 AM',
+        symptoms: service
+      })
+    });
+    const apiData = await apiRes.json().catch(() => ({}));
+    if (apiRes.status === 409 && apiData.error === 'SLOT_BLOCKED') {
+      alert(apiData.message || 'Consultations are unavailable on this date.');
+      return;
+    }
+    if (apiRes.ok && apiData.consultation) {
+      serverConsultation = apiData.consultation;
+      if (serverConsultation.consultation_ref) consultRef = serverConsultation.consultation_ref;
+    }
+  } catch (apiErr) {
+    console.warn('Consultation API insert notice:', apiErr);
+  }
+
+  const consultationRecord = serverConsultation || {
     id: consultRef,
     consultation_ref: consultRef,
     user_id: userId,
@@ -219,28 +252,6 @@ async function handleBookingSubmit(e) {
     status: 'Confirmed',
     created_at: new Date().toISOString()
   };
-
-  if (sb) {
-    try {
-      await sb
-        .from('doctor_consultations')
-        .insert([{
-          user_id: userId,
-          consultation_ref: consultRef,
-          owner_name: ownerName,
-          phone: phone,
-          pet_name: 'Pet',
-          doctor_name: service,
-          preferred_date: preferredDate,
-          preferred_time: '10:00 AM',
-          symptoms: service,
-          fee: 499.00,
-          status: 'Confirmed'
-        }]);
-    } catch (sbErr) {
-      console.warn('Consultation Supabase insert notice:', sbErr);
-    }
-  }
 
   // 2. Always backup to localStorage so profile page can display consultations offline/on-failure
   try {

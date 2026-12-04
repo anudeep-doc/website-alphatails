@@ -5,7 +5,8 @@
 
 ALTER TABLE public.shop_orders
     ADD COLUMN IF NOT EXISTS cashfree_order_id TEXT,
-    ADD COLUMN IF NOT EXISTS order_sms_sent BOOLEAN NOT NULL DEFAULT false;
+    ADD COLUMN IF NOT EXISTS order_sms_sent BOOLEAN NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS order_expiry_time TIMESTAMPTZ;
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_shop_orders_cashfree_order_id_unique
     ON public.shop_orders (cashfree_order_id)
@@ -26,7 +27,10 @@ BEGIN
         updated_at = NOW()
     WHERE payment_status = 'Pending'
       AND order_status = 'Pending Payment'
-      AND created_at < NOW() - retention;
+      AND (
+          (order_expiry_time IS NOT NULL AND order_expiry_time < NOW())
+          OR (order_expiry_time IS NULL AND created_at < NOW() - retention)
+      );
     GET DIAGNOSTICS affected_count = ROW_COUNT;
     RETURN affected_count;
 END;

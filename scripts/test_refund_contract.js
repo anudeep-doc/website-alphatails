@@ -95,7 +95,7 @@ async function runRefundContractTests() {
           const parsed = JSON.parse(init.body);
           return new Response(JSON.stringify([parsed]), { status: 201 });
         }
-        return new Response("", { status: 204 });
+        return new Response(null, { status: 204 });
       };
 
       const res = await onRequestPost({
@@ -154,7 +154,7 @@ async function runRefundContractTests() {
         if (String(url).endsWith("/refunds") && init.method === "POST") {
           return new Response(JSON.stringify([JSON.parse(init.body)]), { status: 201 });
         }
-        return new Response("", { status: 204 });
+        return new Response(null, { status: 204 });
       };
 
       const res = await onRequestPost({
@@ -178,10 +178,217 @@ async function runRefundContractTests() {
       assert.strictEqual(data.ok, true);
       assert.strictEqual(data.refund.gateway, "cashfree");
       assert.strictEqual(data.refund.gateway_refund_id, "9876543");
+      assert.strictEqual(data.refund.refund_ref, "RFD-SHOP-ORD-555111");
       assert.ok(calls.some((c) => c.url.includes("sandbox.cashfree.com/pg/orders/ORD-555111/refunds")));
     });
 
-    console.log(`\nResults: ${passed}/5 refund contract tests passed (0 failed)\n`);
+    await test("POST /api/payments/refund is idempotent with deterministic refund_id per order", async () => {
+      let cfRefundCalls = 0;
+      global.fetch = async (url) => {
+        const u = String(url);
+        if (u.includes("/shop_orders?order_ref=eq.ORD-DUP1")) {
+          return new Response(
+            JSON.stringify([
+              { id: "uuid-dup", order_ref: "ORD-DUP1", customer_name: "Asha", phone: "9876543210", total_amount: 500, payment_method: "ONLINE", payment_status: "Paid", order_status: "Processing" }
+            ]),
+            { status: 200 }
+          );
+        }
+        if (u.includes("/refunds?refund_ref=eq.RFD-SHOP-ORD-DUP1")) {
+          return new Response(
+            JSON.stringify([{ refund_ref: "RFD-SHOP-ORD-DUP1", status: "Initialized", gateway: "cashfree" }]),
+            { status: 200 }
+          );
+        }
+        if (u.includes("sandbox.cashfree.com")) {
+          cfRefundCalls += 1;
+          return new Response(JSON.stringify({}), { status: 200 });
+        }
+        return new Response("[]", { status: 200 });
+      };
+
+      const res = await onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/refund", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-admin-key": "test-admin-secret" },
+          body: JSON.stringify({
+            sourceType: "shopping",
+            sourceId: "ORD-DUP1",
+            refundAmount: 500,
+            reason: "Duplicate click",
+            confirmed: true
+          })
+        }),
+        env: baseEnv,
+        waitUntil: () => {}
+      });
+      assert.strictEqual(res.status, 200);
+      const data = await res.json();
+      assert.strictEqual(data.duplicate, true);
+      assert.strictEqual(data.refund.refund_ref, "RFD-SHOP-ORD-DUP1");
+      assert.strictEqual(cfRefundCalls, 0);
+    });
+
+    const webhookMod = await import(
+      pathToFileURL(path.join(__dirname, "../functions/api/payments/webhook.js")).href
+    );
+    const { onRequestPost: webhookPost, computeCashfreeSignature } = webhookMod;
+
+    await test("Webhook slot-conflict: refund call fails then webhook retries with deterministic refund_id", async () => {
+      const bookingState = {
+        booking_ref: "AT-RETRY1",
+        status: "Pending Payment",
+        service_price: 799,
+        payment_mode: "full_online",
+        notes: ""
+      };
+      const webhookEvents = new Set();
+      const refundIdsSent = [];
+      let cfAttempt = 0;
+
+      global.fetch = async (url, init = {}) => {
+        const u = String(url);
+        const method = (init.method || "GET").toUpperCase();
+        if (u.includes("/webhook_events?on_conflict=idempotency_key")) {
+          const body = JSON.parse(init.body);
+          if (webhookEvents.has(body.idempotency_key)) return new Response(JSON.stringify([]), { status: 200 });
+          webhookEvents.add(body.idempotency_key);
+          return new Response(JSON.stringify([body]), { status: 201 });
+        }
+        if (u.includes("/webhook_events?idempotency_key=eq.") && method === "DELETE") {
+          const key = decodeURIComponent(u.split("idempotency_key=eq.")[1]);
+          webhookEvents.delete(key);
+          return new Response(null, { status: 204 });
+        }
+        if (u.includes("/bookings?booking_ref=eq.AT-RETRY1") && method === "GET") {
+          return new Response(JSON.stringify([bookingState]), { status: 200 });
+        }
+        if (u.includes("/bookings?booking_ref=eq.AT-RETRY1&status=neq.Confirmed") && method === "PATCH") {
+          return new Response("duplicate key value violates unique constraint \"idx_bookings_slot_capacity_unique\"", { status: 409 });
+        }
+        if (u.includes("/bookings?booking_ref=eq.AT-RETRY1") && method === "PATCH") {
+          const patch = JSON.parse(init.body);
+          Object.assign(bookingState, patch);
+          return new Response(null, { status: 204 });
+        }
+        if (u.includes("sandbox.cashfree.com/pg/orders/AT-RETRY1/refunds")) {
+          cfAttempt += 1;
+          const rBody = JSON.parse(init.body);
+          refundIdsSent.push(rBody.refund_id);
+          if (cfAttempt === 1) {
+            return new Response(JSON.stringify({ message: "Gateway timeout" }), { status: 502 });
+          }
+          return new Response(JSON.stringify({ cf_refund_id: "cf-rfd-retry1", refund_status: "PENDING" }), { status: 200 });
+        }
+        return new Response("{}", { status: 200 });
+      };
+
+      const rawBody = JSON.stringify({
+        type: "PAYMENT_SUCCESS_WEBHOOK",
+        data: {
+          order: { order_id: "AT-RETRY1", order_amount: 799 },
+          payment: { cf_payment_id: "pay-retry-1", payment_status: "SUCCESS", payment_amount: 799 }
+        }
+      });
+      const ts = String(Date.now());
+      const sig = await computeCashfreeSignature(baseEnv.CASHFREE_SECRET_KEY, ts, rawBody);
+
+      // Attempt 1: Cashfree refund fails -> webhook returns 500, idempotency released, booking marked Refund Required
+      const res1 = await webhookPost({
+        request: new Request("https://alphatails.in/api/payments/webhook", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-webhook-timestamp": ts,
+            "x-webhook-signature": sig,
+            "x-idempotency-header": "idem-retry-1"
+          },
+          body: rawBody
+        }),
+        env: baseEnv,
+        waitUntil: () => {}
+      });
+      assert.strictEqual(res1.status, 500);
+      assert.strictEqual(bookingState.status, "Refund Required");
+      assert.strictEqual(webhookEvents.has("idem-retry-1"), false);
+
+      // Attempt 2: Webhook retries -> refund succeeds with same deterministic refund_id
+      const res2 = await webhookPost({
+        request: new Request("https://alphatails.in/api/payments/webhook", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-webhook-timestamp": ts,
+            "x-webhook-signature": sig,
+            "x-idempotency-header": "idem-retry-1"
+          },
+          body: rawBody
+        }),
+        env: baseEnv,
+        waitUntil: () => {}
+      });
+      assert.strictEqual(res2.status, 200);
+      assert.strictEqual(bookingState.status, "Auto-Refund Initiated");
+      assert.deepStrictEqual(refundIdsSent, ["RFD-SLOT-AT-RETRY1", "RFD-SLOT-AT-RETRY1"]);
+    });
+
+    await test("Duplicate webhook after refund does not call Cashfree refund again", async () => {
+      const bookingState = {
+        booking_ref: "AT-DONE1",
+        status: "Auto-Refund Initiated",
+        service_price: 799,
+        payment_mode: "full_online"
+      };
+      let cfRefundCalls = 0;
+
+      global.fetch = async (url, init = {}) => {
+        const u = String(url);
+        const method = (init.method || "GET").toUpperCase();
+        if (u.includes("/webhook_events?on_conflict=idempotency_key")) {
+          // Simulate a different delivery idempotency header (or L1 miss) reaching confirmBookingFromPayment
+          return new Response(JSON.stringify([JSON.parse(init.body)]), { status: 201 });
+        }
+        if (u.includes("/bookings?booking_ref=eq.AT-DONE1") && method === "GET") {
+          return new Response(JSON.stringify([bookingState]), { status: 200 });
+        }
+        if (u.includes("sandbox.cashfree.com")) {
+          cfRefundCalls += 1;
+          return new Response("{}", { status: 200 });
+        }
+        return new Response("{}", { status: 200 });
+      };
+
+      const rawBody = JSON.stringify({
+        type: "PAYMENT_SUCCESS_WEBHOOK",
+        data: {
+          order: { order_id: "AT-DONE1", order_amount: 799 },
+          payment: { cf_payment_id: "pay-done-1", payment_status: "SUCCESS", payment_amount: 799 }
+        }
+      });
+      const ts = String(Date.now());
+      const sig = await computeCashfreeSignature(baseEnv.CASHFREE_SECRET_KEY, ts, rawBody);
+
+      const res = await webhookPost({
+        request: new Request("https://alphatails.in/api/payments/webhook", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-webhook-timestamp": ts,
+            "x-webhook-signature": sig,
+            "x-idempotency-header": "idem-done-dup-2"
+          },
+          body: rawBody
+        }),
+        env: baseEnv,
+        waitUntil: () => {}
+      });
+      assert.strictEqual(res.status, 200);
+      const data = await res.json();
+      assert.strictEqual(data.ok, true);
+      assert.strictEqual(cfRefundCalls, 0);
+    });
+
+    console.log(`\nResults: ${passed}/8 refund contract tests passed (0 failed)\n`);
   } finally {
     global.fetch = originalFetch;
   }

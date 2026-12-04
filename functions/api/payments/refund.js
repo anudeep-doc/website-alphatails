@@ -266,7 +266,21 @@ export async function onRequestPost(context) {
     (refundChannel === "cashfree" ||
       (refundChannel === "auto" && String(paymentMethod).toUpperCase() === "ONLINE" && !upiId));
 
-  const refundRef = `RFD-${Date.now().toString(36).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
+  const cleanRefSource = String(resolvedSourceId).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) || "ORDER";
+  const refundRef = `RFD-${sourceType.toUpperCase().slice(0, 4)}-${cleanRefSource}`;
+
+  // Idempotency check: if a non-Failed refund already exists for this deterministic refund_ref, return it
+  const existingRfdRes = await supabaseFetch(
+    sbCfg,
+    `refunds?refund_ref=eq.${encodeURIComponent(refundRef)}&select=*&limit=1`
+  );
+  if (existingRfdRes.ok) {
+    const existingRows = await existingRfdRes.json().catch(() => []);
+    const existingRfd = Array.isArray(existingRows) ? existingRows[0] : null;
+    if (existingRfd && existingRfd.status !== "Failed") {
+      return jsonResponse({ ok: true, duplicate: true, refund: existingRfd }, 200);
+    }
+  }
 
   let gateway = "manual_upi";
   let gatewayRefundId = null;

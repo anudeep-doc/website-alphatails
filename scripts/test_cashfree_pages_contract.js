@@ -292,19 +292,32 @@ async function run() {
 
     await test("Overrides tampered client order_amount for booking and rejects missing items/booking", async () => {
       let sentAmount = null;
-      global.fetch = async (url, opts) => {
+      let sentExpiry = null;
+      global.fetch = async (url, opts = {}) => {
         const u = String(url);
+        const method = (opts.method || "GET").toUpperCase();
         if (u.includes("/rest/v1/services")) {
           return new Response(JSON.stringify([{ id: "s1", name: "Adult Dog / Cat Broad-Spectrum Deworming", category: "Deworming", price: 199 }]), { status: 200 });
         }
+        if (u.includes("/rest/v1/grooming_slots")) {
+          return new Response(JSON.stringify([{ slot_time: "09:00", slot_label: "09:00 AM" }]), { status: 200 });
+        }
+        if (u.includes("/rest/v1/slot_blocks")) {
+          return new Response(JSON.stringify([]), { status: 200 });
+        }
+        if (u.includes("/rest/v1/bookings") && method === "GET") {
+          return new Response(JSON.stringify([]), { status: 200 });
+        }
         if (u.includes("sandbox.cashfree.com/pg/orders")) {
-          sentAmount = JSON.parse(opts.body).order_amount;
+          const parsed = JSON.parse(opts.body);
+          sentAmount = parsed.order_amount;
+          sentExpiry = parsed.order_expiry_time;
           return new Response(
             JSON.stringify({ cf_order_id: 222, order_id: "AT-123456", order_status: "ACTIVE", payment_session_id: "sess_2" }),
             { status: 200 }
           );
         }
-        if (u.includes("/rest/v1/bookings") && opts.method === "POST") {
+        if (u.includes("/rest/v1/bookings") && method === "POST") {
           return new Response(null, { status: 201 });
         }
         throw new Error(`Unexpected fetch: ${u}`);
@@ -325,7 +338,13 @@ async function run() {
           body: JSON.stringify({
             order_id: "AT-123456",
             order_amount: 1, // Tampered
-            booking: { serviceName: "Dog Deworming (Adult Dog Deworming)", paymentMode: "full_online", days: 1 },
+            booking: {
+              serviceName: "Dog Deworming (Adult Dog Deworming)",
+              paymentMode: "full_online",
+              days: 1,
+              appointment_date: "2026-12-20",
+              appointment_time: "09:00 AM"
+            },
             customer_name: "Priya",
             customer_phone: "9876543210"
           })
@@ -334,6 +353,30 @@ async function run() {
       });
       assert.strictEqual(resBooking.status, 200);
       assert.strictEqual(sentAmount, 199);
+      assert.ok(sentExpiry && !Number.isNaN(Date.parse(sentExpiry)), "order_expiry_time must be set on create");
+
+      const resInvalidSlot = await createOrderMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/create-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            order_id: "AT-BADSLOT",
+            order_amount: 199,
+            booking: {
+              serviceName: "Dog Deworming (Adult Dog Deworming)",
+              paymentMode: "full_online",
+              days: 1,
+              appointment_date: "2026-12-20",
+              appointment_time: "99:99 PM"
+            },
+            customer_name: "Priya",
+            customer_phone: "9876543210"
+          })
+        }),
+        env
+      });
+      assert.strictEqual(resInvalidSlot.status, 400);
+      assert.strictEqual((await resInvalidSlot.json()).error, "INVALID_APPOINTMENT_SLOT");
 
       const resMissing = await createOrderMod.onRequestPost({
         request: new Request("https://alphatails.in/api/payments/create-order", {
@@ -491,6 +534,15 @@ async function run() {
         if (u.includes("/rest/v1/services")) {
           return new Response(JSON.stringify([{ id: "s1", name: "Adult Dog / Cat Broad-Spectrum Deworming", category: "Deworming", price: 199 }]), { status: 200 });
         }
+        if (u.includes("/rest/v1/grooming_slots")) {
+          return new Response(JSON.stringify([{ slot_time: "09:00", slot_label: "09:00 AM" }]), { status: 200 });
+        }
+        if (u.includes("/rest/v1/slot_blocks")) {
+          return new Response(JSON.stringify([]), { status: 200 });
+        }
+        if (u.includes("/rest/v1/bookings?appointment_date=")) {
+          return new Response(JSON.stringify([]), { status: 200 });
+        }
         if (u.includes("/rest/v1/bookings?user_id=eq.u1")) {
           return new Response(JSON.stringify([{ id: "1" }, { id: "2" }, { id: "3" }]), { status: 200 });
         }
@@ -502,7 +554,12 @@ async function run() {
           headers: { "Content-Type": "application/json", Authorization: "Bearer tok" },
           body: JSON.stringify({
             order_id: "AT-CAP",
-            booking: { serviceName: "Adult Dog Deworming", paymentMode: "clinic_advance" },
+            booking: {
+              serviceName: "Adult Dog Deworming",
+              paymentMode: "clinic_advance",
+              appointment_date: "2026-12-20",
+              appointment_time: "09:00 AM"
+            },
             customer_name: "Priya",
             customer_phone: "9876543210"
           })
@@ -611,7 +668,7 @@ async function run() {
         }
         if (u.includes("/rest/v1/bookings?booking_ref=eq.AT-WH-1") && opts.method === "PATCH") {
           const b = JSON.parse(opts.body);
-          if (b.status === "Refund Required") flaggedRefundRequired = true;
+          if (b.status === "Auto-Refund Initiated" || b.status === "Refund Required") flaggedRefundRequired = true;
           return new Response(null, { status: 204 });
         }
         throw new Error(`Unexpected fetch: ${opts.method} ${u}`);

@@ -1,9 +1,9 @@
 -- ==============================================================================
--- ALPHATAILS: PREVENT ROLE ESCALATION ON public.customer_profiles
+-- ALPHATAILS: PREVENT ROLE ESCALATION ON public.customer_profiles (IDEMPOTENT)
 -- 1. Tightens profiles_insert_policy & profiles_update_policy so authenticated
 --    users can only insert role = 'customer' and cannot modify role on update.
--- 2. Adds BEFORE INSERT OR UPDATE trigger enforcing role immutability for
---    non-service_role callers.
+-- 2. Adds BEFORE INSERT OR UPDATE SECURITY INVOKER trigger enforcing role
+--    immutability for non-service_role / non-privileged callers.
 -- ==============================================================================
 
 DROP POLICY IF EXISTS "profiles_insert_policy" ON public.customer_profiles;
@@ -22,21 +22,18 @@ USING (
     OR (SELECT auth.role()) = 'service_role'
 )
 WITH CHECK (
-    (
-        id = (SELECT auth.uid())
-        AND role = (SELECT cp.role FROM public.customer_profiles cp WHERE cp.id = (SELECT auth.uid()))
-    )
+    id = (SELECT auth.uid())
     OR (SELECT auth.role()) = 'service_role'
 );
 
 CREATE OR REPLACE FUNCTION public.prevent_customer_role_escalation()
 RETURNS TRIGGER
 LANGUAGE plpgsql
-SECURITY DEFINER
+SECURITY INVOKER
 SET search_path = public
 AS $$
 BEGIN
-    IF current_user IN ('postgres', 'supabase_admin') OR (SELECT auth.role()) = 'service_role' THEN
+    IF (SELECT auth.role()) = 'service_role' OR current_user IN ('postgres', 'supabase_admin') THEN
         RETURN NEW;
     END IF;
     IF TG_OP = 'INSERT' AND NEW.role IS DISTINCT FROM 'customer' THEN

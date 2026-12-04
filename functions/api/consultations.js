@@ -1,0 +1,132 @@
+import { jsonResponse } from "./payments/_shared.js";
+
+/**
+ * Cloudflare Pages Function: POST /api/consultations
+ * Server-side doctor consultation booking endpoint (replaces direct client Supabase inserts).
+ * Validates inputs, checks slot_blocks, generates consultation_ref, and inserts via service_role.
+ */
+export async function onRequestPost(context) {
+  const { request, env } = context;
+  const ct = (request.headers.get("Content-Type") || "").toLowerCase();
+  if (ct.split(";")[0].trim() !== "application/json") {
+    return jsonResponse({ ok: false, error: "UNSUPPORTED_MEDIA_TYPE", message: "Content-Type: application/json required." }, 415);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch (_) {
+    return jsonResponse({ ok: false, error: "INVALID_JSON", message: "Malformed JSON request body." }, 400);
+  }
+
+  const ownerName = String(body?.owner_name || "").trim().slice(0, 100);
+  const cleanPhone = String(body?.phone || "").replace(/\D/g, "").slice(-10);
+  const petName = String(body?.pet_name || "Pet").trim().slice(0, 80) || "Pet";
+  const petType = String(body?.pet_type || "Dog").trim().slice(0, 30) || "Dog";
+  const doctorName = String(body?.doctor_name || body?.service || "").trim().slice(0, 120);
+  const consultationMode = String(body?.consultation_mode || "Clinic Visit").trim().slice(0, 40) || "Clinic Visit";
+  const preferredDate = String(body?.preferred_date || "").trim().slice(0, 20);
+  const preferredTime = String(body?.preferred_time || "10:00 AM").trim().slice(0, 40) || "10:00 AM";
+  const symptoms = String(body?.symptoms || doctorName || "General Consultation").trim().slice(0, 500);
+
+  if (!ownerName) {
+    return jsonResponse({ ok: false, error: "VALIDATION_ERROR", message: "owner_name is required." }, 400);
+  }
+  if (cleanPhone.length < 10) {
+    return jsonResponse({ ok: false, error: "VALIDATION_ERROR", message: "Valid 10-digit phone is required." }, 400);
+  }
+  if (!doctorName) {
+    return jsonResponse({ ok: false, error: "VALIDATION_ERROR", message: "doctor_name / service is required." }, 400);
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(preferredDate)) {
+    return jsonResponse({ ok: false, error: "VALIDATION_ERROR", message: "Valid preferred_date (YYYY-MM-DD) is required." }, 400);
+  }
+
+  const supabaseUrl = typeof env.SUPABASE_URL === "string" ? env.SUPABASE_URL.trim().replace(/\/+$/, "") : "";
+  const serviceKey = typeof env.SUPABASE_SERVICE_ROLE_KEY === "string" ? env.SUPABASE_SERVICE_ROLE_KEY.trim() : "";
+  if (!supabaseUrl || !serviceKey) {
+    return jsonResponse({ ok: false, error: "SUPABASE_NOT_CONFIGURED", message: "Database is not configured." }, 503);
+  }
+
+  const sbHeaders = {
+    apikey: serviceKey,
+    Authorization: `Bearer ${serviceKey}`,
+    "Content-Type": "application/json"
+  };
+
+  // Resolve authenticated user_id if Bearer token is provided
+  let authUserId = null;
+  const authHdr = request.headers.get("Authorization") || "";
+  if (authHdr.startsWith("Bearer ")) {
+    const tok = authHdr.slice(7).trim();
+    if (tok) {
+      try {
+        const uRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
+          method: "GET",
+          headers: { apikey: serviceKey, Authorization: `Bearer ${tok}` }
+        });
+        if (uRes.ok) {
+          const u = await uRes.json().catch(() => null);
+          if (u?.id) authUserId = u.id;
+        }
+      } catch (_) {}
+    }
+  }
+
+  // Check slot_blocks for consultation date
+  try {
+    const blocksRes = await fetch(
+      `${supabaseUrl}/rest/v1/slot_blocks?block_date=eq.${encodeURIComponent(preferredDate)}&select=slot_time,service_category,reason`,
+      { method: "GET", headers: sbHeaders }
+    );
+    if (blocksRes.ok) {
+      const blocks = await blocksRes.json().catch(() => []);
+      const blocked = (Array.isArray(blocks) ? blocks : []).find((b) => {
+        const cat = String(b.service_category || "ALL").trim().toUpperCase();
+        const st = String(b.slot_time || "ALL").trim().toUpperCase();
+        return (cat === "ALL" || cat === "CONSULTATION") && (st === "ALL" || st === preferredTime.toUpperCase());
+      });
+      if (blocked) {
+        return jsonResponse(
+          { ok: false, error: "SLOT_BLOCKED", message: blocked.reason || "Consultations are unavailable on this date." },
+          409
+        );
+      }
+    }
+  } catch (_) {}
+
+  // Server-assigned fee (never trust client-supplied fee or status)
+  const serverFee = 499.0;
+  const consultationRef = `DOC-${crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+
+  const insertPayload = {
+    user_id: authUserId,
+    consultation_ref: consultationRef,
+    owner_name: ownerName,
+    phone: cleanPhone,
+    pet_name: petName,
+    pet_type: petType,
+    doctor_name: doctorName,
+    consultation_mode: consultationMode,
+    preferred_date: preferredDate,
+    preferred_time: preferredTime,
+    symptoms,
+    fee: serverFee,
+    status: "Confirmed"
+  };
+
+  const insRes = await fetch(`${supabaseUrl}/rest/v1/doctor_consultations`, {
+    method: "POST",
+    headers: { ...sbHeaders, Prefer: "return=representation" },
+    body: JSON.stringify(insertPayload)
+  });
+
+  if (!insRes.ok) {
+    const errText = await insRes.text().catch(() => `HTTP ${insRes.status}`);
+    return jsonResponse({ ok: false, error: "CONSULTATION_PERSIST_FAILED", message: errText }, 502);
+  }
+
+  const rows = await insRes.json().catch(() => [insertPayload]);
+  const saved = Array.isArray(rows) ? rows[0] : insertPayload;
+  return jsonResponse({ ok: true, consultation: saved }, 201);
+}

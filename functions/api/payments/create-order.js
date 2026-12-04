@@ -221,12 +221,123 @@ async function computeAuthoritativeOrderAmount(body, env, authUserId = null) {
       return { ok: false, status: 400, error: "SERVICE_NOT_FOUND", message: "Selected service not found in catalog." };
     }
     const unitPrice = Number(matched.price ?? matched.base_price) || 0;
-    const isBoarding = svcName.includes("boarding") || String(matched.category || "").toLowerCase() === "boarding";
+    const matchedCategory = String(matched.category || "").trim();
+    const isBoarding = svcName.includes("boarding") || matchedCategory.toLowerCase() === "boarding";
+    const serviceCategory = isBoarding ? "Boarding" : (matchedCategory || "Grooming");
     const fullPrice = Math.round(unitPrice * (isBoarding ? days : 1) * 100) / 100;
     const payable = paymentMode === "clinic_advance" ? (fullPrice > 0 ? Math.min(100, fullPrice) : 100) : fullPrice;
 
     if (payable <= 0) {
       return { ok: false, status: 400, error: "INVALID_BOOKING_AMOUNT", message: "Computed booking amount must be > 0." };
+    }
+
+    const appointmentDate = String(body.booking.appointment_date || "").trim().slice(0, 20);
+    const appointmentTime = String(body.booking.appointment_time || "").trim().slice(0, 60);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(appointmentDate)) {
+      return { ok: false, status: 400, error: "INVALID_APPOINTMENT_DATE", message: "Valid appointment_date (YYYY-MM-DD) is required." };
+    }
+
+    const normSlot = (v) => String(v || "").trim().toUpperCase().replace(/\s+/g, " ");
+    if (!isBoarding) {
+      if (!appointmentTime) {
+        return { ok: false, status: 400, error: "INVALID_APPOINTMENT_SLOT", message: "Appointment time slot is required." };
+      }
+      const slotsRes = await fetch(
+        `${supabaseUrl}/rest/v1/grooming_slots?is_active=eq.true&select=slot_time,slot_label`,
+        { method: "GET", headers: sbHeaders }
+      );
+      if (slotsRes.ok) {
+        const slotRows = await slotsRes.json().catch(() => []);
+        if (Array.isArray(slotRows) && slotRows.length > 0) {
+          const reqNorm = normSlot(appointmentTime);
+          const validSlot = slotRows.some(
+            (s) => normSlot(s.slot_time) === reqNorm || normSlot(s.slot_label) === reqNorm
+          );
+          if (!validSlot) {
+            return { ok: false, status: 400, error: "INVALID_APPOINTMENT_SLOT", message: "Selected appointment time is not an active clinic slot." };
+          }
+        }
+      }
+    } else if (!/^Boarding\s*\(\d{4}-\d{2}-\d{2}\s+to\s+\d{4}-\d{2}-\d{2}\)$/i.test(appointmentTime)) {
+      return { ok: false, status: 400, error: "INVALID_BOARDING_DATES", message: "Boarding appointment_time must specify valid From and To dates." };
+    }
+
+    // Check clinic slot_blocks for the requested date/category/slot
+    try {
+      const blocksRes = await fetch(
+        `${supabaseUrl}/rest/v1/slot_blocks?block_date=eq.${encodeURIComponent(appointmentDate)}&select=slot_time,service_category,reason`,
+        { method: "GET", headers: sbHeaders }
+      );
+      if (blocksRes.ok) {
+        const blocks = await blocksRes.json().catch(() => []);
+        if (Array.isArray(blocks) && blocks.length > 0) {
+          const reqCat = serviceCategory.toUpperCase();
+          const reqTime = normSlot(appointmentTime);
+          const blocked = blocks.find((b) => {
+            const bCat = String(b.service_category || "ALL").trim().toUpperCase();
+            const bTime = normSlot(b.slot_time || "ALL");
+            const catMatch = bCat === "ALL" || bCat === reqCat;
+            const timeMatch = bTime === "ALL" || (!isBoarding && bTime === reqTime);
+            return catMatch && timeMatch;
+          });
+          if (blocked) {
+            return {
+              ok: false,
+              status: 409,
+              error: "SLOT_BLOCKED",
+              message: blocked.reason || "Selected date/slot is blocked by the clinic."
+            };
+          }
+        }
+      }
+    } catch (_) {}
+
+    // Enforce slot uniqueness (non-Boarding) and configurable boarding_capacity cap (Boarding)
+    if (isBoarding) {
+      let maxBoardingCap = 10;
+      try {
+        const capCfgRes = await fetch(
+          `${supabaseUrl}/rest/v1/clinic_settings?setting_key=eq.boarding_capacity&select=setting_value&limit=1`,
+          { method: "GET", headers: sbHeaders }
+        );
+        if (capCfgRes.ok) {
+          const capCfgRows = await capCfgRes.json().catch(() => []);
+          const parsedCap = Number(capCfgRows?.[0]?.setting_value?.max_per_day);
+          if (Number.isInteger(parsedCap) && parsedCap >= 1) maxBoardingCap = parsedCap;
+        }
+      } catch (_) {}
+
+      const confirmedBoardingRes = await fetch(
+        `${supabaseUrl}/rest/v1/bookings?appointment_date=eq.${encodeURIComponent(appointmentDate)}&service_category=eq.Boarding&status=eq.Confirmed&select=id`,
+        { method: "GET", headers: sbHeaders }
+      );
+      if (confirmedBoardingRes.ok) {
+        const confirmedRows = await confirmedBoardingRes.json().catch(() => []);
+        if (Array.isArray(confirmedRows) && confirmedRows.length >= maxBoardingCap) {
+          return {
+            ok: false,
+            status: 409,
+            error: "BOARDING_CAPACITY_REACHED",
+            message: `Boarding capacity (${maxBoardingCap} pets/day) is full for ${appointmentDate}.`
+          };
+        }
+      }
+    } else {
+      const slotTakenRes = await fetch(
+        `${supabaseUrl}/rest/v1/bookings?appointment_date=eq.${encodeURIComponent(appointmentDate)}&appointment_time=eq.${encodeURIComponent(appointmentTime)}&status=eq.Confirmed&service_category=neq.Boarding&select=id&limit=1`,
+        { method: "GET", headers: sbHeaders }
+      );
+      if (slotTakenRes.ok) {
+        const takenRows = await slotTakenRes.json().catch(() => []);
+        if (Array.isArray(takenRows) && takenRows.length > 0) {
+          return {
+            ok: false,
+            status: 409,
+            error: "SLOT_ALREADY_BOOKED",
+            message: "This time slot is already booked. Please select another slot."
+          };
+        }
+      }
     }
 
     // Per-user daily cap on Pay-at-Clinic (₹100 advance) bookings: max 3 per UTC day keyed on user_id
@@ -265,11 +376,12 @@ async function computeAuthoritativeOrderAmount(body, env, authUserId = null) {
       amount: payable,
       serverBooking: {
         serviceType: String(body.booking.serviceName || matched.name).trim().slice(0, 120),
+        serviceCategory,
         paymentMode,
         fullPrice,
         payable,
-        appointmentDate: String(body.booking.appointment_date || "").trim().slice(0, 20),
-        appointmentTime: String(body.booking.appointment_time || "").trim().slice(0, 60),
+        appointmentDate,
+        appointmentTime,
         petName: String(body.booking.pet_name || "Pet").trim().slice(0, 100),
         notes: String(body.booking.notes || "").trim().slice(0, 600)
       }
@@ -380,10 +492,13 @@ export async function onRequestPost(context) {
   )}&payment_status=completed`;
   const notifyUrl = `${origin}/api/payments/webhook`;
 
+  const orderExpiryIso = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+
   const cfPayload = {
     order_id,
     order_amount,
     order_currency: "INR",
+    order_expiry_time: orderExpiryIso,
     customer_details: {
       customer_id: customerId,
       customer_name,
@@ -466,6 +581,7 @@ export async function onRequestPost(context) {
           payment_status: "Pending",
           order_status: "Pending Payment",
           cashfree_order_id: cfData.cf_order_id ? String(cfData.cf_order_id) : null,
+          order_expiry_time: cfData.order_expiry_time || orderExpiryIso,
           order_sms_sent: false,
           items: pricing.serverCart.resolvedItems,
           raw_items_snapshot: {
@@ -535,6 +651,7 @@ export async function onRequestPost(context) {
           email: customer_email || null,
           pet_name: pricing.serverBooking.petName || "Pet",
           service_type: pricing.serverBooking.serviceType,
+          service_category: pricing.serverBooking.serviceCategory,
           appointment_date: pricing.serverBooking.appointmentDate || new Date().toISOString().slice(0, 10),
           appointment_time: pricing.serverBooking.appointmentTime || "Pending",
           notes: pricing.serverBooking.notes || "",
@@ -542,6 +659,7 @@ export async function onRequestPost(context) {
           service_price: pricing.serverBooking.fullPrice,
           amount_paid: 0,
           cashfree_order_id: cfData.cf_order_id ? String(cfData.cf_order_id) : null,
+          order_expiry_time: cfData.order_expiry_time || orderExpiryIso,
           status: "Pending Payment"
         };
 

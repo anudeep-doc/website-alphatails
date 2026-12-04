@@ -244,6 +244,9 @@ export async function confirmBookingFromPayment(env, bookingRef, paidAmount) {
   if (row.status === "Confirmed") {
     return { ok: true, found: true, alreadyConfirmed: true };
   }
+  if (row.status === "Refunded" || row.status === "Auto-Refund Initiated") {
+    return { ok: true, found: true, alreadyRefunded: true };
+  }
 
   const fullPrice = Number(row.service_price) || 0;
   const expectedPayable =
@@ -253,6 +256,54 @@ export async function confirmBookingFromPayment(env, bookingRef, paidAmount) {
   const actualPaid = Number(paidAmount) || 0;
   if (expectedPayable > 0 && actualPaid + 0.01 < expectedPayable) {
     return { ok: false, found: true, reason: "AMOUNT_MISMATCH" };
+  }
+
+  const triggerSlotConflictAutoRefund = async (reasonLabel) => {
+    const deterministicRefundId = `RFD-SLOT-${bookingRef}`;
+    let refundOk = false;
+    let refundStatus = "REFUND_REQUIRED";
+    const cfCfg = getCashfreeConfig(env);
+    if (cfCfg.configured && actualPaid > 0) {
+      try {
+        const rfdRes = await fetch(`${cfCfg.baseUrl}/orders/${encodeURIComponent(bookingRef)}/refunds`, {
+          method: "POST",
+          headers: {
+            "x-client-id": cfCfg.appId,
+            "x-client-secret": cfCfg.secretKey,
+            "x-api-version": cfCfg.apiVersion,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            refund_amount: actualPaid,
+            refund_id: deterministicRefundId,
+            refund_note: `Auto-refund: ${reasonLabel} before payment confirmation`
+          })
+        });
+        if (rfdRes.ok) {
+          refundOk = true;
+          refundStatus = "AUTO_REFUND_INITIATED";
+        }
+      } catch (_) {}
+    }
+
+    await fetch(`${supabaseUrl}/rest/v1/bookings?booking_ref=eq.${encodeURIComponent(bookingRef)}`, {
+      method: "PATCH",
+      headers: sbHeaders,
+      body: JSON.stringify({
+        status: refundOk ? "Auto-Refund Initiated" : "Refund Required",
+        amount_paid: actualPaid,
+        notes: `${row.notes ? row.notes + " | " : ""}[${refundStatus}: ${reasonLabel}]`
+      })
+    }).catch(() => {});
+
+    if (!refundOk && cfCfg.configured && actualPaid > 0) {
+      return { ok: false, found: true, slotConflictRefund: true, refundStatus, reason: "AUTO_REFUND_FAILED" };
+    }
+    return { ok: true, found: true, slotConflictRefund: true, refundStatus };
+  };
+
+  if (row.status === "Refund Required") {
+    return await triggerSlotConflictAutoRefund("slot conflict retry");
   }
 
   const patchRes = await fetch(
@@ -269,40 +320,10 @@ export async function confirmBookingFromPayment(env, bookingRef, paidAmount) {
   }
 
   const errText = await patchRes.text().catch(() => "");
-  if (patchRes.status === 409 && errText.includes("idx_bookings_slot_capacity_unique")) {
-    let refundStatus = "REFUND_REQUIRED";
-    const cfCfg = getCashfreeConfig(env);
-    if (cfCfg.configured && actualPaid > 0) {
-      try {
-        const rfdRes = await fetch(`${cfCfg.baseUrl}/orders/${encodeURIComponent(bookingRef)}/refunds`, {
-          method: "POST",
-          headers: {
-            "x-client-id": cfCfg.appId,
-            "x-client-secret": cfCfg.secretKey,
-            "x-api-version": cfCfg.apiVersion,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            refund_amount: actualPaid,
-            refund_id: `RFD-SLOT-${bookingRef}`,
-            refund_note: "Auto-refund: slot capacity reached before payment confirmation"
-          })
-        });
-        if (rfdRes.ok) refundStatus = "AUTO_REFUND_INITIATED";
-      } catch (_) {}
-    }
-
-    await fetch(`${supabaseUrl}/rest/v1/bookings?booking_ref=eq.${encodeURIComponent(bookingRef)}`, {
-      method: "PATCH",
-      headers: sbHeaders,
-      body: JSON.stringify({
-        status: "Refund Required",
-        amount_paid: actualPaid,
-        notes: `${row.notes ? row.notes + " | " : ""}[${refundStatus}: slot conflict after payment]`
-      })
-    }).catch(() => {});
-
-    return { ok: true, found: true, slotConflictRefund: true, refundStatus };
+  const isSlotConflict = patchRes.status === 409 && errText.includes("idx_bookings_slot_capacity_unique");
+  const isBoardingCap = errText.includes("boarding_capacity_reached");
+  if (isSlotConflict || isBoardingCap) {
+    return await triggerSlotConflictAutoRefund(isBoardingCap ? "boarding capacity reached" : "slot conflict after payment");
   }
 
   return { ok: false, found: true, reason: `HTTP_${patchRes.status}` };

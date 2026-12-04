@@ -189,6 +189,22 @@ export async function onRequestPost(context) {
       );
     }
 
+    // Reject stale webhook timestamps (> 5 minutes skew) to prevent replay attacks
+    const tsNum = Number(timestamp.trim());
+    const tsMs = tsNum > 1e12 ? tsNum : tsNum * 1000;
+    if (!Number.isFinite(tsMs) || Math.abs(Date.now() - tsMs) > 5 * 60 * 1000) {
+      console.warn("[CASHFREE_WEBHOOK] Stale or invalid x-webhook-timestamp rejected.");
+      return jsonResponse(
+        {
+          ok: false,
+          success: false,
+          error: "STALE_WEBHOOK_TIMESTAMP",
+          message: "Webhook timestamp is outside the allowed 5-minute window."
+        },
+        401
+      );
+    }
+
     let payload;
     try {
       payload = JSON.parse(rawBody);

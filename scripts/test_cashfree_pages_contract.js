@@ -281,7 +281,7 @@ async function run() {
       };
 
       const secret = "cf_webhook_secret_real";
-      const timestamp = "1733000123";
+      const timestamp = String(Math.floor(Date.now() / 1000));
       const rawBody = JSON.stringify({
         type: "PAYMENT_SUCCESS_WEBHOOK",
         data: {
@@ -322,7 +322,7 @@ async function run() {
 
     await test("Deduplicates repeated x-idempotency-header and handles FAILED / REFUND events", async () => {
       const secret = "cf_webhook_secret_real";
-      const timestamp = "1733000100";
+      const timestamp = String(Math.floor(Date.now() / 1000));
       const patched = [];
       global.fetch = async (url, opts) => {
         patched.push({ url: String(url), method: opts.method, body: opts.body });

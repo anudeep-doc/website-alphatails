@@ -845,7 +845,7 @@ async function handleFinalBooking(event) {
             }
 
             const cashfree = window.Cashfree({
-                mode: createData.mode === 'production' ? 'production' : 'sandbox'
+                mode: (createData.env || createData.mode) === 'production' ? 'production' : 'sandbox'
             });
             const cfResult = await cashfree.checkout({
                 paymentSessionId: createData.payment_session_id,

@@ -1,3 +1,8 @@
+-- Remove legacy Day & Overnight Boarding row
+DELETE FROM public.services
+WHERE LOWER(category) = 'boarding'
+  AND LOWER(name) = 'day & overnight boarding';
+
 -- Move Anal Gland Expression under Spa and seed Boarding per-day services for Admin pricing management
 UPDATE public.services
 SET category = 'Spa'

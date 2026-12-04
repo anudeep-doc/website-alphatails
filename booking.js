@@ -476,7 +476,59 @@ function recalculateBoardingPrice() {
     if (serviceEl && (window.__activeBookingCategory === 'Boarding' || (serviceEl.value || '').toLowerCase().includes('boarding'))) {
         serviceEl.value = `Boarding - ${petType} (${breedSize})`;
     }
+    updateBookingPaymentSummary();
     return { days, dailyRate, total, petType, breedSize };
+}
+
+function getBookingFullPrice() {
+    const priceText = document.getElementById('finalSelectedPrice')?.innerText || '0';
+    const numeric = Number(String(priceText).replace(/[^0-9.]/g, '')) || 0;
+    return numeric;
+}
+
+function getBookingPaymentMode() {
+    const checked = document.querySelector('input[name="bookingPaymentMode"]:checked');
+    return checked ? checked.value : 'full_online';
+}
+
+function updateBookingPaymentSummary() {
+    const fullPrice = getBookingFullPrice();
+    const mode = getBookingPaymentMode();
+    const advanceAmount = fullPrice > 0 ? Math.min(100, fullPrice) : 100;
+    const payableNow = mode === 'clinic_advance' ? advanceAmount : fullPrice;
+    const balanceAtClinic = mode === 'clinic_advance' ? Math.max(0, fullPrice - payableNow) : 0;
+
+    const fullBadge = document.getElementById('bookingFullPriceBadge');
+    if (fullBadge) fullBadge.textContent = `₹${fullPrice.toLocaleString('en-IN')}/-`;
+
+    const fullCard = document.getElementById('bookingPayFullCard');
+    const clinicCard = document.getElementById('bookingPayClinicCard');
+    if (fullCard) {
+        fullCard.classList.toggle('border-[#0f766e]', mode === 'full_online');
+        fullCard.classList.toggle('border-slate-200', mode !== 'full_online');
+    }
+    if (clinicCard) {
+        clinicCard.classList.toggle('border-[#0f766e]', mode === 'clinic_advance');
+        clinicCard.classList.toggle('border-slate-200', mode !== 'clinic_advance');
+    }
+
+    const summaryEl = document.getElementById('bookingPayableSummary');
+    if (summaryEl) {
+        if (mode === 'clinic_advance') {
+            summaryEl.textContent = `Payable Now: ₹${payableNow.toLocaleString('en-IN')}/- (Advance to confirm slot; Balance ₹${balanceAtClinic.toLocaleString('en-IN')}/- at clinic)`;
+        } else {
+            summaryEl.textContent = `Payable Now: ₹${payableNow.toLocaleString('en-IN')}/- (Full Online Payment)`;
+        }
+    }
+
+    const submitBtn = document.getElementById('bookingSubmitBtn');
+    if (submitBtn && !submitBtn.disabled) {
+        submitBtn.textContent = payableNow > 0
+            ? `Pay ₹${payableNow.toLocaleString('en-IN')} & Confirm Slot`
+            : 'Confirm & Book Appointment Now';
+    }
+
+    return { fullPrice, payableNow, balanceAtClinic, mode };
 }
 
 function syncDewormingSelection() {
@@ -498,6 +550,7 @@ function syncDewormingSelection() {
 
     if (serviceEl) serviceEl.value = label;
     if (priceEl) priceEl.innerText = `₹${price.toLocaleString('en-IN')}/-`;
+    updateBookingPaymentSummary();
 }
 
 function selectPackage(serviceName, price) {
@@ -521,6 +574,12 @@ function selectPackage(serviceName, price) {
     const dwStageEl = document.getElementById('dewormingStage');
 
     if (dewormingEl) dewormingEl.classList.toggle('hidden', !isDeworming);
+    if (!window.__bookingPaymentListenersAttached) {
+        window.__bookingPaymentListenersAttached = true;
+        document.querySelectorAll('input[name="bookingPaymentMode"]').forEach(radio => {
+            radio.addEventListener('change', updateBookingPaymentSummary);
+        });
+    }
     if (isDeworming) {
         if (dwPetEl) dwPetEl.value = serviceName.toLowerCase().includes('cat') || serviceName.toLowerCase().includes('kitten') ? 'Cat' : 'Dog';
         if (dwStageEl) dwStageEl.value = serviceName.toLowerCase().includes('adult') ? 'adult' : 'young';
@@ -579,6 +638,7 @@ function selectPackage(serviceName, price) {
         if (fromEl) fromEl.required = false;
         if (toEl) toEl.required = false;
     }
+    updateBookingPaymentSummary();
 
     document.getElementById('step3Badge').className = "w-8 h-8 mx-auto rounded-full bg-[#0f766e] text-white font-bold flex items-center justify-center text-sm shadow-sm";
     document.getElementById('step3Text').className = "text-xs font-bold text-[#023047] uppercase tracking-wider";
@@ -756,6 +816,67 @@ async function handleFinalBooking(event) {
             console.warn('Pre-submit /api/slots guard notice:', preErr);
         }
 
+        // 0.5 PAYMENT GATEWAY (Cashfree PG: Full Online or ₹100 Clinic Advance)
+        const payInfo = updateBookingPaymentSummary();
+        const payableAmount = payInfo.payableNow > 0 ? payInfo.payableNow : (payInfo.mode === 'clinic_advance' ? 100 : 1);
+        let cashfreeOrderId = null;
+
+        if (payableAmount > 0) {
+            submitBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-2"></i> Opening Payment Gateway...`;
+            const createRes = await fetch('/api/payments/create-order', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    order_id: bookingPayload.id,
+                    order_amount: payableAmount,
+                    customer_name: customerName,
+                    customer_phone: phone,
+                    customer_email: email || 'guest@alphatails.in',
+                    order_note: `${service} (${payInfo.mode === 'clinic_advance' ? '₹100 Clinic Advance' : 'Full Online Payment'})`,
+                    return_url: `${window.location.origin}/booking.html?order_id=${encodeURIComponent(bookingPayload.id)}&payment_status=completed`
+                })
+            });
+            const createData = await createRes.json().catch(() => ({}));
+            if (!createRes.ok || !createData.payment_session_id) {
+                throw new Error(createData.message || 'Unable to initialize Cashfree payment session.');
+            }
+            if (typeof window.Cashfree !== 'function') {
+                throw new Error('Cashfree payment SDK failed to load. Please refresh and try again.');
+            }
+
+            const cashfree = window.Cashfree({
+                mode: createData.mode === 'production' ? 'production' : 'sandbox'
+            });
+            const cfResult = await cashfree.checkout({
+                paymentSessionId: createData.payment_session_id,
+                redirectTarget: '_modal'
+            });
+            if (cfResult && cfResult.error) {
+                throw new Error(cfResult.error.message || 'Payment was cancelled or failed.');
+            }
+
+            submitBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-2"></i> Verifying Payment...`;
+            const verifyRes = await fetch('/api/payments/verify-order', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ order_id: bookingPayload.id })
+            });
+            const verifyData = await verifyRes.json().catch(() => ({}));
+            if (!verifyRes.ok || !verifyData.ok || !verifyData.is_paid) {
+                throw new Error(verifyData.message || 'Payment not completed. Your slot has not been booked.');
+            }
+
+            cashfreeOrderId = createData.cf_order_id || bookingPayload.id;
+            const paymentTag = payInfo.mode === 'clinic_advance'
+                ? `[Payment: Clinic Advance ₹${payableAmount} Paid | Balance ₹${payInfo.balanceAtClinic} at clinic | CF Order: ${cashfreeOrderId}]`
+                : `[Payment: Full Online ₹${payableAmount} Paid | CF Order: ${cashfreeOrderId}]`;
+            notes = notes ? `${notes} | ${paymentTag}` : paymentTag;
+            bookingPayload.paymentMode = payInfo.mode;
+            bookingPayload.amountPaid = payableAmount;
+            bookingPayload.totalPrice = payInfo.fullPrice;
+            bookingPayload.cashfreeOrderId = cashfreeOrderId;
+        }
+
         // 1. SAVE TO SUPABASE DATABASE (Live Realtime Sync)
         if (typeof supabaseClient !== 'undefined') {
             const { data: sbData, error: sbError } = await supabaseClient
@@ -843,20 +964,12 @@ async function handleFinalBooking(event) {
         
         document.getElementById('bookingForm').reset();
     } catch (error) {
-        console.error('Booking submission notice:', error);
-        clearBookingDraft();
-        const resumeAlert = document.getElementById('bookingResumeAlert');
-        if (resumeAlert) resumeAlert.classList.add('hidden');
-
-        statusEl.className = "text-sm text-center font-semibold text-teal-700 mt-3";
-        statusEl.innerHTML = `<i class="fa-solid fa-circle-check mr-1.5 text-teal-600"></i> Appointment booked successfully! Ref: <span class="font-mono font-bold">${bookingPayload.id}</span>. We look forward to welcoming you and your pet!`;
-        
-        try {
-            document.getElementById('bookingForm').reset();
-        } catch (_) {}
+        console.error('Booking submission error:', error);
+        statusEl.className = "text-sm text-center font-semibold text-red-600 mt-3";
+        statusEl.textContent = error.message || 'Payment or booking could not be completed. Please try again.';
     } finally {
         submitBtn.disabled = false;
-        submitBtn.innerHTML = `Confirm & Book Appointment Now`;
+        updateBookingPaymentSummary();
     }
 }
 

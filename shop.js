@@ -841,8 +841,8 @@ function updateCartUI() {
     }
 
     if (proceedToCheckoutBtn) {
-      proceedToCheckoutBtn.innerHTML = `<i class="fa-solid fa-location-crosshairs"></i> Detect Location to Calculate Total`;
-      proceedToCheckoutBtn.classList.add('btn-location-needed');
+      proceedToCheckoutBtn.innerHTML = `Proceed to Checkout <i class="fa-solid fa-arrow-right"></i>`;
+      proceedToCheckoutBtn.classList.remove('btn-location-needed');
     }
   }
 }
@@ -906,8 +906,8 @@ function requestCustomerLocation() {
         console.warn(e);
       }
 
-      const latInput = document.getElementById("cartLatInput");
-      const lonInput = document.getElementById("cartLonInput");
+      const latInput = document.getElementById("modalLatInput") || document.getElementById("cartLatInput");
+      const lonInput = document.getElementById("modalLonInput") || document.getElementById("cartLonInput");
       if (latInput) latInput.value = userLat.toFixed(4);
       if (lonInput) lonInput.value = userLon.toFixed(4);
 
@@ -915,10 +915,16 @@ function requestCustomerLocation() {
         detectLocationBtn.disabled = false;
         detectLocationBtn.innerHTML = `<i class="fa-solid fa-crosshairs"></i> Auto-Detect My Location (GPS)`;
       }
+      const modalDetectBtn = document.getElementById("modalDetectLocationBtn");
+      if (modalDetectBtn) {
+        modalDetectBtn.disabled = false;
+        modalDetectBtn.innerHTML = `<i class="fa-solid fa-crosshairs mr-1"></i> Auto-Detect Address (GPS)`;
+      }
 
       updateStoreAddressUI();
       updateLocationStatusUI();
       updateCartUI();
+      updateOrderModalLocationSummary();
       showShopToast(`📍 Delivery location set! Distance: ${distance} km (${nearest.name})`);
     },
     error => {
@@ -926,6 +932,16 @@ function requestCustomerLocation() {
       if (detectLocationBtn) {
         detectLocationBtn.disabled = false;
         detectLocationBtn.innerHTML = `<i class="fa-solid fa-crosshairs"></i> Auto-Detect My Location (GPS)`;
+      }
+      const modalDetectBtn = document.getElementById("modalDetectLocationBtn");
+      if (modalDetectBtn) {
+        modalDetectBtn.disabled = false;
+        modalDetectBtn.innerHTML = `<i class="fa-solid fa-crosshairs mr-1"></i> Auto-Detect Address (GPS)`;
+      }
+      const modalStatus = document.getElementById("modalLocationStatus");
+      if (modalStatus) {
+        modalStatus.className = "text-[11px] font-medium text-amber-800";
+        modalStatus.textContent = "⚠️ GPS access denied. Please enter Latitude & Longitude below to calculate distance.";
       }
       if (locationStatusText) {
         locationStatusText.innerHTML = `
@@ -938,10 +954,10 @@ function requestCustomerLocation() {
   );
 }
 
-// Apply Direct Latitude & Longitude in Shop Cart Drawer
+// Apply Direct Latitude & Longitude in Order Confirmation Modal (or Cart Drawer fallback)
 function applyDirectCoordinatesInShop() {
-  const latInput = document.getElementById("cartLatInput");
-  const lonInput = document.getElementById("cartLonInput");
+  const latInput = document.getElementById("modalLatInput") || document.getElementById("cartLatInput");
+  const lonInput = document.getElementById("modalLonInput") || document.getElementById("cartLonInput");
   if (!latInput || !lonInput) return;
 
   const lat = parseFloat(latInput.value);
@@ -977,7 +993,47 @@ function applyDirectCoordinatesInShop() {
   updateStoreAddressUI();
   updateLocationStatusUI();
   updateCartUI();
+  updateOrderModalLocationSummary();
   showShopToast(`📍 Coordinates set: ${nearest.name} (${nearest.distanceKm} km away)`);
+}
+
+function updateOrderModalLocationSummary() {
+  const subtotal = cartItems.reduce((sum, item) => sum + (Number(item.price) || 0) * (item.qty || 1), 0);
+  const delivery = computeDeliveryDetails(subtotal);
+  const grandTotal = subtotal + (delivery.isCalculated ? delivery.fee : 0);
+
+  const modalDistanceTag = document.getElementById("modalDistanceTag");
+  if (modalDistanceTag) {
+    modalDistanceTag.textContent = delivery.isCalculated
+      ? (delivery.distanceKm ? `📍 Distance: ${delivery.distanceKm} km` : `📍 Distance: Base Fee`)
+      : `📍 Distance: Pending Location`;
+  }
+
+  const modalDeliveryTag = document.getElementById("modalDeliveryTag");
+  if (modalDeliveryTag) {
+    modalDeliveryTag.textContent = delivery.isCalculated
+      ? (delivery.isFree ? `Delivery Fee: FREE` : `Delivery Fee: ₹${delivery.fee}`)
+      : `Delivery Fee: Detect GPS`;
+  }
+
+  const modalStatus = document.getElementById("modalLocationStatus");
+  if (modalStatus) {
+    if (delivery.isCalculated) {
+      const hubName = customerLocation.assignedStore?.name || "AlphaTails Main Clinic";
+      modalStatus.className = "text-[11px] font-semibold text-teal-800";
+      modalStatus.textContent = `✅ Distance: ${customerLocation.distanceKm ?? 0} km from ${hubName} (${delivery.isFree ? 'FREE delivery' : `₹${delivery.fee} delivery fee`})`;
+    } else {
+      modalStatus.className = "text-[11px] font-medium text-amber-800";
+      modalStatus.textContent = "📍 Auto-detect GPS or enter latitude & longitude below to calculate distance & delivery fee.";
+    }
+  }
+
+  const cTotal = document.getElementById("cTotal");
+  if (cTotal) {
+    cTotal.textContent = delivery.isCalculated
+      ? `₹${grandTotal.toLocaleString('en-IN')}`
+      : `₹${subtotal.toLocaleString('en-IN')} + Delivery`;
+  }
 }
 
 // Geocode and Apply Customer Address / Pincode in Cart Drawer
@@ -1161,12 +1217,37 @@ function setupEventListeners() {
     });
   }
 
-  // 8. Auto-Detect Location Button
+  // 8. Auto-Detect Location Buttons (Cart Drawer & Order Confirmation Modal)
   if (detectLocationBtn) {
     detectLocationBtn.addEventListener("click", requestCustomerLocation);
   }
+  const modalDetectLocationBtn = document.getElementById("modalDetectLocationBtn");
+  if (modalDetectLocationBtn) {
+    modalDetectLocationBtn.addEventListener("click", () => {
+      modalDetectLocationBtn.disabled = true;
+      modalDetectLocationBtn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin mr-1"></i> Detecting...`;
+      requestCustomerLocation();
+    });
+  }
 
-  // 9. Coordinates & Address Input in Cart Drawer
+  // 9. Coordinates & Address Input in Order Confirmation Modal / Cart Drawer
+  const applyModalCoordBtn = document.getElementById("applyModalCoordBtn");
+  if (applyModalCoordBtn) {
+    applyModalCoordBtn.addEventListener("click", applyDirectCoordinatesInShop);
+  }
+  const modalLatInput = document.getElementById("modalLatInput");
+  const modalLonInput = document.getElementById("modalLonInput");
+  if (modalLatInput) {
+    modalLatInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); applyDirectCoordinatesInShop(); }
+    });
+  }
+  if (modalLonInput) {
+    modalLonInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); applyDirectCoordinatesInShop(); }
+    });
+  }
+
   const applyCartCoordBtn = document.getElementById("applyCartCoordBtn");
   if (applyCartCoordBtn) {
     applyCartCoordBtn.addEventListener("click", applyDirectCoordinatesInShop);
@@ -1334,46 +1415,21 @@ function openOrderModal() {
   }
 
   const subtotal = cartItems.reduce((sum, item) => sum + (Number(item.price) || 0) * (item.qty || 1), 0);
-  const delivery = computeDeliveryDetails(subtotal);
-
-  // Gating: Require delivery fee calculation before opening checkout!
-  if (!delivery.isCalculated) {
-    showShopToast("📍 Location required: Please auto-detect GPS or select your delivery area to calculate delivery fee before checkout.");
-    const card = document.querySelector('.cart-delivery-card');
-    if (card) {
-      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      card.style.borderColor = '#0f766e';
-      card.style.boxShadow = '0 0 0 3px rgba(15, 118, 110, 0.25)';
-      setTimeout(() => { card.style.boxShadow = ''; }, 1600);
-    }
-    requestCustomerLocation();
-    return;
-  }
 
   // Close drawer
   toggleCartDrawer(false);
-
-  const grandTotal = subtotal + delivery.fee;
 
   const modalProductInfo = document.getElementById("modalProductInfo");
   if (modalProductInfo) {
     modalProductInfo.textContent = `${cartItems.length} Pet Item(s) — Subtotal: ₹${subtotal.toLocaleString('en-IN')}`;
   }
 
-  const modalDistanceTag = document.getElementById("modalDistanceTag");
-  if (modalDistanceTag) {
-    modalDistanceTag.textContent = delivery.distanceKm ? `📍 Distance: ${delivery.distanceKm} km` : `📍 Distance: Base Fee`;
-  }
+  const modalLatInput = document.getElementById("modalLatInput");
+  const modalLonInput = document.getElementById("modalLonInput");
+  if (modalLatInput && customerLocation.lat) modalLatInput.value = Number(customerLocation.lat).toFixed(4);
+  if (modalLonInput && customerLocation.lon) modalLonInput.value = Number(customerLocation.lon).toFixed(4);
 
-  const modalDeliveryTag = document.getElementById("modalDeliveryTag");
-  if (modalDeliveryTag) {
-    modalDeliveryTag.textContent = delivery.isFree ? `Delivery Fee: FREE` : `Delivery Fee: ₹${delivery.fee}`;
-  }
-
-  const cTotal = document.getElementById("cTotal");
-  if (cTotal) {
-    cTotal.textContent = `₹${grandTotal.toLocaleString('en-IN')}`;
-  }
+  updateOrderModalLocationSummary();
 
   // Auto-fill customer profile if available from session
   try {
@@ -1412,7 +1468,14 @@ async function handleOrderSubmit(e) {
   const address = document.getElementById("cAddress")?.value.trim() || "";
   const city = document.getElementById("cCity")?.value.trim() || "Tirupati";
   const pincode = document.getElementById("cPincode")?.value.trim() || "";
-  const paymentMethod = document.getElementById("orderPaymentMethod")?.value || "COD";
+  const paymentMethod = document.getElementById("orderPaymentMethod")?.value || "ONLINE";
+
+  const preSubtotal = cartItems.reduce((sum, item) => sum + (Number(item.price) || 0) * (item.qty || 1), 0);
+  const preDelivery = computeDeliveryDetails(preSubtotal);
+  if (!preDelivery.isCalculated) {
+    showShopToast("📍 Please click Auto-Detect Address (GPS) or enter Latitude & Longitude in Order Confirmation to calculate delivery distance.");
+    return;
+  }
 
   // Save cart, location, and checkout draft before requiring customer login/signup
   try {

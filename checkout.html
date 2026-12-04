@@ -216,35 +216,11 @@
           <i class="fa-solid fa-credit-card text-teal-700"></i>
           <span>Payment Option</span>
         </h2>
-        <span class="text-xs text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">Pay on Delivery</span>
+        <span class="text-xs text-teal-800 font-bold bg-teal-50 px-2 py-0.5 rounded-full border border-teal-200">Secure Online Payment</span>
       </div>
 
-      <!-- Payment Method 1: Cash on Delivery -->
-      <div class="payment-card-option active" id="payOptionCOD" data-payment="COD">
-        <div class="payment-radio-circle"></div>
-        <div class="payment-icon-pill">
-          <i class="fa-solid fa-money-bill-wave"></i>
-        </div>
-        <div class="payment-option-text">
-          <div class="payment-option-title">Cash on Delivery (COD)</div>
-          <div class="payment-option-desc">Pay in cash when your pet package arrives</div>
-        </div>
-      </div>
-
-      <!-- Payment Method 2: UPI on Delivery -->
-      <div class="payment-card-option" id="payOptionUPI" data-payment="UPI">
-        <div class="payment-radio-circle"></div>
-        <div class="payment-icon-pill">
-          <i class="fa-solid fa-qrcode"></i>
-        </div>
-        <div class="payment-option-text">
-          <div class="payment-option-title">UPI / QR on Delivery</div>
-          <div class="payment-option-desc">Scan QR via Google Pay, PhonePe, Paytm upon delivery</div>
-        </div>
-      </div>
-
-      <!-- Payment Method 3: Pay Online via Cashfree PG -->
-      <div class="payment-card-option" id="payOptionONLINE" data-payment="ONLINE">
+      <!-- Payment Method: Pay Online via Cashfree PG -->
+      <div class="payment-card-option active" id="payOptionONLINE" data-payment="ONLINE">
         <div class="payment-radio-circle"></div>
         <div class="payment-icon-pill">
           <i class="fa-solid fa-credit-card"></i>
@@ -342,7 +318,7 @@
   <!-- Supabase JS Client, Cashfree SDK & Auth Scripts -->
   <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="auth.js?v=20261204b"></script>
-  <script src="checkout.js?v=20261204b"></script>
+  <script src="auth.js?v=20261205a"></script>
+  <script src="checkout.js?v=20261205a"></script>
 </body>
 </html>

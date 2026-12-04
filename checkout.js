@@ -151,7 +151,7 @@ let cartItems = [];
 let itemsSubtotal = 0;
 let deliveryFee = null;
 let grandTotal = null;
-let selectedPaymentMethod = "COD";
+let selectedPaymentMethod = "ONLINE";
 let dispatchLocations = [];
 
 let customerLocation = {

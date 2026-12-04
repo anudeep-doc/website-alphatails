@@ -224,21 +224,11 @@
         </div>
 
         <div id="locationStatusText" class="location-status-box">
-          <span class="text-amber-800 font-medium">📍 Auto-detect GPS location or enter coordinates to compute delivery fee.</span>
+          <span class="text-amber-800 font-medium">📍 Auto-detect GPS location or enter delivery address to compute delivery fee.</span>
         </div>
 
-        <!-- Coordinates & Delivery Address Input -->
+        <!-- Delivery Address Input -->
         <div class="mt-2.5 space-y-2" id="cartAddressSelectGroup">
-          <div>
-            <label class="block text-[11px] font-bold text-teal-900 mb-1">
-              <i class="fa-solid fa-compass text-teal-600"></i> Optional Direct GPS Coordinates:
-            </label>
-            <div class="flex items-center gap-1.5">
-              <input type="number" step="any" id="cartLatInput" placeholder="Latitude (e.g. 13.6288)" class="w-1/2 px-2.5 py-1.5 text-xs border border-teal-300 rounded-lg bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-teal-500 shadow-sm">
-              <input type="number" step="any" id="cartLonInput" placeholder="Longitude (e.g. 79.4192)" class="w-1/2 px-2.5 py-1.5 text-xs border border-teal-300 rounded-lg bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-teal-500 shadow-sm">
-              <button type="button" id="applyCartCoordBtn" class="px-2.5 py-1.5 bg-teal-700 text-white rounded-lg text-xs font-bold hover:bg-teal-800 transition whitespace-nowrap shadow-sm">Set GPS</button>
-            </div>
-          </div>
           <div class="flex items-center gap-1.5">
             <input type="text" id="cartAddressInput" placeholder="Enter delivery address or pincode (e.g. 517501)" class="flex-1 px-2.5 py-1.5 text-xs border border-teal-300 rounded-lg bg-white text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-teal-500 shadow-sm">
             <button type="button" id="applyCartAddressBtn" class="px-3 py-1.5 bg-teal-700 text-white rounded-lg text-xs font-bold hover:bg-teal-800 transition whitespace-nowrap shadow-sm">Apply</button>
@@ -300,6 +290,22 @@
           <label for="cPhone">Phone Number</label>
           <input type="tel" id="cPhone" placeholder="+91 98765 43210" required />
         </div>
+        <div class="form-group p-3 rounded-xl bg-teal-50/70 border border-teal-200 space-y-2">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="text-xs font-extrabold text-teal-900"><i class="fa-solid fa-location-crosshairs text-teal-700 mr-1"></i> Delivery Location &amp; Distance</span>
+            <button type="button" id="modalDetectLocationBtn" class="px-2.5 py-1.5 bg-teal-700 text-white rounded-lg text-xs font-bold hover:bg-teal-800 transition shadow-sm">
+              <i class="fa-solid fa-crosshairs mr-1"></i> Auto-Detect Address (GPS)
+            </button>
+          </div>
+          <div id="modalLocationStatus" class="text-[11px] font-medium text-amber-800">
+            📍 Auto-detect GPS or enter latitude &amp; longitude below to calculate distance &amp; delivery fee.
+          </div>
+          <div class="flex items-center gap-1.5">
+            <input type="number" step="any" id="modalLatInput" placeholder="Latitude (e.g. 13.6288)" class="w-1/2 px-2.5 py-1.5 text-xs border border-teal-300 rounded-lg bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-teal-500" />
+            <input type="number" step="any" id="modalLonInput" placeholder="Longitude (e.g. 79.4192)" class="w-1/2 px-2.5 py-1.5 text-xs border border-teal-300 rounded-lg bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-teal-500" />
+            <button type="button" id="applyModalCoordBtn" class="px-2.5 py-1.5 bg-teal-700 text-white rounded-lg text-xs font-bold hover:bg-teal-800 transition whitespace-nowrap">Set GPS</button>
+          </div>
+        </div>
         <div class="form-group">
           <label for="cAddress">Complete Delivery Address</label>
           <textarea id="cAddress" rows="2" placeholder="House/Flat No, Landmark, Street name..." required></textarea>
@@ -317,9 +323,7 @@
         <div class="form-group">
           <label for="orderPaymentMethod">Payment Option</label>
           <select id="orderPaymentMethod" class="w-full p-2 border border-slate-200 rounded-lg text-sm font-semibold">
-            <option value="COD">Cash on Delivery (COD)</option>
-            <option value="UPI">UPI / Online on Delivery</option>
-            <option value="ONLINE">Pay Online (Cards, UPI, NetBanking - Cashfree PG)</option>
+            <option value="ONLINE" selected>Pay Online (Cards, UPI, NetBanking - Cashfree PG)</option>
           </select>
         </div>
 
@@ -345,7 +349,7 @@
   <!-- Supabase Connection & Cashfree SDK -->
   <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="auth.js?v=20261204d"></script>
-  <script src="shop.js?v=20261204d"></script>
+  <script src="auth.js?v=20261205a"></script>
+  <script src="shop.js?v=20261205a"></script>
 </body>
 </html>

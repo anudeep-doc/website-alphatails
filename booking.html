@@ -437,6 +437,46 @@
                         </p>
                     </div>
 
+                    <!-- PAYMENT OPTION (After Slot Selection) -->
+                    <div id="bookingPaymentSection" class="space-y-3 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                        <div class="flex items-center justify-between flex-wrap gap-2">
+                            <h4 class="text-xs font-extrabold uppercase tracking-wider text-[#023047]">
+                                <i class="fa-solid fa-credit-card mr-1.5 text-[#0f766e]"></i> Payment Option (Confirm Slot)
+                            </h4>
+                            <span class="text-[11px] font-bold text-[#0f766e] bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-200">
+                                Cashfree PG
+                            </span>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <label class="flex items-start gap-3 p-3.5 rounded-xl border-2 border-[#0f766e] bg-white cursor-pointer transition hover:border-[#0f766e]" id="bookingPayFullCard">
+                                <input type="radio" name="bookingPaymentMode" value="full_online" checked class="mt-1 accent-[#0f766e]" />
+                                <div class="flex-1 min-w-0">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-xs font-extrabold text-[#023047]">Pay Full Online</span>
+                                        <span id="bookingFullPriceBadge" class="text-xs font-extrabold text-[#0f766e]">₹0/-</span>
+                                    </div>
+                                    <p class="text-[11px] text-slate-500 mt-0.5">UPI, Cards, NetBanking via Cashfree</p>
+                                </div>
+                            </label>
+
+                            <label class="flex items-start gap-3 p-3.5 rounded-xl border-2 border-slate-200 bg-white cursor-pointer transition hover:border-[#0f766e]" id="bookingPayClinicCard">
+                                <input type="radio" name="bookingPaymentMode" value="clinic_advance" class="mt-1 accent-[#0f766e]" />
+                                <div class="flex-1 min-w-0">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-xs font-extrabold text-[#023047]">Pay at Clinic</span>
+                                        <span class="text-xs font-extrabold text-amber-700">₹100 Advance</span>
+                                    </div>
+                                    <p class="text-[11px] text-slate-500 mt-0.5">Pay ₹100 advance online to lock slot; balance at clinic</p>
+                                </div>
+                            </label>
+                        </div>
+
+                        <p id="bookingPayableSummary" class="text-xs font-bold text-[#0f766e] bg-teal-50/70 px-3 py-2 rounded-lg border border-teal-100">
+                            Payable Now: ₹0/-
+                        </p>
+                    </div>
+
                     <!-- SUBMIT -->
                     <button
                         type="submit"
@@ -523,8 +563,9 @@
         </span>
     </div>
 
-    <!-- BOOKING JAVASCRIPT -->
-    <script src="auth.js?v=20261204g"></script>
-    <script src="booking.js?v=20261204g"></script>
+    <!-- CASHFREE SDK & BOOKING JAVASCRIPT -->
+    <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
+    <script src="auth.js?v=20261205a"></script>
+    <script src="booking.js?v=20261205a"></script>
 </body>
 </html>

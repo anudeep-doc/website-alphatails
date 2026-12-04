@@ -105,6 +105,39 @@ export async function onRequestPost(context) {
     }
   }
 
+  // Enforce 60-second per-phone cooldown to prevent WhatsApp OTP bombing
+  try {
+    const cooldownRes = await fetch(
+      `${supabaseUrl}/rest/v1/whatsapp_otps?phone=eq.${encodeURIComponent(phoneDigits)}&select=expires_at&limit=1`,
+      {
+        method: "GET",
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`
+        }
+      }
+    );
+    if (cooldownRes.ok) {
+      const existingOtps = await cooldownRes.json().catch(() => []);
+      const existingExp = Array.isArray(existingOtps) ? existingOtps[0]?.expires_at : null;
+      if (existingExp) {
+        const issuedAtMs = new Date(existingExp).getTime() - 10 * 60 * 1000;
+        const elapsedMs = Date.now() - issuedAtMs;
+        if (Number.isFinite(elapsedMs) && elapsedMs >= 0 && elapsedMs < 60 * 1000) {
+          const waitSec = Math.ceil((60 * 1000 - elapsedMs) / 1000);
+          return jsonResponse(
+            {
+              ok: false,
+              error: "OTP_COOLDOWN",
+              message: `Please wait ${waitSec}s before requesting another OTP.`
+            },
+            429
+          );
+        }
+      }
+    }
+  } catch (_) {}
+
   const otp = generateSixDigitOtp();
   const otpHash = await hashOtp(phoneDigits, otp, serviceKey);
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();

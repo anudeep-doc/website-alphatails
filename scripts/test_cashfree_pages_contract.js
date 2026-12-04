@@ -419,9 +419,9 @@ async function run() {
       assert.ok(patched.some((p) => p.url.includes("/rest/v1/refunds?refund_ref=eq.RFD-100")));
     });
 
-    await test("Rejects stale x-webhook-timestamp with 401 STALE_WEBHOOK_TIMESTAMP", async () => {
+    await test("Rejects stale x-webhook-timestamp (>24h) with 401 STALE_WEBHOOK_TIMESTAMP", async () => {
       const secret = "cf_webhook_secret_real";
-      const staleTs = String(Date.now() - 10 * 60 * 1000);
+      const staleTs = String(Date.now() - 25 * 60 * 60 * 1000);
       const rawBody = JSON.stringify({ type: "PAYMENT_SUCCESS_WEBHOOK", data: { order: { order_id: "ORD-STALE" } } });
       const sig = await webhookMod.computeCashfreeSignature(secret, staleTs, rawBody);
       const res = await webhookMod.onRequestPost({
@@ -469,6 +469,82 @@ async function run() {
       const data = await res.json();
       assert.strictEqual(data.duplicate, true);
       assert.strictEqual(data.synced, false);
+    });
+
+    await test("Returns 500 IDEMPOTENCY_CLAIM_FAILED when claimWebhookIdempotency store errors", async () => {
+      const secret = "cf_webhook_secret_real";
+      const ts = String(Date.now());
+      const rawBody = JSON.stringify({ type: "PAYMENT_SUCCESS_WEBHOOK", data: { order: { order_id: "ORD-CLAIM-ERR" } } });
+      const sig = await webhookMod.computeCashfreeSignature(secret, ts, rawBody);
+      global.fetch = async (url) => {
+        if (String(url).includes("/rest/v1/webhook_events")) {
+          return new Response("DB overloaded", { status: 503 });
+        }
+        throw new Error(`Unexpected fetch: ${url}`);
+      };
+      const res = await webhookMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/webhook", {
+          method: "POST",
+          headers: {
+            "x-webhook-timestamp": ts,
+            "x-webhook-signature": sig,
+            "x-idempotency-header": "claim-err-key"
+          },
+          body: rawBody
+        }),
+        env: {
+          CASHFREE_APP_ID: "CF_APP",
+          CASHFREE_SECRET_KEY: secret,
+          SUPABASE_URL: "https://example.supabase.co",
+          SUPABASE_SERVICE_ROLE_KEY: "sb_service_key"
+        }
+      });
+      assert.strictEqual(res.status, 500);
+      assert.strictEqual((await res.json()).error, "IDEMPOTENCY_CLAIM_FAILED");
+    });
+
+    await test("Releases webhook_events claim and returns 500 when processing fails after claim", async () => {
+      const secret = "cf_webhook_secret_real";
+      const ts = String(Date.now());
+      const rawBody = JSON.stringify({
+        type: "PAYMENT_SUCCESS_WEBHOOK",
+        data: { order: { order_id: "ORD-PROC-FAIL", order_status: "PAID" } }
+      });
+      const sig = await webhookMod.computeCashfreeSignature(secret, ts, rawBody);
+      let released = false;
+      global.fetch = async (url, opts) => {
+        if (String(url).includes("/rest/v1/webhook_events") && opts.method === "POST") {
+          return new Response(JSON.stringify([{ idempotency_key: "proc-fail-key" }]), { status: 201 });
+        }
+        if (String(url).includes("/rest/v1/shop_orders") && opts.method === "PATCH") {
+          return new Response("Internal DB Error", { status: 500 });
+        }
+        if (String(url).includes("/rest/v1/webhook_events?idempotency_key=eq.proc-fail-key") && opts.method === "DELETE") {
+          released = true;
+          return new Response(null, { status: 204 });
+        }
+        throw new Error(`Unexpected fetch: ${opts.method} ${url}`);
+      };
+      const res = await webhookMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/webhook", {
+          method: "POST",
+          headers: {
+            "x-webhook-timestamp": ts,
+            "x-webhook-signature": sig,
+            "x-idempotency-header": "proc-fail-key"
+          },
+          body: rawBody
+        }),
+        env: {
+          CASHFREE_APP_ID: "CF_APP",
+          CASHFREE_SECRET_KEY: secret,
+          SUPABASE_URL: "https://example.supabase.co",
+          SUPABASE_SERVICE_ROLE_KEY: "sb_service_key"
+        }
+      });
+      assert.strictEqual(res.status, 500);
+      assert.strictEqual((await res.json()).error, "WEBHOOK_PROCESSING_FAILED");
+      assert.strictEqual(released, true);
     });
   } finally {
     global.fetch = originalFetch;

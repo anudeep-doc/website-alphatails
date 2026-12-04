@@ -57,15 +57,20 @@ function trackIdempotencyKey(key) {
 
 /**
  * Durable cross-isolate idempotency via Supabase public.webhook_events.
- * Falls back to L1 seenIdempotencyKeys if Supabase is unconfigured or table not yet migrated.
+ * - Returns { status: 'duplicate' } if already claimed/processed
+ * - Returns { status: 'error' } if Supabase claim fails (5xx / network) so Cashfree retries
+ * - Returns { status: 'claimed', durable } when claimed successfully
  */
 async function claimWebhookIdempotency(env, key, eventType, orderId) {
-  if (!key) return false;
-  if (trackIdempotencyKey(key)) return true;
+  if (!key) return { status: "claimed", durable: false };
+  if (seenIdempotencyKeys.has(key)) return { status: "duplicate" };
 
   const supabaseUrl = typeof env.SUPABASE_URL === "string" ? env.SUPABASE_URL.trim().replace(/\/+$/, "") : "";
   const serviceKey = typeof env.SUPABASE_SERVICE_ROLE_KEY === "string" ? env.SUPABASE_SERVICE_ROLE_KEY.trim() : "";
-  if (!supabaseUrl || !serviceKey) return false;
+  if (!supabaseUrl || !serviceKey) {
+    trackIdempotencyKey(key);
+    return { status: "claimed", durable: false };
+  }
 
   try {
     const res = await fetch(`${supabaseUrl}/rest/v1/webhook_events?on_conflict=idempotency_key`, {
@@ -82,13 +87,42 @@ async function claimWebhookIdempotency(env, key, eventType, orderId) {
         order_id: orderId || null
       })
     });
-    if (res.status === 409) return true;
-    if (res.ok) {
-      const rows = await res.json().catch(() => null);
-      if (Array.isArray(rows) && rows.length === 0) return true;
+    if (res.status === 409) return { status: "duplicate" };
+    if (res.status === 404) {
+      // Table not yet migrated: fall back to L1 cache
+      trackIdempotencyKey(key);
+      return { status: "claimed", durable: false };
     }
+    if (!res.ok) {
+      return { status: "error", httpStatus: res.status };
+    }
+    const rows = await res.json().catch(() => null);
+    if (Array.isArray(rows) && rows.length === 0) return { status: "duplicate" };
+    trackIdempotencyKey(key);
+    return { status: "claimed", durable: true };
+  } catch (err) {
+    return { status: "error", message: err.message };
+  }
+}
+
+async function releaseWebhookIdempotency(env, key, durable) {
+  if (!key) return;
+  seenIdempotencyKeys.delete(key);
+  if (!durable) return;
+
+  const supabaseUrl = typeof env.SUPABASE_URL === "string" ? env.SUPABASE_URL.trim().replace(/\/+$/, "") : "";
+  const serviceKey = typeof env.SUPABASE_SERVICE_ROLE_KEY === "string" ? env.SUPABASE_SERVICE_ROLE_KEY.trim() : "";
+  if (!supabaseUrl || !serviceKey) return;
+
+  try {
+    await fetch(`${supabaseUrl}/rest/v1/webhook_events?idempotency_key=eq.${encodeURIComponent(key)}`, {
+      method: "DELETE",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`
+      }
+    });
   } catch (_) {}
-  return false;
 }
 
 /**
@@ -225,10 +259,11 @@ export async function onRequestPost(context) {
       );
     }
 
-    // Cashfree sends x-webhook-timestamp in epoch milliseconds (signed as `${timestamp}${rawBody}`).
-    // Reject timestamps outside a ±5-minute (300,000 ms) window to prevent replay attacks.
+    // Cashfree sends x-webhook-timestamp in epoch milliseconds and reuses the original timestamp
+    // on automatic retries (2m, 10m, 30m) and manual resends. Allow a 24-hour window and rely
+    // on HMAC-SHA256 + durable webhook_events idempotency for duplicate/retry protection.
     const tsMs = Number(timestamp.trim());
-    if (!Number.isFinite(tsMs) || Math.abs(Date.now() - tsMs) > 5 * 60 * 1000) {
+    if (!Number.isFinite(tsMs) || Math.abs(Date.now() - tsMs) > 24 * 60 * 60 * 1000) {
       console.warn("[CASHFREE_WEBHOOK] Stale or invalid x-webhook-timestamp rejected.");
       return jsonResponse(
         {
@@ -269,7 +304,15 @@ export async function onRequestPost(context) {
 
     const idempotencyKey = (request.headers.get("x-idempotency-header") || "").trim();
     const dedupKey = idempotencyKey || (orderId ? `${eventType}:${orderId}:${paymentStatus}` : "");
-    if (dedupKey && (await claimWebhookIdempotency(env, dedupKey, eventType, orderId))) {
+    const claim = await claimWebhookIdempotency(env, dedupKey, eventType, orderId);
+    if (claim.status === "error") {
+      log.error("WEBHOOK_IDEMPOTENCY_CLAIM_FAILED", "Failed to claim webhook idempotency key", { dedupKey });
+      return jsonResponse(
+        { ok: false, success: false, error: "IDEMPOTENCY_CLAIM_FAILED", message: "Temporary idempotency store error." },
+        500
+      );
+    }
+    if (claim.status === "duplicate") {
       return jsonResponse(
         {
           ok: true,
@@ -293,28 +336,44 @@ export async function onRequestPost(context) {
           eventType.includes("PAID"))
       ) {
         const syncRes = await updateSupabaseOrderStatus(env, orderId, "Paid", "Processing");
+        if (!syncRes.ok && syncRes.reason !== "SUPABASE_NOT_CONFIGURED") {
+          throw new Error(`Order status update failed: ${syncRes.reason}`);
+        }
         await sendOrderSmsOnceForPaidOrder(env, orderId).catch(() => {});
         return syncRes.ok;
       }
       if (orderId && (eventType.includes("FAILED") || paymentStatus === "FAILED")) {
         const syncRes = await updateSupabaseOrderStatus(env, orderId, "Failed", "Payment Failed");
+        if (!syncRes.ok && syncRes.reason !== "SUPABASE_NOT_CONFIGURED") {
+          throw new Error(`Order status update failed: ${syncRes.reason}`);
+        }
         return syncRes.ok;
       }
       if (orderId && (eventType.includes("DROPPED") || paymentStatus === "USER_DROPPED")) {
         const syncRes = await updateSupabaseOrderStatus(env, orderId, "Dropped", "Payment Dropped");
+        if (!syncRes.ok && syncRes.reason !== "SUPABASE_NOT_CONFIGURED") {
+          throw new Error(`Order status update failed: ${syncRes.reason}`);
+        }
         return syncRes.ok;
       }
       if (refundData && eventType.includes("REFUND")) {
-        return syncRefundWebhookStatus(env, refundData);
+        const ok = await syncRefundWebhookStatus(env, refundData);
+        if (!ok) throw new Error("Refund webhook sync failed");
+        return ok;
       }
       return false;
     };
 
     let synced = false;
-    if (typeof context.waitUntil === "function") {
-      context.waitUntil(processEvent().catch((e) => log.error("WEBHOOK_ASYNC_ERROR", e.message)));
-    } else {
+    try {
       synced = await processEvent();
+    } catch (procErr) {
+      await releaseWebhookIdempotency(env, dedupKey, claim.durable);
+      log.error("WEBHOOK_PROCESSING_FAILED", procErr.message, { dedupKey, orderId });
+      return jsonResponse(
+        { ok: false, success: false, error: "WEBHOOK_PROCESSING_FAILED", message: "Processing failed; retry requested." },
+        500
+      );
     }
 
     return jsonResponse(

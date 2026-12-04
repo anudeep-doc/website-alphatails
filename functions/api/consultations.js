@@ -12,22 +12,53 @@ export async function onRequestPost(context) {
     return jsonResponse({ ok: false, error: "UNSUPPORTED_MEDIA_TYPE", message: "Content-Type: application/json required." }, 415);
   }
 
+  let rawText;
+  try {
+    rawText = await request.text();
+  } catch (_) {
+    return jsonResponse({ ok: false, error: "INVALID_BODY", message: "Unable to read request body." }, 400);
+  }
+  if (rawText.length > 8192) {
+    return jsonResponse({ ok: false, error: "PAYLOAD_TOO_LARGE", message: "Request payload exceeds 8KB limit." }, 413);
+  }
+
   let body;
   try {
-    body = await request.json();
+    body = JSON.parse(rawText);
   } catch (_) {
     return jsonResponse({ ok: false, error: "INVALID_JSON", message: "Malformed JSON request body." }, 400);
   }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return jsonResponse({ ok: false, error: "VALIDATION_ERROR", message: "JSON object body required." }, 400);
+  }
 
-  const ownerName = String(body?.owner_name || "").trim().slice(0, 100);
-  const cleanPhone = String(body?.phone || "").replace(/\D/g, "").slice(-10);
-  const petName = String(body?.pet_name || "Pet").trim().slice(0, 80) || "Pet";
-  const petType = String(body?.pet_type || "Dog").trim().slice(0, 30) || "Dog";
-  const doctorName = String(body?.doctor_name || body?.service || "").trim().slice(0, 120);
-  const consultationMode = String(body?.consultation_mode || "Clinic Visit").trim().slice(0, 40) || "Clinic Visit";
-  const preferredDate = String(body?.preferred_date || "").trim().slice(0, 20);
-  const preferredTime = String(body?.preferred_time || "10:00 AM").trim().slice(0, 40) || "10:00 AM";
-  const symptoms = String(body?.symptoms || doctorName || "General Consultation").trim().slice(0, 500);
+  const ALLOWED_KEYS = new Set([
+    "owner_name",
+    "phone",
+    "pet_name",
+    "pet_type",
+    "doctor_name",
+    "service",
+    "consultation_mode",
+    "preferred_date",
+    "preferred_time",
+    "symptoms"
+  ]);
+  const sanitized = {};
+  for (const key of Object.keys(body)) {
+    if (ALLOWED_KEYS.has(key)) sanitized[key] = body[key];
+  }
+
+  const ownerName = String(sanitized.owner_name || "").trim().slice(0, 100);
+  const cleanPhone = String(sanitized.phone || "").replace(/\D/g, "").slice(-10);
+  const petName = String(sanitized.pet_name || "Pet").trim().slice(0, 80) || "Pet";
+  const petType = String(sanitized.pet_type || "Dog").trim().slice(0, 30) || "Dog";
+  const doctorName = String(sanitized.doctor_name || sanitized.service || "").trim().slice(0, 120);
+  const rawMode = String(sanitized.consultation_mode || "Clinic Visit").trim().slice(0, 40);
+  const consultationMode = ["Clinic Visit", "Video Call", "Home Visit"].includes(rawMode) ? rawMode : "Clinic Visit";
+  const preferredDate = String(sanitized.preferred_date || "").trim().slice(0, 20);
+  const preferredTime = String(sanitized.preferred_time || "10:00 AM").trim().slice(0, 40) || "10:00 AM";
+  const symptoms = String(sanitized.symptoms || doctorName || "General Consultation").trim().slice(0, 500);
 
   if (!ownerName) {
     return jsonResponse({ ok: false, error: "VALIDATION_ERROR", message: "owner_name is required." }, 400);

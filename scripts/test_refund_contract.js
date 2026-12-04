@@ -178,11 +178,80 @@ async function runRefundContractTests() {
       assert.strictEqual(data.ok, true);
       assert.strictEqual(data.refund.gateway, "cashfree");
       assert.strictEqual(data.refund.gateway_refund_id, "9876543");
-      assert.strictEqual(data.refund.refund_ref, "RFD-SHOP-ORD-555111");
+      assert.strictEqual(data.refund.refund_ref, "RFD-SHOP-ORD-555111-1");
+      assert.ok(data.refund.refund_ref.length <= 40, "Cashfree refund_id must be <= 40 chars");
       assert.ok(calls.some((c) => c.url.includes("sandbox.cashfree.com/pg/orders/ORD-555111/refunds")));
     });
 
-    await test("POST /api/payments/refund is idempotent with deterministic refund_id per order", async () => {
+    await test("Supports sequential partial refunds (RFD-<type>-<ref>-1, -2) and rejects over-refund", async () => {
+      const storedRefunds = [
+        { refund_ref: "RFD-SHOP-ORD-PART1-1", source_type: "shopping", source_id: "ORD-PART1", refund_amount: 400, status: "Completed", gateway: "cashfree" }
+      ];
+      global.fetch = async (url, init = {}) => {
+        const u = String(url);
+        const method = (init.method || "GET").toUpperCase();
+        if (u.includes("/shop_orders?order_ref=eq.ORD-PART1")) {
+          return new Response(
+            JSON.stringify([{ id: "uuid-part", order_ref: "ORD-PART1", customer_name: "Asha", phone: "9876543210", total_amount: 1000, payment_method: "ONLINE", payment_status: "Paid", order_status: "Processing" }]),
+            { status: 200 }
+          );
+        }
+        if (u.includes("/refunds?source_type=eq.shopping&source_id=eq.ORD-PART1")) {
+          return new Response(JSON.stringify(storedRefunds), { status: 200 });
+        }
+        if (u.includes("sandbox.cashfree.com/pg/orders/ORD-PART1/refunds")) {
+          return new Response(JSON.stringify({ cf_refund_id: "cf-part-2", refund_status: "PENDING" }), { status: 200 });
+        }
+        if (u.endsWith("/refunds") && method === "POST") {
+          const row = JSON.parse(init.body);
+          storedRefunds.push(row);
+          return new Response(JSON.stringify([row]), { status: 201 });
+        }
+        return new Response(null, { status: 204 });
+      };
+
+      // Second partial refund (300 of remaining 600) -> RFD-SHOP-ORD-PART1-2
+      const res2 = await onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/refund", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-admin-key": "test-admin-secret" },
+          body: JSON.stringify({
+            sourceType: "shopping",
+            sourceId: "ORD-PART1",
+            refundAmount: 300,
+            reason: "Partial item return",
+            confirmed: true
+          })
+        }),
+        env: baseEnv,
+        waitUntil: () => {}
+      });
+      assert.strictEqual(res2.status, 200);
+      const data2 = await res2.json();
+      assert.strictEqual(data2.refund.refund_ref, "RFD-SHOP-ORD-PART1-2");
+      assert.ok(data2.refund.refund_ref.length <= 40);
+
+      // Third attempt exceeding remaining 300 -> 400 REFUND_EXCEEDS_ORDER_AMOUNT
+      const resOver = await onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/refund", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-admin-key": "test-admin-secret" },
+          body: JSON.stringify({
+            sourceType: "shopping",
+            sourceId: "ORD-PART1",
+            refundAmount: 500,
+            reason: "Too much",
+            confirmed: true
+          })
+        }),
+        env: baseEnv,
+        waitUntil: () => {}
+      });
+      assert.strictEqual(resOver.status, 400);
+      assert.strictEqual((await resOver.json()).error, "REFUND_EXCEEDS_ORDER_AMOUNT");
+    });
+
+    await test("POST /api/payments/refund is idempotent when order is already fully refunded", async () => {
       let cfRefundCalls = 0;
       global.fetch = async (url) => {
         const u = String(url);
@@ -194,9 +263,9 @@ async function runRefundContractTests() {
             { status: 200 }
           );
         }
-        if (u.includes("/refunds?refund_ref=eq.RFD-SHOP-ORD-DUP1")) {
+        if (u.includes("/refunds?source_type=eq.shopping&source_id=eq.ORD-DUP1")) {
           return new Response(
-            JSON.stringify([{ refund_ref: "RFD-SHOP-ORD-DUP1", status: "Initialized", gateway: "cashfree" }]),
+            JSON.stringify([{ refund_ref: "RFD-SHOP-ORD-DUP1-1", refund_amount: 500, status: "Initialized", gateway: "cashfree" }]),
             { status: 200 }
           );
         }
@@ -225,7 +294,7 @@ async function runRefundContractTests() {
       assert.strictEqual(res.status, 200);
       const data = await res.json();
       assert.strictEqual(data.duplicate, true);
-      assert.strictEqual(data.refund.refund_ref, "RFD-SHOP-ORD-DUP1");
+      assert.strictEqual(data.refund.refund_ref, "RFD-SHOP-ORD-DUP1-1");
       assert.strictEqual(cfRefundCalls, 0);
     });
 
@@ -388,7 +457,7 @@ async function runRefundContractTests() {
       assert.strictEqual(cfRefundCalls, 0);
     });
 
-    console.log(`\nResults: ${passed}/8 refund contract tests passed (0 failed)\n`);
+    console.log(`\nResults: ${passed}/9 refund contract tests passed (0 failed)\n`);
   } finally {
     global.fetch = originalFetch;
   }

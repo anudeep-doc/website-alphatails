@@ -134,10 +134,10 @@ async function saveProfileDetails(event) {
     btn.textContent = 'Saving...';
     msg.textContent = '';
 
+    const newPhone = document.getElementById('profPhone').value.trim();
     const updates = {
         id:         currentUser.id,
         full_name:  document.getElementById('profName').value.trim(),
-        phone:      document.getElementById('profPhone').value.trim(),
         pet_name:   document.getElementById('profPetName').value.trim(),
         pet_type:   document.getElementById('profPetType').value,
         address:    document.getElementById('profAddress').value.trim(),
@@ -147,10 +147,30 @@ async function saveProfileDetails(event) {
     };
 
     const { error } = await supabaseClient.from('customer_profiles').upsert(updates);
+    let phoneError = null;
+    if (!error && newPhone) {
+        try {
+            const { data: sessData } = await supabaseClient.auth.getSession();
+            const tok = sessData?.session?.access_token;
+            if (tok) {
+                const phRes = await fetch('/api/profile/update-phone', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+                    body: JSON.stringify({ phone: newPhone })
+                });
+                if (!phRes.ok) {
+                    const phJson = await phRes.json().catch(() => ({}));
+                    phoneError = phJson.message || 'Unable to update phone number.';
+                }
+            }
+        } catch (phErr) {
+            phoneError = phErr.message;
+        }
+    }
 
-    if (error) {
+    if (error || phoneError) {
         msg.className = 'text-xs font-semibold text-red-600';
-        msg.textContent = 'Unable to save profile changes right now. Please try again.';
+        msg.textContent = phoneError || 'Unable to save profile changes right now. Please try again.';
     } else {
         msg.className = 'text-xs font-semibold text-teal-700';
         msg.textContent = 'Profile updated successfully!';
@@ -159,7 +179,7 @@ async function saveProfileDetails(event) {
         // Sync to localStorage so checkout & shop pages pick up changes
         const profileCache = {
             full_name: updates.full_name,
-            phone:     updates.phone,
+            phone:     newPhone,
             pet_name:  updates.pet_name,
             pet_type:  updates.pet_type,
             address:   updates.address,

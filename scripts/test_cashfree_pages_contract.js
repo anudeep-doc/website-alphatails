@@ -279,7 +279,7 @@ async function run() {
       const shopSrc = fs.readFileSync(path.resolve(__dirname, "../shop.js"), "utf8");
       const checkoutSrc = fs.readFileSync(path.resolve(__dirname, "../checkout.js"), "utf8");
       const rlsSql = fs.readFileSync(
-        path.resolve(__dirname, "../supabase/migrations/20261205_02_lock_shop_orders_rls.sql"),
+        path.resolve(__dirname, "../supabase/migrations/20261205000500_lock_shop_orders_rls.sql"),
         "utf8"
       );
       assert.ok(!/\.from\(['"]shop_orders['"]\)\s*\.insert/i.test(shopSrc), "shop.js must not insert shop_orders");
@@ -568,6 +568,102 @@ async function run() {
       });
       assert.strictEqual(resCap.status, 429);
       assert.strictEqual((await resCap.json()).error, "CLINIC_ADVANCE_DAILY_LIMIT");
+
+      // 1b. clinic_advance unauthenticated rejection (401 LOGIN_REQUIRED)
+      const resUnauth = await createOrderMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/create-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            order_id: "AT-UNAUTH",
+            booking: {
+              serviceName: "Adult Dog Deworming",
+              paymentMode: "clinic_advance",
+              appointment_date: "2026-12-20",
+              appointment_time: "09:00 AM"
+            },
+            customer_name: "Priya",
+            customer_phone: "9876543210"
+          })
+        }),
+        env
+      });
+      assert.strictEqual(resUnauth.status, 401);
+      assert.strictEqual((await resUnauth.json()).error, "LOGIN_REQUIRED");
+
+      // 1c. slot_blocks rejection (409 SLOT_BLOCKED)
+      global.fetch = async (url) => {
+        const u = String(url);
+        if (u.includes("/rest/v1/services")) {
+          return new Response(JSON.stringify([{ id: "s1", name: "Adult Dog / Cat Broad-Spectrum Deworming", category: "Deworming", price: 199 }]), { status: 200 });
+        }
+        if (u.includes("/rest/v1/grooming_slots")) {
+          return new Response(JSON.stringify([{ slot_time: "09:00", slot_label: "09:00 AM" }]), { status: 200 });
+        }
+        if (u.includes("/rest/v1/slot_blocks")) {
+          return new Response(JSON.stringify([{ slot_time: "09:00 AM", service_category: "ALL", reason: "Clinic holiday" }]), { status: 200 });
+        }
+        throw new Error(`Unexpected fetch: ${u}`);
+      };
+      const resBlocked = await createOrderMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/create-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            order_id: "AT-BLK",
+            booking: {
+              serviceName: "Adult Dog Deworming",
+              paymentMode: "full_online",
+              appointment_date: "2026-12-20",
+              appointment_time: "09:00 AM"
+            },
+            customer_name: "Priya",
+            customer_phone: "9876543210"
+          })
+        }),
+        env
+      });
+      assert.strictEqual(resBlocked.status, 409);
+      assert.strictEqual((await resBlocked.json()).error, "SLOT_BLOCKED");
+
+      // 1d. boarding_capacity cap rejection (409 BOARDING_CAPACITY_REACHED)
+      global.fetch = async (url) => {
+        const u = String(url);
+        if (u.includes("/rest/v1/services")) {
+          return new Response(JSON.stringify([{ id: "b1", name: "Dog Boarding - Small Breed (Per Day)", category: "Boarding", price: 599 }]), { status: 200 });
+        }
+        if (u.includes("/rest/v1/slot_blocks")) {
+          return new Response(JSON.stringify([]), { status: 200 });
+        }
+        if (u.includes("/rest/v1/clinic_settings")) {
+          return new Response(JSON.stringify([{ setting_value: { max_per_day: 2 } }]), { status: 200 });
+        }
+        if (u.includes("/rest/v1/bookings?appointment_date=")) {
+          return new Response(JSON.stringify([{ id: "bk1" }, { id: "bk2" }]), { status: 200 });
+        }
+        throw new Error(`Unexpected fetch: ${u}`);
+      };
+      const resBoardCap = await createOrderMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/create-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            order_id: "AT-BCAP",
+            booking: {
+              serviceName: "Dog Boarding - Small Breed (Per Day)",
+              paymentMode: "full_online",
+              days: 2,
+              appointment_date: "2026-12-20",
+              appointment_time: "Boarding (2026-12-20 to 2026-12-22)"
+            },
+            customer_name: "Priya",
+            customer_phone: "9876543210"
+          })
+        }),
+        env
+      });
+      assert.strictEqual(resBoardCap.status, 409);
+      assert.strictEqual((await resBoardCap.json()).error, "BOARDING_CAPACITY_REACHED");
 
       // 2. Reused paid order (already Confirmed -> 409 ORDER_ALREADY_USED)
       global.fetch = async (url) => {

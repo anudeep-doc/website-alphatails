@@ -266,21 +266,40 @@ export async function onRequestPost(context) {
     (refundChannel === "cashfree" ||
       (refundChannel === "auto" && String(paymentMethod).toUpperCase() === "ONLINE" && !upiId));
 
-  const cleanRefSource = String(resolvedSourceId).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) || "ORDER";
-  const refundRef = `RFD-${sourceType.toUpperCase().slice(0, 4)}-${cleanRefSource}`;
-
-  // Idempotency check: if a non-Failed refund already exists for this deterministic refund_ref, return it
-  const existingRfdRes = await supabaseFetch(
+  // Query existing refunds for this source record to support idempotent retries & partial refunds
+  const existingListRes = await supabaseFetch(
     sbCfg,
-    `refunds?refund_ref=eq.${encodeURIComponent(refundRef)}&select=*&limit=1`
+    `refunds?source_type=eq.${encodeURIComponent(sourceType)}&source_id=eq.${encodeURIComponent(resolvedSourceId)}&select=*&order=created_at.asc`
   );
-  if (existingRfdRes.ok) {
-    const existingRows = await existingRfdRes.json().catch(() => []);
-    const existingRfd = Array.isArray(existingRows) ? existingRows[0] : null;
-    if (existingRfd && existingRfd.status !== "Failed") {
-      return jsonResponse({ ok: true, duplicate: true, refund: existingRfd }, 200);
-    }
+  const existingRows = existingListRes.ok ? (await existingListRes.json().catch(() => [])) : [];
+  const priorList = Array.isArray(existingRows) ? existingRows : [];
+  const nonFailedRows = priorList.filter((r) => r.status !== "Failed");
+  const alreadyRefundedTotal = nonFailedRows.reduce((sum, r) => sum + (Number(r.refund_amount) || 0), 0);
+  const orderAmount = Number(existingRecord?.amount) || 0;
+
+  if (orderAmount > 0 && alreadyRefundedTotal >= orderAmount - 0.01) {
+    return jsonResponse({ ok: true, duplicate: true, refund: nonFailedRows[nonFailedRows.length - 1] }, 200);
   }
+  if (orderAmount > 0 && alreadyRefundedTotal + refundAmount > orderAmount + 0.01) {
+    return jsonResponse(
+      {
+        ok: false,
+        error: "REFUND_EXCEEDS_ORDER_AMOUNT",
+        message: `Refund amount (₹${refundAmount}) exceeds remaining refundable balance (₹${Math.max(0, orderAmount - alreadyRefundedTotal).toFixed(2)}).`
+      },
+      400
+    );
+  }
+
+  // Reuse failed attempt's refund_ref if retrying same amount; otherwise increment sequence -<n>
+  const failedRetry = priorList.find((r) => r.status === "Failed" && Math.abs((Number(r.refund_amount) || 0) - refundAmount) < 0.01);
+  const seq = nonFailedRows.length + 1;
+  const typeCode = sourceType.toUpperCase().slice(0, 4);
+  const suffix = `-${seq}`;
+  const maxSourceLen = Math.max(1, 40 - (`RFD-${typeCode}-`.length + suffix.length));
+  const cleanRefSource = (String(resolvedSourceId).replace(/[^A-Za-z0-9_-]/g, "") || "ORDER").slice(0, maxSourceLen);
+  const refundRef = failedRetry?.refund_ref || `RFD-${typeCode}-${cleanRefSource}${suffix}`;
+  const isFullRefundAfterThis = orderAmount <= 0 || alreadyRefundedTotal + refundAmount >= orderAmount - 0.01;
 
   let gateway = "manual_upi";
   let gatewayRefundId = null;
@@ -385,12 +404,15 @@ export async function onRequestPost(context) {
   const savedRefund = Array.isArray(savedRows) ? savedRows[0] : insertPayload;
 
   if (resolvedRecordId || resolvedSourceId) {
+    const sourceStatusText = isFullRefundAfterThis
+      ? (status === "Completed" ? "Refunded" : "Refund Initiated")
+      : "Partially Refunded";
     await markSourceRefunded(
       sbCfg,
       sourceType,
       resolvedRecordId,
       resolvedSourceId,
-      status === "Completed" ? "Refunded" : "Refund Initiated"
+      sourceStatusText
     );
   }
 

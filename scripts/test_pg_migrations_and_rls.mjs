@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "alphatails-pg-"));
@@ -110,9 +113,10 @@ try {
     );
   `);
 
-  const m01 = fs.readFileSync(path.join(ROOT, "supabase/migrations/20261205_01_shop_orders_columns.sql"), "utf8");
-  const m03 = fs.readFileSync(path.join(ROOT, "supabase/migrations/20261205_03_bookings_columns.sql"), "utf8");
-  const m05 = fs.readFileSync(path.join(ROOT, "supabase/migrations/20261205_05_lock_customer_profiles_role.sql"), "utf8");
+  const m01 = fs.readFileSync(path.join(ROOT, "supabase/migrations/20261205000300_shop_orders_columns.sql"), "utf8");
+  const m03 = fs.readFileSync(path.join(ROOT, "supabase/migrations/20261205000400_bookings_columns.sql"), "utf8");
+  const m05 = fs.readFileSync(path.join(ROOT, "supabase/migrations/20261205000700_lock_customer_profiles_role.sql"), "utf8");
+  const m08 = fs.readFileSync(path.join(ROOT, "supabase/migrations/20261205000800_lock_customer_profiles_phone.sql"), "utf8");
 
   // 1. Apply migrations twice to verify idempotency (Item 6)
   psql(m01);
@@ -121,6 +125,8 @@ try {
   psql(m03);
   psql(m05);
   psql(m05);
+  psql(m08);
+  psql(m08);
   console.log("  ✓ Migrations 01, 03, and 05 are idempotent (applied twice cleanly)");
 
   // 2. Verify prevent_customer_role_escalation() is SECURITY INVOKER (prosecdef = false)
@@ -199,6 +205,36 @@ try {
   assert.match(capErr, /boarding_capacity_reached/);
   console.log("  ✓ Boarding capacity cap enforced via clinic_settings + trigger");
 
+  // 4b. Concurrent insert race test (two parallel transactions on same date with 1 slot remaining)
+  psql(`
+    INSERT INTO public.bookings (booking_ref, owner_name, phone, service_type, service_category, appointment_date, appointment_time, status)
+    VALUES ('AT-CONC-0', 'Init', '9999999990', 'Dog Boarding', 'Boarding', '2026-12-15', 'Boarding (2026-12-15 to 2026-12-16)', 'Confirmed');
+  `);
+  const runConcInsert = (ref) =>
+    execFileAsync("psql", [
+      "-h", "127.0.0.1",
+      "-p", String(PORT),
+      "-U", "postgres",
+      "-d", "postgres",
+      "-v", "ON_ERROR_STOP=1",
+      "-Atc",
+      `BEGIN;
+       INSERT INTO public.bookings (booking_ref, owner_name, phone, service_type, service_category, appointment_date, appointment_time, status)
+       VALUES ('${ref}', 'Conc', '9999999999', 'Dog Boarding', 'Boarding', '2026-12-15', 'Boarding (2026-12-15 to 2026-12-16)', 'Confirmed');
+       SELECT pg_sleep(0.2);
+       COMMIT;`
+    ]).then(() => ({ ok: true })).catch((err) => ({ ok: false, err: err.stderr || err.message }));
+
+  const [r1, r2] = await Promise.all([runConcInsert("AT-CONC-1"), runConcInsert("AT-CONC-2")]);
+  const successes = [r1, r2].filter((r) => r.ok).length;
+  const failures = [r1, r2].filter((r) => !r.ok);
+  assert.equal(successes, 1, `Expected exactly 1 concurrent insert to succeed, got ${successes}`);
+  assert.equal(failures.length, 1);
+  assert.match(failures[0].err, /boarding_capacity_reached/);
+  const totalConc = psql(`SELECT COUNT(*) FROM public.bookings WHERE appointment_date = '2026-12-15' AND status = 'Confirmed' AND service_category = 'Boarding';`);
+  assert.equal(totalConc, "2");
+  console.log("  ✓ Concurrent boarding inserts serialized by pg_advisory_xact_lock (1 succeeded, 1 rejected)");
+
   // 5. Test purge_stale_pending_orders & purge_stale_pending_bookings (Item 4)
   psql(`
     INSERT INTO public.shop_orders (order_ref, customer_name, phone, payment_status, order_status, order_expiry_time)
@@ -214,7 +250,7 @@ try {
   `);
   const orderStates = psql(`SELECT order_ref || ':' || order_status FROM public.shop_orders ORDER BY order_ref;`);
   assert.equal(orderStates, "ORD-ACTIVE:Pending Payment\nORD-EXPIRED:Expired");
-  const bookingStates = psql(`SELECT booking_ref || ':' || status FROM public.bookings WHERE booking_ref LIKE 'AT-%' AND booking_ref NOT LIKE 'AT-B%' ORDER BY booking_ref;`);
+  const bookingStates = psql(`SELECT booking_ref || ':' || status FROM public.bookings WHERE booking_ref IN ('AT-ACTIVE', 'AT-EXPIRED') ORDER BY booking_ref;`);
   assert.equal(bookingStates, "AT-ACTIVE:Pending Payment\nAT-EXPIRED:Expired");
   console.log("  ✓ purge_stale_pending_orders/bookings mark Expired (not deleted) only after order_expiry_time");
 

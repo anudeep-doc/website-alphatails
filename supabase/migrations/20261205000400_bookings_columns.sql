@@ -33,7 +33,10 @@ INSERT INTO public.clinic_settings (setting_key, setting_value)
 VALUES ('boarding_capacity', '{"max_per_day": 10}'::jsonb)
 ON CONFLICT (setting_key) DO NOTHING;
 
--- Enforce daily Boarding capacity cap at the database level on Confirmed rows
+-- Enforce daily Boarding capacity cap at the database level on Confirmed rows.
+-- Race-safe via pg_advisory_xact_lock on appointment_date.
+-- Note: Capacity is enforced per check-in appointment_date; multi-day overlap
+-- across intermediate nights is not tracked by this cap.
 CREATE OR REPLACE FUNCTION public.enforce_boarding_capacity_cap()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -46,6 +49,8 @@ BEGIN
     IF NEW.status IS DISTINCT FROM 'Confirmed' OR NEW.service_category IS DISTINCT FROM 'Boarding' THEN
         RETURN NEW;
     END IF;
+
+    PERFORM pg_advisory_xact_lock(hashtext('boarding_cap:' || NEW.appointment_date::text));
 
     SELECT COALESCE(NULLIF((setting_value->>'max_per_day'), '')::INTEGER, 10)
     INTO max_cap

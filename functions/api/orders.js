@@ -34,20 +34,32 @@ export async function onRequestGet(context) {
     return jsonResponse({ ok: false, error: "SUPABASE_NOT_CONFIGURED" }, 503);
   }
 
-  const res = await fetch(`${cfg.supabaseUrl}/rest/v1/shop_orders?select=*&order=created_at.desc&limit=200`, {
-    method: "GET",
-    headers: {
-      apikey: cfg.serviceKey,
-      Authorization: `Bearer ${cfg.serviceKey}`
+  const url = new URL(request.url);
+  const limitRaw = parseInt(url.searchParams.get("limit") || "50", 10);
+  const offsetRaw = parseInt(url.searchParams.get("offset") || "0", 10);
+  const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(limitRaw, 1), 100) : 50;
+  const offset = Number.isFinite(offsetRaw) && offsetRaw >= 0 ? offsetRaw : 0;
+
+  const res = await fetch(
+    `${cfg.supabaseUrl}/rest/v1/shop_orders?select=*&order=created_at.desc&limit=${limit + 1}&offset=${offset}`,
+    {
+      method: "GET",
+      headers: {
+        apikey: cfg.serviceKey,
+        Authorization: `Bearer ${cfg.serviceKey}`
+      }
     }
-  });
+  );
   if (!res.ok) {
     const errText = await res.text().catch(() => `HTTP ${res.status}`);
     return jsonResponse({ ok: false, error: "ORDERS_FETCH_FAILED", message: errText }, 502);
   }
 
-  const orders = await res.json().catch(() => []);
-  return jsonResponse({ ok: true, orders: Array.isArray(orders) ? orders : [] }, 200);
+  const rows = await res.json().catch(() => []);
+  const list = Array.isArray(rows) ? rows : [];
+  const hasMore = list.length > limit;
+  const orders = hasMore ? list.slice(0, limit) : list;
+  return jsonResponse({ ok: true, orders, limit, offset, hasMore }, 200);
 }
 
 /**
@@ -56,7 +68,7 @@ export async function onRequestGet(context) {
 export async function onRequestPost(context) {
   const { request, env } = context;
   const ct = (request.headers.get("Content-Type") || "").toLowerCase();
-  if (!ct.includes("application/json")) {
+  if (ct.split(";")[0].trim() !== "application/json") {
     return jsonResponse({ ok: false, error: "UNSUPPORTED_MEDIA_TYPE", message: "Content-Type: application/json required." }, 415);
   }
 

@@ -1,8 +1,8 @@
 -- ==============================================================================
--- ALPHATAILS: LOCK DOWN public.bookings RLS (Server-Side Writes Only)
+-- PART 2 (RLS LOCK & REVOKE): Lock down public.bookings to server-side writes.
 -- Customers can only SELECT their own bookings (auth.uid() = user_id).
--- Only service_role (/api/bookings, /api/slots, /api/payments/refund) can
--- INSERT, UPDATE, or DELETE bookings rows.
+-- Only service_role (/api/bookings, /api/payments/create-order, /api/slots)
+-- can INSERT, UPDATE, or DELETE bookings rows.
 -- ==============================================================================
 
 ALTER TABLE public.bookings ENABLE ROW LEVEL SECURITY;

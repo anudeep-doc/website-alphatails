@@ -31,7 +31,7 @@ export async function onRequestPost(context) {
   }
 
   const ct = (request.headers.get("Content-Type") || "").toLowerCase();
-  if (!ct.includes("application/json")) {
+  if (ct.split(";")[0].trim() !== "application/json") {
     return jsonResponse({ ok: false, error: "UNSUPPORTED_MEDIA_TYPE" }, 415);
   }
 

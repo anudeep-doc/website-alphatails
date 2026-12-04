@@ -828,16 +828,25 @@ async function handleFinalBooking(event) {
 
         if (payableAmount > 0) {
             submitBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-2"></i> Opening Payment Gateway...`;
+            const createHeaders = { 'Content-Type': 'application/json' };
+            if (typeof supabaseClient !== 'undefined' && supabaseClient?.auth) {
+                const { data: sd } = await supabaseClient.auth.getSession().catch(() => ({ data: null }));
+                if (sd?.session?.access_token) createHeaders['Authorization'] = `Bearer ${sd.session.access_token}`;
+            }
             const createRes = await fetch('/api/payments/create-order', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: createHeaders,
                 body: JSON.stringify({
                     order_id: bookingPayload.id,
                     order_amount: payableAmount,
                     booking: {
                         serviceName: service,
                         paymentMode: payInfo.mode,
-                        days: isBoarding ? recalculateBoardingPrice().days : 1
+                        days: isBoarding ? recalculateBoardingPrice().days : 1,
+                        appointment_date: date,
+                        appointment_time: time,
+                        pet_name: petName || 'Pet',
+                        notes: notes
                     },
                     customer_name: customerName,
                     customer_phone: phone,

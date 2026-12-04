@@ -228,7 +228,45 @@ async function computeAuthoritativeOrderAmount(body, env) {
     if (payable <= 0) {
       return { ok: false, status: 400, error: "INVALID_BOOKING_AMOUNT", message: "Computed booking amount must be > 0." };
     }
-    return { ok: true, usedServerPricing: true, amount: payable };
+
+    // Per-user/phone daily cap on Pay-at-Clinic (₹100 advance) bookings: max 3 per UTC day
+    if (paymentMode === "clinic_advance") {
+      const cleanPhone = String(body.customer_phone || "").replace(/\D/g, "").slice(-10);
+      const dayStart = new Date().toISOString().slice(0, 10) + "T00:00:00.000Z";
+      try {
+        const capRes = await fetch(
+          `${supabaseUrl}/rest/v1/bookings?phone=eq.${encodeURIComponent(cleanPhone)}&payment_mode=eq.clinic_advance&created_at=gte.${encodeURIComponent(dayStart)}&select=id`,
+          { method: "GET", headers: sbHeaders }
+        );
+        if (capRes.ok) {
+          const capRows = await capRes.json().catch(() => []);
+          if (Array.isArray(capRows) && capRows.length >= 3) {
+            return {
+              ok: false,
+              status: 429,
+              error: "CLINIC_ADVANCE_DAILY_LIMIT",
+              message: "Daily limit of 3 Pay-at-Clinic advance bookings reached."
+            };
+          }
+        }
+      } catch (_) {}
+    }
+
+    return {
+      ok: true,
+      usedServerPricing: true,
+      amount: payable,
+      serverBooking: {
+        serviceType: String(body.booking.serviceName || matched.name).trim().slice(0, 120),
+        paymentMode,
+        fullPrice,
+        payable,
+        appointmentDate: String(body.booking.appointment_date || "").trim().slice(0, 20),
+        appointmentTime: String(body.booking.appointment_time || "").trim().slice(0, 60),
+        petName: String(body.booking.pet_name || "Pet").trim().slice(0, 100),
+        notes: String(body.booking.notes || "").trim().slice(0, 600)
+      }
+    };
   }
 
   return {
@@ -245,7 +283,7 @@ async function computeAuthoritativeOrderAmount(body, env) {
 export async function onRequestPost(context) {
   const { request, env } = context;
   const ct = (request.headers.get("Content-Type") || "").toLowerCase();
-  if (!ct.includes("application/json")) {
+  if (ct.split(";")[0].trim() !== "application/json") {
     return jsonResponse({ ok: false, error: "UNSUPPORTED_MEDIA_TYPE", message: "Content-Type: application/json required." }, 415);
   }
 
@@ -434,6 +472,67 @@ export async function onRequestPost(context) {
           console.error("[CREATE_ORDER/SUPABASE_ERR]", errText);
           return jsonResponse(
             { ok: false, success: false, error: "ORDER_PERSIST_FAILED", message: "Unable to record order in database." },
+            502
+          );
+        }
+      }
+    }
+
+    if (pricing.usedServerPricing && pricing.serverBooking) {
+      const supabaseUrl = typeof env.SUPABASE_URL === "string" ? env.SUPABASE_URL.trim().replace(/\/+$/, "") : "";
+      const serviceKey = typeof env.SUPABASE_SERVICE_ROLE_KEY === "string" ? env.SUPABASE_SERVICE_ROLE_KEY.trim() : "";
+      if (supabaseUrl && serviceKey) {
+        let authUserId = null;
+        const authHdr = request.headers.get("Authorization") || "";
+        if (authHdr.startsWith("Bearer ")) {
+          const tok = authHdr.slice(7).trim();
+          if (tok) {
+            try {
+              const uRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
+                method: "GET",
+                headers: { apikey: serviceKey, Authorization: `Bearer ${tok}` }
+              });
+              if (uRes.ok) {
+                const u = await uRes.json().catch(() => null);
+                if (u?.id) authUserId = u.id;
+              }
+            } catch (_) {}
+          }
+        }
+
+        const bookingRow = {
+          booking_ref: order_id,
+          ...(authUserId ? { user_id: authUserId } : {}),
+          owner_name: customer_name,
+          phone: clean_phone,
+          email: customer_email || null,
+          pet_name: pricing.serverBooking.petName || "Pet",
+          service_type: pricing.serverBooking.serviceType,
+          appointment_date: pricing.serverBooking.appointmentDate || new Date().toISOString().slice(0, 10),
+          appointment_time: pricing.serverBooking.appointmentTime || "Pending",
+          notes: pricing.serverBooking.notes || "",
+          payment_mode: pricing.serverBooking.paymentMode,
+          service_price: pricing.serverBooking.fullPrice,
+          amount_paid: 0,
+          cashfree_order_id: cfData.cf_order_id ? String(cfData.cf_order_id) : null,
+          status: "Pending Payment"
+        };
+
+        const sbBkRes = await fetch(`${supabaseUrl}/rest/v1/bookings`, {
+          method: "POST",
+          headers: {
+            apikey: serviceKey,
+            Authorization: `Bearer ${serviceKey}`,
+            "Content-Type": "application/json",
+            Prefer: "return=minimal"
+          },
+          body: JSON.stringify(bookingRow)
+        });
+        if (!sbBkRes.ok) {
+          const errText = await sbBkRes.text().catch(() => `HTTP ${sbBkRes.status}`);
+          console.error("[CREATE_ORDER/BOOKING_SUPABASE_ERR]", errText);
+          return jsonResponse(
+            { ok: false, success: false, error: "BOOKING_PERSIST_FAILED", message: "Unable to record pending booking." },
             502
           );
         }

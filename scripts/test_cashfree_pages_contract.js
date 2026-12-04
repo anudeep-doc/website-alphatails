@@ -24,6 +24,9 @@ async function run() {
   const webhookMod = await import(
     pathToFileURL(path.resolve(__dirname, "../functions/api/payments/webhook.js")).href
   );
+  const bookingsMod = await import(
+    pathToFileURL(path.resolve(__dirname, "../functions/api/bookings.js")).href
+  );
 
   let passed = 0;
   let total = 0;
@@ -301,6 +304,9 @@ async function run() {
             { status: 200 }
           );
         }
+        if (u.includes("/rest/v1/bookings") && opts.method === "POST") {
+          return new Response(null, { status: 201 });
+        }
         throw new Error(`Unexpected fetch: ${u}`);
       };
 
@@ -465,6 +471,112 @@ async function run() {
       });
       assert.strictEqual(resInactive.status, 400);
       assert.strictEqual((await resInactive.json()).error, "INVALID_CART_ITEM");
+    });
+
+    await test("Booking security: clinic_advance daily cap (429), reused paid order (409), wrong amount (409), double-booked slot (409)", async () => {
+      const env = {
+        CASHFREE_APP_ID: "CF_APP",
+        CASHFREE_SECRET_KEY: "CF_SEC",
+        CASHFREE_ENV: "sandbox",
+        SUPABASE_URL: "https://example.supabase.co",
+        SUPABASE_SERVICE_ROLE_KEY: "sb_service_key"
+      };
+
+      // 1. clinic_advance daily cap (>= 3 bookings today -> 429 CLINIC_ADVANCE_DAILY_LIMIT)
+      global.fetch = async (url) => {
+        const u = String(url);
+        if (u.includes("/rest/v1/services")) {
+          return new Response(JSON.stringify([{ id: "s1", name: "Adult Dog / Cat Broad-Spectrum Deworming", category: "Deworming", price: 199 }]), { status: 200 });
+        }
+        if (u.includes("/rest/v1/bookings?phone=")) {
+          return new Response(JSON.stringify([{ id: "1" }, { id: "2" }, { id: "3" }]), { status: 200 });
+        }
+        throw new Error(`Unexpected fetch: ${u}`);
+      };
+      const resCap = await createOrderMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/create-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            order_id: "AT-CAP",
+            booking: { serviceName: "Adult Dog Deworming", paymentMode: "clinic_advance" },
+            customer_name: "Priya",
+            customer_phone: "9876543210"
+          })
+        }),
+        env
+      });
+      assert.strictEqual(resCap.status, 429);
+      assert.strictEqual((await resCap.json()).error, "CLINIC_ADVANCE_DAILY_LIMIT");
+
+      // 2. Reused paid order (already Confirmed -> 409 ORDER_ALREADY_USED)
+      global.fetch = async (url) => {
+        const u = String(url);
+        if (u.includes("/auth/v1/user")) return new Response(JSON.stringify({ id: "u1" }), { status: 200 });
+        if (u.includes("/rest/v1/bookings?booking_ref=eq.AT-USED")) {
+          return new Response(JSON.stringify([{ booking_ref: "AT-USED", user_id: "u1", status: "Confirmed", service_price: 199, payment_mode: "full_online" }]), { status: 200 });
+        }
+        throw new Error(`Unexpected fetch: ${u}`);
+      };
+      const resUsed = await bookingsMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/bookings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json; charset=utf-8", Authorization: "Bearer tok" },
+          body: JSON.stringify({ booking_ref: "AT-USED" })
+        }),
+        env
+      });
+      assert.strictEqual(resUsed.status, 409);
+      assert.strictEqual((await resUsed.json()).error, "ORDER_ALREADY_USED");
+
+      // 3. Wrong paid amount (paid 100 for 199 full_online -> 409 AMOUNT_MISMATCH)
+      global.fetch = async (url) => {
+        const u = String(url);
+        if (u.includes("/auth/v1/user")) return new Response(JSON.stringify({ id: "u1" }), { status: 200 });
+        if (u.includes("/rest/v1/bookings?booking_ref=eq.AT-WRONG")) {
+          return new Response(JSON.stringify([{ booking_ref: "AT-WRONG", user_id: "u1", status: "Pending Payment", service_price: 199, payment_mode: "full_online" }]), { status: 200 });
+        }
+        if (u.includes("sandbox.cashfree.com/pg/orders/AT-WRONG")) {
+          return new Response(JSON.stringify({ order_id: "AT-WRONG", order_status: "PAID", order_amount: 100 }), { status: 200 });
+        }
+        throw new Error(`Unexpected fetch: ${u}`);
+      };
+      const resWrong = await bookingsMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/bookings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer tok" },
+          body: JSON.stringify({ booking_ref: "AT-WRONG" })
+        }),
+        env
+      });
+      assert.strictEqual(resWrong.status, 409);
+      assert.strictEqual((await resWrong.json()).error, "AMOUNT_MISMATCH");
+
+      // 4. Double-booked slot (PATCH returns 409 / 23505 -> 409 SLOT_ALREADY_BOOKED)
+      global.fetch = async (url, opts) => {
+        const u = String(url);
+        if (u.includes("/auth/v1/user")) return new Response(JSON.stringify({ id: "u1" }), { status: 200 });
+        if (u.includes("/rest/v1/bookings?booking_ref=eq.AT-DUP-SLOT") && opts.method === "GET") {
+          return new Response(JSON.stringify([{ booking_ref: "AT-DUP-SLOT", user_id: "u1", status: "Pending Payment", service_price: 199, payment_mode: "full_online" }]), { status: 200 });
+        }
+        if (u.includes("sandbox.cashfree.com/pg/orders/AT-DUP-SLOT")) {
+          return new Response(JSON.stringify({ order_id: "AT-DUP-SLOT", order_status: "PAID", order_amount: 199 }), { status: 200 });
+        }
+        if (u.includes("/rest/v1/bookings") && opts.method === "PATCH") {
+          return new Response(JSON.stringify({ code: "23505", message: "duplicate key value violates unique constraint" }), { status: 409 });
+        }
+        throw new Error(`Unexpected fetch: ${opts.method} ${u}`);
+      };
+      const resDupSlot = await bookingsMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/bookings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer tok" },
+          body: JSON.stringify({ booking_ref: "AT-DUP-SLOT" })
+        }),
+        env
+      });
+      assert.strictEqual(resDupSlot.status, 409);
+      assert.strictEqual((await resDupSlot.json()).error, "SLOT_ALREADY_BOOKED");
     });
 
     // --- 3. verify-order.js ---

@@ -88,7 +88,7 @@ async function verifyOrder(orderId, env) {
  */
 export async function onRequestPost(context) {
   const ct = (context.request.headers.get("Content-Type") || "").toLowerCase();
-  if (!ct.includes("application/json")) {
+  if (ct.split(";")[0].trim() !== "application/json") {
     return jsonResponse({ ok: false, success: false, error: "UNSUPPORTED_MEDIA_TYPE" }, 415);
   }
   let body;

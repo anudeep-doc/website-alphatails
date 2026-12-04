@@ -69,4 +69,24 @@ for (const relPath of ALLOWLIST_FILES) {
   fs.copyFileSync(src, dest);
 }
 
-console.log(`Built clean Cloudflare Pages output in dist/ (${ALLOWLIST_FILES.length} allowlisted files).`);
+// Verify every local src/href in dist/*.html resolves inside dist/
+const CLEAN_ROUTES = new Set(["/", "/home", "/shop", "/product", "/booking", "/consultation", "/about", "/contact", "/login", "/profile", "/admin", "/checkout", "/security"]);
+for (const relPath of ALLOWLIST_FILES) {
+  if (!relPath.endsWith(".html")) continue;
+  const html = fs.readFileSync(path.join(DIST, relPath), "utf8");
+  const attrRe = /\b(?:src|href)=["']([^"']+)["']/gi;
+  let m;
+  while ((m = attrRe.exec(html)) !== null) {
+    const rawRef = m[1].trim();
+    if (!rawRef || /^(https?:|mailto:|tel:|#|data:|javascript:)/i.test(rawRef)) continue;
+    const cleanRef = rawRef.split("?")[0].split("#")[0];
+    if (!cleanRef || CLEAN_ROUTES.has(cleanRef) || cleanRef.startsWith("/shop/") || cleanRef.startsWith("/product/")) continue;
+    const targetRel = cleanRef.startsWith("/") ? cleanRef.slice(1) : cleanRef;
+    const targetPath = path.join(DIST, targetRel);
+    if (!fs.existsSync(targetPath)) {
+      throw new Error(`Broken local reference in dist/${relPath}: "${rawRef}" -> missing ${targetRel} in dist/`);
+    }
+  }
+}
+
+console.log(`Built & verified clean Cloudflare Pages output in dist/ (${ALLOWLIST_FILES.length} allowlisted files).`);

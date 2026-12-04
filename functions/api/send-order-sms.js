@@ -161,7 +161,7 @@ export async function sendOrderSms(env, order, logger = null) {
 export async function onRequestPost(context) {
   const { request, env } = context;
   const ct = (request.headers.get("Content-Type") || "").toLowerCase();
-  if (!ct.includes("application/json")) {
+  if (ct.split(";")[0].trim() !== "application/json") {
     return jsonResponse({ ok: false, error: "UNSUPPORTED_MEDIA_TYPE", message: "Content-Type: application/json required." }, 415);
   }
   const log = createLogger(context, "/api/send-order-sms");

@@ -1662,12 +1662,21 @@ async function saveServicePriceChanges() {
     }
 
     try {
-        const { error } = await supabaseClient
-            .from('services')
-            .update({ price: newPrice, base_price: newPrice })
-            .eq('id', id);
+        const token = await getAdminAuthToken();
+        if (!token) throw new Error('Admin session token missing.');
 
-        if (error) throw error;
+        const res = await fetch('/api/services', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify({ id, price: newPrice })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+            throw new Error(data.message || data.error || `HTTP ${res.status}`);
+        }
 
         const srv = liveServices.find(s => s.id === id);
         if (srv) {
@@ -1677,7 +1686,7 @@ async function saveServicePriceChanges() {
 
         closeEditServiceModal();
         renderServicesTable();
-        alert('✅ Service price updated! Booking screens will now charge this updated fee.');
+        showAdminToast('✅ Service price updated! Booking screens will now charge this updated fee.', 'success', 4500);
     } catch (err) {
         alert('Could not update service price: ' + err.message);
     }

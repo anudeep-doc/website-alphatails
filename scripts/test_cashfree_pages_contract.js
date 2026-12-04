@@ -161,6 +161,112 @@ async function run() {
       assert.strictEqual(data.payment_session_id, "session_live_123");
     });
 
+    await test("Overrides tampered client order_amount with server-computed cart total from Supabase", async () => {
+      let sentAmount = null;
+      global.fetch = async (url, opts) => {
+        const u = String(url);
+        if (u.includes("/rest/v1/products")) {
+          return new Response(JSON.stringify([{ id: "p1", price: 600, is_active: true }]), { status: 200 });
+        }
+        if (u.includes("/rest/v1/clinic_settings")) {
+          return new Response(JSON.stringify([{ setting_value: { baseFee: 40, ratePerKm: 15, freeThreshold: 0 } }]), { status: 200 });
+        }
+        if (u.includes("sandbox.cashfree.com/pg/orders")) {
+          sentAmount = JSON.parse(opts.body).order_amount;
+          return new Response(
+            JSON.stringify({ cf_order_id: 111, order_id: "ORD-TAMPER", order_status: "ACTIVE", payment_session_id: "sess_1" }),
+            { status: 200 }
+          );
+        }
+        throw new Error(`Unexpected fetch: ${u}`);
+      };
+
+      const res = await createOrderMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/create-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            order_id: "ORD-TAMPER",
+            order_amount: 1, // Tampered client amount
+            items: [{ id: "p1", qty: 2 }],
+            distanceKm: 1,
+            pincode: "517501",
+            customer_name: "Priya",
+            customer_phone: "9876543210"
+          })
+        }),
+        env: {
+          CASHFREE_APP_ID: "CF_APP",
+          CASHFREE_SECRET_KEY: "CF_SEC",
+          CASHFREE_ENV: "sandbox",
+          SUPABASE_URL: "https://example.supabase.co",
+          SUPABASE_SERVICE_ROLE_KEY: "sb_service_key"
+        }
+      });
+
+      assert.strictEqual(res.status, 200);
+      assert.strictEqual(sentAmount, 1240); // 600*2 + 40 baseFee
+    });
+
+    await test("Overrides tampered client order_amount for booking and rejects missing items/booking", async () => {
+      let sentAmount = null;
+      global.fetch = async (url, opts) => {
+        const u = String(url);
+        if (u.includes("/rest/v1/services")) {
+          return new Response(JSON.stringify([{ id: "s1", name: "Adult Dog / Cat Broad-Spectrum Deworming", category: "Deworming", price: 199 }]), { status: 200 });
+        }
+        if (u.includes("sandbox.cashfree.com/pg/orders")) {
+          sentAmount = JSON.parse(opts.body).order_amount;
+          return new Response(
+            JSON.stringify({ cf_order_id: 222, order_id: "AT-123456", order_status: "ACTIVE", payment_session_id: "sess_2" }),
+            { status: 200 }
+          );
+        }
+        throw new Error(`Unexpected fetch: ${u}`);
+      };
+
+      const env = {
+        CASHFREE_APP_ID: "CF_APP",
+        CASHFREE_SECRET_KEY: "CF_SEC",
+        CASHFREE_ENV: "sandbox",
+        SUPABASE_URL: "https://example.supabase.co",
+        SUPABASE_SERVICE_ROLE_KEY: "sb_service_key"
+      };
+
+      const resBooking = await createOrderMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/create-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            order_id: "AT-123456",
+            order_amount: 1, // Tampered
+            booking: { serviceName: "Dog Deworming (Adult Dog Deworming)", paymentMode: "full_online", days: 1 },
+            customer_name: "Priya",
+            customer_phone: "9876543210"
+          })
+        }),
+        env
+      });
+      assert.strictEqual(resBooking.status, 200);
+      assert.strictEqual(sentAmount, 199);
+
+      const resMissing = await createOrderMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/create-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            order_id: "ORD-NO-ITEMS",
+            order_amount: 1,
+            customer_name: "Priya",
+            customer_phone: "9876543210"
+          })
+        }),
+        env
+      });
+      assert.strictEqual(resMissing.status, 400);
+      assert.strictEqual((await resMissing.json()).error, "ITEMS_OR_BOOKING_REQUIRED");
+    });
+
     // --- 3. verify-order.js ---
     console.log("\n[Group 3: /api/payments/verify-order]");
     await test("Rejects missing credentials on verify-order with 503 CASHFREE_NOT_CONFIGURED", async () => {

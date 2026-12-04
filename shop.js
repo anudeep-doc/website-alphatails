@@ -1523,6 +1523,9 @@ async function handleOrderSubmit(e) {
         body: JSON.stringify({
           order_id: orderRef,
           order_amount: grandTotal,
+          items: cartItems.map(i => ({ id: i.id, qty: i.qty || 1 })),
+          distanceKm: customerLocation?.distanceKm || 0,
+          pincode: cleanPin,
           customer_name: name,
           customer_phone: phone,
           customer_email: "orders@alphatails.in",

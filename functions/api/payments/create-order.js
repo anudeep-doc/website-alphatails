@@ -20,7 +20,10 @@ function validateCreateOrderPayload(body) {
   if (orderId.length < 3 || orderId.length > 64) {
     details.push({ field: "order_id", message: "Order ID must be between 3 and 64 characters" });
   }
-  if (!Number.isFinite(orderAmount) || orderAmount <= 0) {
+  const hasServerPricedPayload =
+    (Array.isArray(body.items) && body.items.length > 0) ||
+    (body.booking && typeof body.booking === "object");
+  if (!hasServerPricedPayload && (!Number.isFinite(orderAmount) || orderAmount <= 0)) {
     details.push({ field: "order_amount", message: "Order amount must be greater than 0" });
   }
   if (!customerName || customerName.length > 100) {
@@ -49,13 +52,149 @@ function validateCreateOrderPayload(body) {
     valid: true,
     data: {
       order_id: orderId,
-      order_amount: Math.round(orderAmount * 100) / 100,
+      order_amount: Number.isFinite(orderAmount) && orderAmount > 0 ? Math.round(orderAmount * 100) / 100 : 0,
       customer_name: customerName,
       clean_phone: cleanPhone,
       customer_email: customerEmail,
       order_note: orderNote || "AlphaTails Pet Care Order",
       return_url: returnUrl
     }
+  };
+}
+
+/**
+ * Compute authoritative order_amount server-side from Supabase products/services/clinic_settings.
+ * Ignores any client-supplied order_amount whenever Supabase is configured.
+ */
+async function computeAuthoritativeOrderAmount(body, env) {
+  const supabaseUrl = typeof env.SUPABASE_URL === "string" ? env.SUPABASE_URL.trim().replace(/\/+$/, "") : "";
+  const serviceKey = typeof env.SUPABASE_SERVICE_ROLE_KEY === "string" ? env.SUPABASE_SERVICE_ROLE_KEY.trim() : "";
+  if (!supabaseUrl || !serviceKey) {
+    return { ok: true, usedServerPricing: false, amount: null };
+  }
+
+  const sbHeaders = {
+    apikey: serviceKey,
+    Authorization: `Bearer ${serviceKey}`
+  };
+
+  // 1. Cart items pricing
+  if (Array.isArray(body.items) && body.items.length > 0) {
+    const cleanItems = body.items
+      .map((i) => ({ id: String(i?.id || "").trim(), qty: parseInt(i?.qty, 10) || 0 }))
+      .filter((i) => i.id && i.qty >= 1 && i.qty <= 99);
+    if (cleanItems.length === 0) {
+      return { ok: false, status: 400, error: "INVALID_CART_ITEMS", message: "Valid cart items are required." };
+    }
+
+    const uniqueIds = [...new Set(cleanItems.map((i) => i.id))];
+    const inFilter = uniqueIds.map((id) => `"${id.replace(/"/g, "")}"`).join(",");
+    const prodRes = await fetch(
+      `${supabaseUrl}/rest/v1/products?id=in.(${encodeURIComponent(inFilter)})&select=id,price,is_active`,
+      { method: "GET", headers: sbHeaders }
+    );
+    if (!prodRes.ok) {
+      return { ok: false, status: 502, error: "PRICING_LOOKUP_FAILED", message: "Unable to verify product prices." };
+    }
+    const products = await prodRes.json().catch(() => []);
+    const priceMap = new Map(
+      (Array.isArray(products) ? products : [])
+        .filter((p) => p.is_active !== false)
+        .map((p) => [String(p.id), Number(p.price)])
+    );
+
+    let subtotal = 0;
+    for (const item of cleanItems) {
+      const unitPrice = priceMap.get(item.id);
+      if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+        return { ok: false, status: 400, error: "INVALID_CART_ITEM", message: `Product ${item.id} is unavailable.` };
+      }
+      subtotal += unitPrice * item.qty;
+    }
+
+    // Delivery config from clinic_settings
+    let deliveryCfg = { baseFee: 40, ratePerKm: 15, freeThreshold: 0 };
+    try {
+      const cfgRes = await fetch(
+        `${supabaseUrl}/rest/v1/clinic_settings?setting_key=eq.delivery_config&select=setting_value&limit=1`,
+        { method: "GET", headers: sbHeaders }
+      );
+      if (cfgRes.ok) {
+        const cfgRows = await cfgRes.json().catch(() => []);
+        if (Array.isArray(cfgRows) && cfgRows[0]?.setting_value) {
+          deliveryCfg = { ...deliveryCfg, ...cfgRows[0].setting_value };
+        }
+      }
+    } catch (_) {}
+
+    const cleanPin = String(body.pincode || "517501").replace(/\s+/g, "");
+    const distKm = Math.max(0, Number(body.distanceKm) || 0);
+    let deliveryFee = 0;
+    if (cleanPin === "517501") {
+      if (Number(deliveryCfg.freeThreshold) > 0 && subtotal >= Number(deliveryCfg.freeThreshold)) {
+        deliveryFee = 0;
+      } else {
+        const kmFee = Math.round(distKm * (Number(deliveryCfg.ratePerKm) || 0));
+        deliveryFee = Math.max(Number(deliveryCfg.baseFee) || 0, kmFee);
+      }
+    }
+
+    const total = Math.round((subtotal + deliveryFee) * 100) / 100;
+    if (total <= 0) {
+      return { ok: false, status: 400, error: "INVALID_ORDER_TOTAL", message: "Computed order total must be > 0." };
+    }
+    return { ok: true, usedServerPricing: true, amount: total };
+  }
+
+  // 2. Booking service pricing
+  if (body.booking && typeof body.booking === "object") {
+    const svcName = String(body.booking.serviceName || "").trim().toLowerCase();
+    const paymentMode = String(body.booking.paymentMode || "full_online").trim();
+    const days = Math.max(1, Math.min(90, parseInt(body.booking.days, 10) || 1));
+
+    const svcRes = await fetch(
+      `${supabaseUrl}/rest/v1/services?select=id,name,category,price,base_price&is_active=eq.true`,
+      { method: "GET", headers: sbHeaders }
+    );
+    if (!svcRes.ok) {
+      return { ok: false, status: 502, error: "SERVICE_LOOKUP_FAILED", message: "Unable to verify service prices." };
+    }
+    const services = await svcRes.json().catch(() => []);
+    const list = Array.isArray(services) ? services : [];
+    const matched =
+      list.find((s) => svcName && String(s.name || "").toLowerCase() === svcName) ||
+      list.find((s) => {
+        const n = String(s.name || "").toLowerCase();
+        if (svcName.includes("deworming")) {
+          return String(s.category || "").toLowerCase() === "deworming" &&
+            (svcName.includes("adult") ? n.includes("adult") : (n.includes("puppy") || n.includes("kitten")));
+        }
+        if (svcName.includes("boarding")) {
+          return String(s.category || "").toLowerCase() === "boarding" &&
+            (svcName.includes("large") ? n.includes("large") : n.includes("small"));
+        }
+        return svcName && (svcName.includes(n) || n.includes(svcName));
+      });
+
+    if (!matched) {
+      return { ok: false, status: 400, error: "SERVICE_NOT_FOUND", message: "Selected service not found in catalog." };
+    }
+    const unitPrice = Number(matched.price ?? matched.base_price) || 0;
+    const isBoarding = svcName.includes("boarding") || String(matched.category || "").toLowerCase() === "boarding";
+    const fullPrice = Math.round(unitPrice * (isBoarding ? days : 1) * 100) / 100;
+    const payable = paymentMode === "clinic_advance" ? (fullPrice > 0 ? Math.min(100, fullPrice) : 100) : fullPrice;
+
+    if (payable <= 0) {
+      return { ok: false, status: 400, error: "INVALID_BOOKING_AMOUNT", message: "Computed booking amount must be > 0." };
+    }
+    return { ok: true, usedServerPricing: true, amount: payable };
+  }
+
+  return {
+    ok: false,
+    status: 400,
+    error: "ITEMS_OR_BOOKING_REQUIRED",
+    message: "Server-side price calculation requires cart items or booking details."
   };
 }
 
@@ -108,8 +247,19 @@ export async function onRequestPost(context) {
     );
   }
 
-  const { order_id, order_amount, customer_name, clean_phone, customer_email, order_note, return_url } =
+  let { order_id, order_amount, customer_name, clean_phone, customer_email, order_note, return_url } =
     validation.data;
+
+  const pricing = await computeAuthoritativeOrderAmount(body, env);
+  if (!pricing.ok) {
+    return jsonResponse(
+      { ok: false, success: false, error: pricing.error, message: pricing.message },
+      pricing.status || 400
+    );
+  }
+  if (pricing.usedServerPricing) {
+    order_amount = pricing.amount;
+  }
 
   const customerId = `cust_${clean_phone}`;
   const origin = new URL(request.url).origin;

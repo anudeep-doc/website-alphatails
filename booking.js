@@ -834,6 +834,11 @@ async function handleFinalBooking(event) {
                 body: JSON.stringify({
                     order_id: bookingPayload.id,
                     order_amount: payableAmount,
+                    booking: {
+                        serviceName: service,
+                        paymentMode: payInfo.mode,
+                        days: isBoarding ? recalculateBoardingPrice().days : 1
+                    },
                     customer_name: customerName,
                     customer_phone: phone,
                     customer_email: email || 'guest@alphatails.in',

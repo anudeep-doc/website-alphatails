@@ -233,6 +233,7 @@ async function syncDeliveryConfigFromServer() {
       const merged = { ...DEFAULT_DELIVERY_CONFIG, ...data.config };
       try { localStorage.setItem('alphatails_delivery_settings', JSON.stringify(merged)); } catch (_) {}
       if (typeof updateCartUI === 'function') updateCartUI();
+      if (typeof updateLocationStatusUI === 'function') updateLocationStatusUI();
       return merged;
     }
   } catch (_) {}

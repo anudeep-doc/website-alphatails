@@ -1,0 +1,25 @@
+name: CI Security & Build Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run check:css
+      - run: npm run build:pages
+      - run: node scripts/test_cashfree_pages_contract.js
+      - run: node scripts/test_refund_contract.js
+      - run: node scripts/test_r2_twilio_suite.js
+      - run: node scripts/test_security_xss.js
+      - run: npm audit --audit-level=high

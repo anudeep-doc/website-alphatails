@@ -51,8 +51,8 @@ async function runCfPagesConfigSuite() {
 
     assert(/name\s*=\s*"website-alphatails"/.test(content), "Missing name = 'website-alphatails'");
     assert(
-      /pages_build_output_dir\s*=\s*"\."/.test(content),
-      "Missing pages_build_output_dir = '.'"
+      /pages_build_output_dir\s*=\s*"dist"/.test(content),
+      "Missing pages_build_output_dir = 'dist'"
     );
     assert(/\[\[r2_buckets\]\]/.test(content), "Missing [[r2_buckets]] section");
     assert(/binding\s*=\s*"R2_BUCKET"/.test(content), "Missing binding = 'R2_BUCKET'");

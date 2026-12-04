@@ -11,10 +11,17 @@ function jsonResponse(payload, status = 200) {
   });
 }
 
-export async function hashOtp(phoneDigits, otp, salt) {
-  const data = new TextEncoder().encode(`${phoneDigits}:${otp}:${salt}`);
-  const digest = await crypto.subtle.digest("SHA-256", data);
-  return Array.from(new Uint8Array(digest))
+export async function hashOtp(phoneDigits, otp, secret) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(String(secret)),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(`${phoneDigits}:${otp}`));
+  return Array.from(new Uint8Array(sig))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
 }
@@ -68,47 +75,14 @@ export async function onRequestPost(context) {
 
   const fullName = typeof body?.fullName === "string" ? body.fullName.trim().slice(0, 80) : "";
   const email = typeof body?.email === "string" ? body.email.trim().slice(0, 120) : "";
-  const mode = typeof body?.mode === "string" ? body.mode.trim().toLowerCase() : "signup";
 
-  // Check if mobile number is already registered on signup
-  if (mode === "signup") {
-    try {
-      const plusPhone = `+${phoneDigits}`;
-      const checkRes = await fetch(
-        `${supabaseUrl}/rest/v1/customer_profiles?or=(phone.eq.${encodeURIComponent(
-          plusPhone
-        )},phone.eq.${encodeURIComponent(phoneDigits)})&select=id&limit=1`,
-        {
-          method: "GET",
-          headers: {
-            apikey: serviceKey,
-            Authorization: `Bearer ${serviceKey}`
-          }
-        }
-      );
-
-      if (checkRes.ok) {
-        const existing = await checkRes.json().catch(() => []);
-        if (Array.isArray(existing) && existing.length > 0) {
-          return jsonResponse(
-            {
-              ok: false,
-              error: "PHONE_ALREADY_EXISTS",
-              message: "Mobile number already exists. Please login."
-            },
-            409
-          );
-        }
-      }
-    } catch (err) {
-      log.warn("OTP_DUPLICATE_CHECK_NOTICE", err.message);
-    }
-  }
-
-  // Enforce 60-second per-phone cooldown to prevent WhatsApp OTP bombing
+  // Enforce 60-second per-phone cooldown & per-phone daily cap (5 OTPs/day)
+  // Note: We intentionally do NOT return 409 PHONE_ALREADY_EXISTS to prevent phone enumeration.
+  const todayStr = new Date().toISOString().slice(0, 10);
+  let nextDailyCount = 1;
   try {
     const cooldownRes = await fetch(
-      `${supabaseUrl}/rest/v1/whatsapp_otps?phone=eq.${encodeURIComponent(phoneDigits)}&select=expires_at&limit=1`,
+      `${supabaseUrl}/rest/v1/whatsapp_otps?phone=eq.${encodeURIComponent(phoneDigits)}&select=expires_at,daily_count,daily_date&limit=1`,
       {
         method: "GET",
         headers: {
@@ -119,20 +93,36 @@ export async function onRequestPost(context) {
     );
     if (cooldownRes.ok) {
       const existingOtps = await cooldownRes.json().catch(() => []);
-      const existingExp = Array.isArray(existingOtps) ? existingOtps[0]?.expires_at : null;
-      if (existingExp) {
-        const issuedAtMs = new Date(existingExp).getTime() - 10 * 60 * 1000;
-        const elapsedMs = Date.now() - issuedAtMs;
-        if (Number.isFinite(elapsedMs) && elapsedMs >= 0 && elapsedMs < 60 * 1000) {
-          const waitSec = Math.ceil((60 * 1000 - elapsedMs) / 1000);
-          return jsonResponse(
-            {
-              ok: false,
-              error: "OTP_COOLDOWN",
-              message: `Please wait ${waitSec}s before requesting another OTP.`
-            },
-            429
-          );
+      const existing = Array.isArray(existingOtps) ? existingOtps[0] : null;
+      if (existing) {
+        if (existing.daily_date === todayStr) {
+          const prevCount = Number(existing.daily_count || 0);
+          if (prevCount >= 5) {
+            return jsonResponse(
+              {
+                ok: false,
+                error: "OTP_DAILY_LIMIT",
+                message: "Daily OTP limit reached for this number. Please try again tomorrow."
+              },
+              429
+            );
+          }
+          nextDailyCount = prevCount + 1;
+        }
+        if (existing.expires_at) {
+          const issuedAtMs = new Date(existing.expires_at).getTime() - 10 * 60 * 1000;
+          const elapsedMs = Date.now() - issuedAtMs;
+          if (Number.isFinite(elapsedMs) && elapsedMs >= 0 && elapsedMs < 60 * 1000) {
+            const waitSec = Math.ceil((60 * 1000 - elapsedMs) / 1000);
+            return jsonResponse(
+              {
+                ok: false,
+                error: "OTP_COOLDOWN",
+                message: `Please wait ${waitSec}s before requesting another OTP.`
+              },
+              429
+            );
+          }
         }
       }
     }
@@ -157,7 +147,9 @@ export async function onRequestPost(context) {
       full_name: fullName || null,
       email: email || null,
       expires_at: expiresAt,
-      attempts: 0
+      attempts: 0,
+      daily_count: nextDailyCount,
+      daily_date: todayStr
     })
   });
 

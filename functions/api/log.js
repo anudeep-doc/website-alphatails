@@ -30,11 +30,19 @@ export async function onRequestPost(context) {
     } catch (_) {}
   }
 
+  const contentLen = Number(request.headers.get("Content-Length") || 0);
+  if (Number.isFinite(contentLen) && contentLen > 8192) {
+    return jsonResponse({ ok: false, error: "PAYLOAD_TOO_LARGE" }, 413);
+  }
+
   let body;
   try {
     const raw = await request.text();
-    if (!raw || raw.length > 8192) {
+    if (!raw) {
       return jsonResponse({ ok: false, error: "INVALID_LOG_PAYLOAD" }, 400);
+    }
+    if (raw.length > 8192) {
+      return jsonResponse({ ok: false, error: "PAYLOAD_TOO_LARGE" }, 413);
     }
     body = JSON.parse(raw);
   } catch (_) {
@@ -92,8 +100,15 @@ export async function onRequestGet(context) {
 
   const url = new URL(request.url);
   const levelFilter = url.searchParams.get("level");
-  const limitRaw = parseInt(url.searchParams.get("limit") || "50", 10);
-  const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(limitRaw, 1), 200) : 50;
+  if (levelFilter !== null && levelFilter !== "" && !ALLOWED_LEVELS.has(levelFilter)) {
+    return jsonResponse({ ok: false, error: "INVALID_LEVEL_FILTER" }, 400);
+  }
+  const limitParam = url.searchParams.get("limit");
+  if (limitParam !== null && (!/^\d+$/.test(limitParam) || Number(limitParam) < 1)) {
+    return jsonResponse({ ok: false, error: "INVALID_LIMIT_PARAM" }, 400);
+  }
+  const limitRaw = parseInt(limitParam || "50", 10);
+  const limit = Math.min(Math.max(limitRaw, 1), 200);
 
   let queryUrl = `${supabaseUrl}/rest/v1/app_logs?select=*&order=created_at.desc&limit=${limit}`;
   if (levelFilter && ALLOWED_LEVELS.has(levelFilter)) {

@@ -26,10 +26,18 @@ async function run() {
   );
 
   let passed = 0;
+  let total = 0;
+  let failed = 0;
   async function test(name, fn) {
-    await fn();
-    console.log(`  ✓ ${name}`);
-    passed++;
+    total++;
+    try {
+      await fn();
+      console.log(`  ✓ ${name}`);
+      passed++;
+    } catch (err) {
+      failed++;
+      throw err;
+    }
   }
 
   const originalFetch = global.fetch;
@@ -273,6 +281,9 @@ async function run() {
     await test("Accepts valid Web Crypto HMAC-SHA256 signature and updates Supabase order", async () => {
       let supabasePatched = false;
       global.fetch = async (url, opts) => {
+        if (url.includes("/rest/v1/webhook_events")) {
+          return new Response(JSON.stringify([{ idempotency_key: "k1" }]), { status: 201 });
+        }
         if (url.includes("/rest/v1/shop_orders?order_ref=eq.ORD-1005") && opts.method === "PATCH") {
           supabasePatched = true;
           return new Response(null, { status: 204 });
@@ -281,7 +292,7 @@ async function run() {
       };
 
       const secret = "cf_webhook_secret_real";
-      const timestamp = String(Math.floor(Date.now() / 1000));
+      const timestamp = String(Date.now());
       const rawBody = JSON.stringify({
         type: "PAYMENT_SUCCESS_WEBHOOK",
         data: {
@@ -322,9 +333,12 @@ async function run() {
 
     await test("Deduplicates repeated x-idempotency-header and handles FAILED / REFUND events", async () => {
       const secret = "cf_webhook_secret_real";
-      const timestamp = String(Math.floor(Date.now() / 1000));
+      const timestamp = String(Date.now());
       const patched = [];
       global.fetch = async (url, opts) => {
+        if (String(url).includes("/rest/v1/webhook_events")) {
+          return new Response(JSON.stringify([{ idempotency_key: "k" }]), { status: 201 });
+        }
         patched.push({ url: String(url), method: opts.method, body: opts.body });
         return new Response(null, { status: 204 });
       };
@@ -404,12 +418,64 @@ async function run() {
       assert.strictEqual((await resRef.json()).synced, true);
       assert.ok(patched.some((p) => p.url.includes("/rest/v1/refunds?refund_ref=eq.RFD-100")));
     });
+
+    await test("Rejects stale x-webhook-timestamp with 401 STALE_WEBHOOK_TIMESTAMP", async () => {
+      const secret = "cf_webhook_secret_real";
+      const staleTs = String(Date.now() - 10 * 60 * 1000);
+      const rawBody = JSON.stringify({ type: "PAYMENT_SUCCESS_WEBHOOK", data: { order: { order_id: "ORD-STALE" } } });
+      const sig = await webhookMod.computeCashfreeSignature(secret, staleTs, rawBody);
+      const res = await webhookMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/webhook", {
+          method: "POST",
+          headers: { "x-webhook-timestamp": staleTs, "x-webhook-signature": sig },
+          body: rawBody
+        }),
+        env: { CASHFREE_APP_ID: "CF_APP", CASHFREE_SECRET_KEY: secret }
+      });
+      assert.strictEqual(res.status, 401);
+      assert.strictEqual((await res.json()).error, "STALE_WEBHOOK_TIMESTAMP");
+    });
+
+    await test("Deduplicates cross-isolate retries via durable Supabase webhook_events table", async () => {
+      const secret = "cf_webhook_secret_real";
+      const ts = String(Date.now());
+      const rawBody = JSON.stringify({ type: "PAYMENT_SUCCESS_WEBHOOK", data: { order: { order_id: "ORD-DB-DUP" } } });
+      const sig = await webhookMod.computeCashfreeSignature(secret, ts, rawBody);
+      global.fetch = async (url) => {
+        if (String(url).includes("/rest/v1/webhook_events")) {
+          // Empty array indicates ON CONFLICT DO NOTHING skipped insert (already processed)
+          return new Response(JSON.stringify([]), { status: 200 });
+        }
+        throw new Error(`Should not mutate shop_orders on duplicate: ${url}`);
+      };
+      const res = await webhookMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/webhook", {
+          method: "POST",
+          headers: {
+            "x-webhook-timestamp": ts,
+            "x-webhook-signature": sig,
+            "x-idempotency-header": "cross-isolate-dup-key"
+          },
+          body: rawBody
+        }),
+        env: {
+          CASHFREE_APP_ID: "CF_APP",
+          CASHFREE_SECRET_KEY: secret,
+          SUPABASE_URL: "https://example.supabase.co",
+          SUPABASE_SERVICE_ROLE_KEY: "sb_service_key"
+        }
+      });
+      assert.strictEqual(res.status, 200);
+      const data = await res.json();
+      assert.strictEqual(data.duplicate, true);
+      assert.strictEqual(data.synced, false);
+    });
   } finally {
     global.fetch = originalFetch;
   }
 
   console.log("\n------------------------------------------------------------------");
-  console.log(`Results: ${passed}/10 tests passed (0 failed)`);
+  console.log(`Results: ${passed}/${total} tests passed (${failed} failed)`);
   console.log("------------------------------------------------------------------");
 }
 

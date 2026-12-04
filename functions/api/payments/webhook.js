@@ -56,6 +56,42 @@ function trackIdempotencyKey(key) {
 }
 
 /**
+ * Durable cross-isolate idempotency via Supabase public.webhook_events.
+ * Falls back to L1 seenIdempotencyKeys if Supabase is unconfigured or table not yet migrated.
+ */
+async function claimWebhookIdempotency(env, key, eventType, orderId) {
+  if (!key) return false;
+  if (trackIdempotencyKey(key)) return true;
+
+  const supabaseUrl = typeof env.SUPABASE_URL === "string" ? env.SUPABASE_URL.trim().replace(/\/+$/, "") : "";
+  const serviceKey = typeof env.SUPABASE_SERVICE_ROLE_KEY === "string" ? env.SUPABASE_SERVICE_ROLE_KEY.trim() : "";
+  if (!supabaseUrl || !serviceKey) return false;
+
+  try {
+    const res = await fetch(`${supabaseUrl}/rest/v1/webhook_events?on_conflict=idempotency_key`, {
+      method: "POST",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        "Content-Type": "application/json",
+        Prefer: "resolution=ignore-duplicates,return=representation"
+      },
+      body: JSON.stringify({
+        idempotency_key: key,
+        event_type: eventType || null,
+        order_id: orderId || null
+      })
+    });
+    if (res.status === 409) return true;
+    if (res.ok) {
+      const rows = await res.json().catch(() => null);
+      if (Array.isArray(rows) && rows.length === 0) return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+/**
  * GET / HEAD /api/payments/webhook — Reachability check for Cashfree Dashboard test pings.
  */
 export async function onRequestGet() {
@@ -189,9 +225,9 @@ export async function onRequestPost(context) {
       );
     }
 
-    // Reject stale webhook timestamps (> 5 minutes skew) to prevent replay attacks
-    const tsNum = Number(timestamp.trim());
-    const tsMs = tsNum > 1e12 ? tsNum : tsNum * 1000;
+    // Cashfree sends x-webhook-timestamp in epoch milliseconds (signed as `${timestamp}${rawBody}`).
+    // Reject timestamps outside a ±5-minute (300,000 ms) window to prevent replay attacks.
+    const tsMs = Number(timestamp.trim());
     if (!Number.isFinite(tsMs) || Math.abs(Date.now() - tsMs) > 5 * 60 * 1000) {
       console.warn("[CASHFREE_WEBHOOK] Stale or invalid x-webhook-timestamp rejected.");
       return jsonResponse(
@@ -232,7 +268,8 @@ export async function onRequestPost(context) {
     );
 
     const idempotencyKey = (request.headers.get("x-idempotency-header") || "").trim();
-    if (idempotencyKey && trackIdempotencyKey(idempotencyKey)) {
+    const dedupKey = idempotencyKey || (orderId ? `${eventType}:${orderId}:${paymentStatus}` : "");
+    if (dedupKey && (await claimWebhookIdempotency(env, dedupKey, eventType, orderId))) {
       return jsonResponse(
         {
           ok: true,

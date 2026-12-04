@@ -388,13 +388,13 @@ async function loadDashboardStats() {
             const token = sessData?.session?.access_token;
             if (token) {
                 const [ordRes, bkRes] = await Promise.all([
-                    fetch('/api/orders', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }),
-                    fetch('/api/bookings', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+                    fetch('/api/orders?limit=1&offset=0', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }),
+                    fetch('/api/bookings?limit=100&offset=0', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
                 ]);
                 const ordData = await ordRes.json().catch(() => ({}));
                 const bkData = await bkRes.json().catch(() => ({}));
-                if (ordRes.ok && ordData.ok && Array.isArray(ordData.orders)) {
-                    ordersCount = ordData.orders.length;
+                if (ordRes.ok && ordData.ok) {
+                    ordersCount = Number.isFinite(ordData.totalCount) ? ordData.totalCount : (ordData.orders?.length || 0);
                 }
                 if (bkRes.ok && bkData.ok && Array.isArray(bkData.bookings)) {
                     pendingBookingsCount = bkData.bookings.filter(b => b.status === 'Pending').length;
@@ -415,21 +415,25 @@ async function loadDashboardStats() {
 // ==============================================================================
 // 2. APPOINTMENTS (GROOMING & DOCTOR CONSULTATIONS)
 // ==============================================================================
-async function loadAppointments() {
+let appointmentsPageOffset = 0;
+
+async function loadAppointments(offset = appointmentsPageOffset) {
     const tbody = document.getElementById('bookings-table-body');
     if (typeof supabaseClient === 'undefined') {
-        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color: var(--danger);">Supabase not connected.</td></tr>';
+        if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color: var(--danger);">Supabase not connected.</td></tr>';
         return;
     }
+    appointmentsPageOffset = Math.max(0, offset);
 
     try {
         const { data: sessData } = await supabaseClient.auth.getSession();
         const token = sessData?.session?.access_token;
         const [bkRes, consultsRes] = await Promise.all([
-            token ? fetch('/api/bookings', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }).then(r => r.json()).catch(() => ({ bookings: [] })) : Promise.resolve({ bookings: [] }),
+            token ? fetch(`/api/bookings?limit=${ADMIN_PAGE_LIMIT}&offset=${appointmentsPageOffset}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }).then(r => r.json()).catch(() => ({ bookings: [] })) : Promise.resolve({ bookings: [] }),
             supabaseClient.from('doctor_consultations').select('*').order('created_at', { ascending: false })
         ]);
         const bookingsRes = { data: bkRes?.bookings || [] };
+        window.__bookingsPaging = { hasMore: Boolean(bkRes?.hasMore), totalCount: bkRes?.totalCount ?? null };
 
         const list = [];
         if (bookingsRes.data) {
@@ -536,6 +540,31 @@ function renderAppointments(filter) {
         `;
         tbody.appendChild(tr);
     });
+
+    // Bookings Pagination Bar
+    const table = tbody.closest('table');
+    if (table && table.parentElement) {
+        let pager = document.getElementById('bookings-pagination-bar');
+        if (!pager) {
+            pager = document.createElement('div');
+            pager.id = 'bookings-pagination-bar';
+            pager.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:12px 4px;font-size:0.85rem;';
+            table.parentElement.appendChild(pager);
+        }
+        const { hasMore = false, totalCount = null } = window.__bookingsPaging || {};
+        const start = appointmentsPageOffset + 1;
+        const end = appointmentsPageOffset + liveAppointments.length;
+        const totalLabel = Number.isFinite(totalCount) ? ` of ${totalCount}` : '';
+        pager.innerHTML = `
+            <span style="color:var(--text-muted);">Showing ${start}–${end}${totalLabel}</span>
+            <div style="display:flex;gap:8px;">
+                <button type="button" id="bookingsPrevBtn" class="btn-secondary" ${appointmentsPageOffset === 0 ? 'disabled' : ''}>Prev</button>
+                <button type="button" id="bookingsNextBtn" class="btn-secondary" ${!hasMore ? 'disabled' : ''}>Next</button>
+            </div>
+        `;
+        document.getElementById('bookingsPrevBtn')?.addEventListener('click', () => loadAppointments(Math.max(0, appointmentsPageOffset - ADMIN_PAGE_LIMIT)));
+        document.getElementById('bookingsNextBtn')?.addEventListener('click', () => loadAppointments(appointmentsPageOffset + ADMIN_PAGE_LIMIT));
+    }
 }
 
 function filterBookings(category, btn) {
@@ -1392,14 +1421,15 @@ async function saveProductPriceChanges() {
             throw new Error('Supabase client is not initialized. Check /api/config.');
         }
 
-        const { error } = await sb
-            .from('products')
-            .update(updatePayload)
-            .eq('id', id);
-
-        if (error) {
-            const detail = [error.code, error.message, error.details, error.hint].filter(Boolean).join(' — ');
-            throw new Error(detail || 'Supabase product update failed.');
+        const token = await getAdminAuthToken();
+        const updRes = await fetch('/api/products', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ action: 'update', id, payload: updatePayload })
+        });
+        const updData = await updRes.json().catch(() => ({}));
+        if (!updRes.ok || !updData.ok) {
+            throw new Error(updData.message || updData.error || 'Server product update failed.');
         }
 
         // Update local object
@@ -1508,15 +1538,17 @@ async function handleInventorySubmit(event) {
             is_active: true
         };
 
-        const { data, error } = await sb
-            .from('products')
-            .insert([payload])
-            .select();
-
-        if (error) {
-            const detail = [error.code, error.message, error.details, error.hint].filter(Boolean).join(' — ');
-            throw new Error(detail || 'Supabase product insert failed.');
+        const token = await getAdminAuthToken();
+        const insRes = await fetch('/api/products', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ action: 'create', payload })
+        });
+        const insData = await insRes.json().catch(() => ({}));
+        if (!insRes.ok || !insData.ok) {
+            throw new Error(insData.message || insData.error || 'Server product insert failed.');
         }
+        const data = insData.data || [];
 
         if (!data || data.length === 0) {
             throw new Error('Product insert returned no rows. Check Supabase RLS policies on public.products and admin role.');
@@ -1552,12 +1584,14 @@ async function deleteProduct(id, name) {
     if (!confirm(`Are you sure you want to delete "${name}" from store?`)) return;
 
     try {
-        const { error } = await supabaseClient
-            .from('products')
-            .delete()
-            .eq('id', id);
-
-        if (error) throw error;
+        const token = await getAdminAuthToken();
+        const delRes = await fetch('/api/products', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ action: 'delete', id })
+        });
+        const delData = await delRes.json().catch(() => ({}));
+        if (!delRes.ok || !delData.ok) throw new Error(delData.message || delData.error || 'Delete failed.');
 
         liveProducts = liveProducts.filter(p => p.id !== id);
         renderInventoryTable();
@@ -1717,16 +1751,28 @@ async function saveServicePriceChanges() {
 // ==============================================================================
 // 5. CUSTOMER SHOP ORDERS
 // ==============================================================================
-async function loadOrders() {
+let ordersPageOffset = 0;
+const ADMIN_PAGE_LIMIT = 50;
+
+async function getAdminAuthToken() {
+    const sb = (typeof window.ensureSupabaseClient === 'function' ? await window.ensureSupabaseClient() : null) ||
+        (typeof getSupabase === 'function' ? getSupabase() : null) ||
+        (typeof supabaseClient !== 'undefined' ? supabaseClient : null);
+    if (!sb?.auth) throw new Error('Supabase client is not initialized.');
+    const { data } = await sb.auth.getSession();
+    const token = data?.session?.access_token;
+    if (!token) throw new Error('Admin session expired. Please log in again.');
+    return token;
+}
+
+async function loadOrders(offset = ordersPageOffset) {
     const tbody = document.getElementById('orders-table-body');
     if (typeof supabaseClient === 'undefined') return;
+    ordersPageOffset = Math.max(0, offset);
 
     try {
-        const { data: sessData } = await supabaseClient.auth.getSession();
-        const token = sessData?.session?.access_token;
-        if (!token) throw new Error('Admin session required.');
-
-        const res = await fetch('/api/orders', {
+        const token = await getAdminAuthToken();
+        const res = await fetch(`/api/orders?limit=${ADMIN_PAGE_LIMIT}&offset=${ordersPageOffset}`, {
             method: 'GET',
             headers: { Authorization: `Bearer ${token}` },
             cache: 'no-store'
@@ -1735,7 +1781,7 @@ async function loadOrders() {
         if (!res.ok || !result.ok) throw new Error(result.message || result.error || `HTTP ${res.status}`);
 
         liveOrders = result.orders || [];
-        renderOrdersTable();
+        renderOrdersTable(result.hasMore, result.totalCount);
         loadDashboardStats();
     } catch (err) {
         console.error('Error fetching orders:', err);
@@ -1743,7 +1789,7 @@ async function loadOrders() {
     }
 }
 
-function renderOrdersTable() {
+function renderOrdersTable(hasMore = false, totalCount = null) {
     const tbody = document.getElementById('orders-table-body');
     tbody.innerHTML = '';
 
@@ -1795,6 +1841,30 @@ function renderOrdersTable() {
         `;
         tbody.appendChild(tr);
     });
+
+    // Orders Pagination Bar
+    const table = tbody.closest('table');
+    if (table && table.parentElement) {
+        let pager = document.getElementById('orders-pagination-bar');
+        if (!pager) {
+            pager = document.createElement('div');
+            pager.id = 'orders-pagination-bar';
+            pager.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:12px 4px;font-size:0.85rem;';
+            table.parentElement.appendChild(pager);
+        }
+        const start = ordersPageOffset + 1;
+        const end = ordersPageOffset + liveOrders.length;
+        const totalLabel = Number.isFinite(totalCount) ? ` of ${totalCount}` : '';
+        pager.innerHTML = `
+            <span style="color:var(--text-muted);">Showing ${start}–${end}${totalLabel}</span>
+            <div style="display:flex;gap:8px;">
+                <button type="button" id="ordersPrevBtn" class="btn-secondary" ${ordersPageOffset === 0 ? 'disabled' : ''}>Prev</button>
+                <button type="button" id="ordersNextBtn" class="btn-secondary" ${!hasMore ? 'disabled' : ''}>Next</button>
+            </div>
+        `;
+        document.getElementById('ordersPrevBtn')?.addEventListener('click', () => loadOrders(Math.max(0, ordersPageOffset - ADMIN_PAGE_LIMIT)));
+        document.getElementById('ordersNextBtn')?.addEventListener('click', () => loadOrders(ordersPageOffset + ADMIN_PAGE_LIMIT));
+    }
 }
 
 async function updateOrderStatus(id, newStatus) {
@@ -2099,25 +2169,15 @@ async function saveGroomingSlotsConfig() {
     let dbSuccess = true;
     if (typeof supabaseClient !== 'undefined') {
         try {
-            for (let i = 0; i < activeGroomingSlots.length; i++) {
-                const slot = activeGroomingSlots[i];
-                const { error } = await supabaseClient
-                    .from('grooming_slots')
-                    .upsert({
-                        slot_time: slot.slot_time,
-                        slot_label: slot.slot_label,
-                        is_active: slot.is_active !== false,
-                        sort_order: i + 1,
-                        updated_at: new Date().toISOString()
-                    }, { onConflict: 'slot_time' });
-
-                if (error) {
-                    console.warn('Supabase slot upsert notice:', error);
-                    dbSuccess = false;
-                }
-            }
+            const token = await getAdminAuthToken();
+            const res = await fetch('/api/slots', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ action: 'upsert_slots', slots: activeGroomingSlots })
+            });
+            if (!res.ok) dbSuccess = false;
         } catch (err) {
-            console.warn('Error saving slot config to Supabase:', err);
+            console.warn('Error saving slot config to server:', err);
             dbSuccess = false;
         }
     }
@@ -2489,17 +2549,16 @@ async function quickBlockSlot(dateStr, slotTime) {
 
     if (typeof supabaseClient !== 'undefined') {
         try {
-            const { data } = await supabaseClient
-                .from('slot_blocks')
-                .insert([{
-                    block_date: dateStr,
-                    slot_time: slotTime,
-                    reason: reason
-                }])
-                .select();
-            if (data && data[0]) newBlock.id = data[0].id;
+            const token = await getAdminAuthToken();
+            const res = await fetch('/api/slots', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ action: 'block', block_date: dateStr, slot_time: slotTime, reason })
+            });
+            const payload = await res.json().catch(() => ({}));
+            if (res.ok && payload.block?.id) newBlock.id = payload.block.id;
         } catch (e) {
-            console.warn('Supabase quick block warning:', e);
+            console.warn('Server quick block warning:', e);
         }
     }
 
@@ -2521,15 +2580,14 @@ async function quickBlockSlot(dateStr, slotTime) {
         };
 
         if (typeof supabaseClient !== 'undefined') {
-            const { data } = await supabaseClient
-                .from('slot_blocks')
-                .insert([{
-                    block_date: dateStr,
-                    slot_time: slotTime,
-                    reason: reason
-                }])
-                .select();
-            if (data && data[0]) newBlock.id = data[0].id;
+            const token = await getAdminAuthToken();
+            const res = await fetch('/api/slots', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ action: 'block', block_date: dateStr, slot_time: slotTime, reason })
+            });
+            const payload = await res.json().catch(() => ({}));
+            if (res.ok && payload.block?.id) newBlock.id = payload.block.id;
         }
 
         activeSlotBlocks.unshift(newBlock);
@@ -2849,13 +2907,12 @@ async function loadDispatchLocations() {
 
             if (typeof supabaseClient !== 'undefined') {
                 try {
-                    await supabaseClient
-                        .from('clinic_settings')
-                        .upsert({
-                            setting_key: 'dispatch_locations',
-                            setting_value: activeDispatchLocations,
-                            updated_at: new Date().toISOString()
-                        }, { onConflict: 'setting_key' });
+                    const token = await getAdminAuthToken();
+                    await fetch('/api/delivery-config', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                        body: JSON.stringify({ action: 'save_dispatch_locations', locations: activeDispatchLocations })
+                    });
                 } catch (e) {
                     // Ignore offline notice
                 }
@@ -2985,18 +3042,17 @@ async function saveDispatchLocationsToStorageAndCloud() {
 
     localStorage.setItem('alphatails_dispatch_locations', JSON.stringify(activeDispatchLocations));
 
-    // Also attempt saving to Supabase clinic_settings
+    // Also attempt saving via /api/delivery-config
     if (typeof supabaseClient !== 'undefined') {
         try {
-            await supabaseClient
-                .from('clinic_settings')
-                .upsert({
-                    setting_key: 'dispatch_locations',
-                    setting_value: activeDispatchLocations,
-                    updated_at: new Date().toISOString()
-                }, { onConflict: 'setting_key' });
+            const token = await getAdminAuthToken();
+            await fetch('/api/delivery-config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ action: 'save_dispatch_locations', locations: activeDispatchLocations })
+            });
         } catch (e) {
-            console.warn('Supabase clinic_settings sync notice for dispatch locations:', e);
+            console.warn('Server clinic_settings sync notice for dispatch locations:', e);
         }
     }
 
@@ -3556,12 +3612,18 @@ async function handleCsvBulkSave() {
             });
         }
 
-        if (statusEl) statusEl.textContent = `Saving ${payloads.length} products to Supabase...`;
-        const { data, error } = await sb.from('products').upsert(payloads, { onConflict: 'sku' }).select();
-        if (error) {
-            const detail = [error.code, error.message, error.details, error.hint].filter(Boolean).join(' — ');
-            throw new Error(detail || 'Bulk insert failed.');
+        if (statusEl) statusEl.textContent = `Saving ${payloads.length} products via /api/products...`;
+        const token = await getAdminAuthToken();
+        const bulkRes = await fetch('/api/products', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ action: 'bulk_upsert', payloads })
+        });
+        const bulkData = await bulkRes.json().catch(() => ({}));
+        if (!bulkRes.ok || !bulkData.ok) {
+            throw new Error(bulkData.message || bulkData.error || 'Bulk insert failed.');
         }
+        const data = bulkData.data || [];
 
         csvBulkRows = [];
         const fileInput = document.getElementById('csv-bulk-file');

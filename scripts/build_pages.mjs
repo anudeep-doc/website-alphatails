@@ -89,4 +89,23 @@ for (const relPath of ALLOWLIST_FILES) {
   }
 }
 
+// Verify CSS url(...) local references in dist/**/*.css
+for (const relPath of ALLOWLIST_FILES) {
+  if (!relPath.endsWith(".css")) continue;
+  const css = fs.readFileSync(path.join(DIST, relPath), "utf8");
+  const urlRe = /url\(\s*['"]?([^'")]+)['"]?\s*\)/gi;
+  let m;
+  while ((m = urlRe.exec(css)) !== null) {
+    const rawRef = m[1].trim();
+    if (!rawRef || /^(https?:|data:|#|%23)/i.test(rawRef)) continue;
+    const cleanRef = rawRef.split("?")[0].split("#")[0];
+    const targetPath = cleanRef.startsWith("/")
+      ? path.join(DIST, cleanRef.slice(1))
+      : path.resolve(path.dirname(path.join(DIST, relPath)), cleanRef);
+    if (!fs.existsSync(targetPath)) {
+      throw new Error(`Broken CSS url() in dist/${relPath}: "${rawRef}" -> missing in dist/`);
+    }
+  }
+}
+
 console.log(`Built & verified clean Cloudflare Pages output in dist/ (${ALLOWLIST_FILES.length} allowlisted files).`);

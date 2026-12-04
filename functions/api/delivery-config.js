@@ -103,6 +103,32 @@ export async function onRequestPost(context) {
     return jsonResponse({ ok: false, error: "INVALID_JSON" }, 400);
   }
 
+  if (body?.action === "save_dispatch_locations") {
+    const locations = Array.isArray(body?.locations) ? body.locations : [];
+    if (locations.length === 0 || locations.length > 50) {
+      return jsonResponse({ ok: false, error: "INVALID_LOCATIONS" }, 400);
+    }
+    const res = await fetch(`${cfg.supabaseUrl}/rest/v1/clinic_settings?on_conflict=setting_key`, {
+      method: "POST",
+      headers: {
+        apikey: cfg.serviceKey,
+        Authorization: `Bearer ${cfg.serviceKey}`,
+        "Content-Type": "application/json",
+        Prefer: "resolution=merge-duplicates,return=representation"
+      },
+      body: JSON.stringify({
+        setting_key: "dispatch_locations",
+        setting_value: locations,
+        updated_at: new Date().toISOString()
+      })
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => `HTTP ${res.status}`);
+      return jsonResponse({ ok: false, error: "DISPATCH_SAVE_FAILED", message: errText }, 502);
+    }
+    return jsonResponse({ ok: true, locations }, 200);
+  }
+
   const normalized = {
     ratePerKm: parseNonNegativeNumber(body?.ratePerKm, DEFAULT_DELIVERY_CONFIG.ratePerKm),
     baseFee: parseNonNegativeNumber(body?.baseFee, DEFAULT_DELIVERY_CONFIG.baseFee),

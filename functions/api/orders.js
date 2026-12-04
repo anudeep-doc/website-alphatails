@@ -46,7 +46,8 @@ export async function onRequestGet(context) {
       method: "GET",
       headers: {
         apikey: cfg.serviceKey,
-        Authorization: `Bearer ${cfg.serviceKey}`
+        Authorization: `Bearer ${cfg.serviceKey}`,
+        Prefer: "count=exact"
       }
     }
   );
@@ -55,11 +56,14 @@ export async function onRequestGet(context) {
     return jsonResponse({ ok: false, error: "ORDERS_FETCH_FAILED", message: errText }, 502);
   }
 
+  const contentRange = res.headers.get("Content-Range") || "";
+  const totalCountMatch = contentRange.match(/\/(\d+)$/);
   const rows = await res.json().catch(() => []);
   const list = Array.isArray(rows) ? rows : [];
   const hasMore = list.length > limit;
   const orders = hasMore ? list.slice(0, limit) : list;
-  return jsonResponse({ ok: true, orders, limit, offset, hasMore }, 200);
+  const totalCount = totalCountMatch ? Number(totalCountMatch[1]) : offset + orders.length;
+  return jsonResponse({ ok: true, orders, limit, offset, hasMore, totalCount }, 200);
 }
 
 /**

@@ -179,5 +179,29 @@ export async function onRequestPost(context) {
     return jsonResponse({ ok: true }, 200);
   }
 
+  if (action === "upsert_slots") {
+    const slots = Array.isArray(body?.slots) ? body.slots : [];
+    if (slots.length === 0 || slots.length > 50) {
+      return jsonResponse({ ok: false, error: "INVALID_SLOTS_PAYLOAD" }, 400);
+    }
+    const normalized = slots.map((s, idx) => ({
+      slot_time: String(s.slot_time || "").trim(),
+      slot_label: String(s.slot_label || "").trim(),
+      is_active: s.is_active !== false,
+      sort_order: idx + 1,
+      updated_at: new Date().toISOString()
+    }));
+    const res = await sbFetch(cfg, "grooming_slots?on_conflict=slot_time", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+      body: JSON.stringify(normalized)
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => `HTTP ${res.status}`);
+      return jsonResponse({ ok: false, error: "SLOTS_UPSERT_FAILED", message: errText }, 502);
+    }
+    return jsonResponse({ ok: true }, 200);
+  }
+
   return jsonResponse({ ok: false, error: "UNKNOWN_ACTION" }, 400);
 }

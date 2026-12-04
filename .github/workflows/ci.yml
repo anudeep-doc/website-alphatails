@@ -18,6 +18,7 @@ jobs:
       - run: npm ci
       - run: npm run check:css
       - run: npm run build:pages
+      - run: node scripts/test_dist_crawl.mjs
       - run: node scripts/test_cashfree_pages_contract.js
       - run: node scripts/test_refund_contract.js
       - run: node scripts/test_r2_twilio_suite.js

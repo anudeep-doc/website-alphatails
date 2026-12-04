@@ -48,18 +48,21 @@ export async function onRequestGet(context) {
 
   const res = await fetch(query, {
     method: "GET",
-    headers: { apikey: cfg.serviceKey, Authorization: `Bearer ${cfg.serviceKey}` }
+    headers: { apikey: cfg.serviceKey, Authorization: `Bearer ${cfg.serviceKey}`, Prefer: "count=exact" }
   });
   if (!res.ok) {
     const errText = await res.text().catch(() => `HTTP ${res.status}`);
     return jsonResponse({ ok: false, error: "BOOKINGS_FETCH_FAILED", message: errText }, 502);
   }
 
+  const contentRange = res.headers.get("Content-Range") || "";
+  const totalCountMatch = contentRange.match(/\/(\d+)$/);
   const rows = await res.json().catch(() => []);
   const list = Array.isArray(rows) ? rows : [];
   const hasMore = list.length > limit;
   const bookings = hasMore ? list.slice(0, limit) : list;
-  return jsonResponse({ ok: true, bookings, limit, offset, hasMore }, 200);
+  const totalCount = totalCountMatch ? Number(totalCountMatch[1]) : offset + bookings.length;
+  return jsonResponse({ ok: true, bookings, limit, offset, hasMore, totalCount }, 200);
 }
 
 /**

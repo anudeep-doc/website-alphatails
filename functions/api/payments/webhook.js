@@ -89,7 +89,11 @@ async function claimWebhookIdempotency(env, key, eventType, orderId) {
     });
     if (res.status === 409) return { status: "duplicate" };
     if (res.status === 404) {
-      // Table not yet migrated: fall back to L1 cache
+      const isProd = String(env.CASHFREE_ENV || "").trim().toLowerCase() === "production";
+      if (isProd) {
+        return { status: "error", httpStatus: 404, message: "public.webhook_events table is missing in production" };
+      }
+      // Local dev only: table not yet migrated, fall back to L1 cache
       trackIdempotencyKey(key);
       return { status: "claimed", durable: false };
     }
@@ -303,10 +307,11 @@ export async function onRequestPost(context) {
     );
 
     const idempotencyKey = (request.headers.get("x-idempotency-header") || "").trim();
-    const dedupKey = idempotencyKey || (orderId ? `${eventType}:${orderId}:${paymentStatus}` : "");
+    const cfPaymentId = paymentData.cf_payment_id ? String(paymentData.cf_payment_id).trim() : "";
+    const dedupKey = idempotencyKey || (orderId ? `${eventType}:${orderId}:${cfPaymentId || paymentStatus}` : "");
     const claim = await claimWebhookIdempotency(env, dedupKey, eventType, orderId);
     if (claim.status === "error") {
-      log.error("WEBHOOK_IDEMPOTENCY_CLAIM_FAILED", "Failed to claim webhook idempotency key", { dedupKey });
+      log.error("WEBHOOK_IDEMPOTENCY_CLAIM_FAILED", claim.message || "Failed to claim webhook idempotency key", { dedupKey, httpStatus: claim.httpStatus });
       return jsonResponse(
         { ok: false, success: false, error: "IDEMPOTENCY_CLAIM_FAILED", message: "Temporary idempotency store error." },
         500

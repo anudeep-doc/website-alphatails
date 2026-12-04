@@ -652,6 +652,41 @@ async function run() {
       assert.strictEqual((await res.json()).error, "WEBHOOK_PROCESSING_FAILED");
       assert.strictEqual(released, true);
     });
+
+    await test("Returns 500 in production when webhook_events returns 404 (no in-memory fallback) and includes cf_payment_id in key", async () => {
+      const secret = "cf_webhook_secret_real";
+      const ts = String(Date.now());
+      const rawBody = JSON.stringify({
+        type: "PAYMENT_SUCCESS_WEBHOOK",
+        data: { order: { order_id: "ORD-404-PROD" }, payment: { cf_payment_id: "998877", payment_status: "SUCCESS" } }
+      });
+      const sig = await webhookMod.computeCashfreeSignature(secret, ts, rawBody);
+      let capturedKey = null;
+      global.fetch = async (url, opts) => {
+        if (String(url).includes("/rest/v1/webhook_events")) {
+          capturedKey = JSON.parse(opts.body).idempotency_key;
+          return new Response("Not Found", { status: 404 });
+        }
+        throw new Error(`Unexpected fetch: ${url}`);
+      };
+      const res = await webhookMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/webhook", {
+          method: "POST",
+          headers: { "x-webhook-timestamp": ts, "x-webhook-signature": sig },
+          body: rawBody
+        }),
+        env: {
+          CASHFREE_APP_ID: "CF_APP",
+          CASHFREE_SECRET_KEY: secret,
+          CASHFREE_ENV: "production",
+          SUPABASE_URL: "https://example.supabase.co",
+          SUPABASE_SERVICE_ROLE_KEY: "sb_service_key"
+        }
+      });
+      assert.strictEqual(res.status, 500);
+      assert.strictEqual((await res.json()).error, "IDEMPOTENCY_CLAIM_FAILED");
+      assert.strictEqual(capturedKey, "PAYMENT_SUCCESS_WEBHOOK:ORD-404-PROD:998877");
+    });
   } finally {
     global.fetch = originalFetch;
   }

@@ -307,7 +307,8 @@ function findNearestStore(lat, lon, cart = cartItems) {
   return candidatePool[0] || withDist[0];
 }
 
-// Haversine Distance Formula (calculates distance in km between two GPS coordinates)
+// Haversine Distance Formula with 1.3x urban road multiplier (km between two GPS coordinates)
+const ROAD_DISTANCE_MULTIPLIER = 1.3;
 function calculateDistanceKm(lat1, lon1, lat2, lon2) {
   const R = 6371; // Earth's mean radius in km
   const dLat = (lat2 - lat1) * Math.PI / 180;
@@ -316,7 +317,7 @@ function calculateDistanceKm(lat1, lon1, lat2, lon2) {
             Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
             Math.sin(dLon / 2) * Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Math.round(R * c * 10) / 10; // 1 decimal place precision
+  return Math.round(R * c * ROAD_DISTANCE_MULTIPLIER * 10) / 10; // 1 decimal place precision
 }
 
 // Mobile Device / Viewport Detection

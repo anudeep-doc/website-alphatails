@@ -475,15 +475,7 @@ async function loadMyOrders() {
     }).join('');
 }
 
-async function syncLocalOrders(localOrders) {
-    for (const o of localOrders) {
-        if (o.synced || o.user_id === currentUser.id) continue;
-        try {
-            await supabaseClient.from('shop_orders').upsert({ ...o, user_id: currentUser.id });
-            const list = getLocalList('alphatails_orders').map(x =>
-                (x.id === o.id || x.order_ref === o.order_ref) ? { ...x, synced: true, user_id: currentUser.id } : x
-            );
-            localStorage.setItem('alphatails_orders', JSON.stringify(list));
-        } catch {}
-    }
+async function syncLocalOrders() {
+    // shop_orders are created and managed server-side (/api/payments/create-order, verify-order, webhook)
+    return;
 }

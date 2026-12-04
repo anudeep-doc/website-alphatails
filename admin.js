@@ -375,19 +375,31 @@ async function loadDashboardStats() {
 
     try {
         // Pending Appointments (Bookings + Consultations)
-        const [resB, resC, resP, resS, resO] = await Promise.all([
+        const [resB, resC, resP, resS] = await Promise.all([
             supabaseClient.from('bookings').select('id', { count: 'exact' }).eq('status', 'Pending'),
             supabaseClient.from('doctor_consultations').select('id', { count: 'exact' }).eq('status', 'Pending'),
             supabaseClient.from('products').select('id', { count: 'exact' }).eq('is_active', true),
-            supabaseClient.from('services').select('id', { count: 'exact' }).eq('is_active', true),
-            supabaseClient.from('shop_orders').select('id', { count: 'exact' })
+            supabaseClient.from('services').select('id', { count: 'exact' }).eq('is_active', true)
         ]);
+
+        let ordersCount = Array.isArray(liveOrders) ? liveOrders.length : 0;
+        try {
+            const { data: sessData } = await supabaseClient.auth.getSession();
+            const token = sessData?.session?.access_token;
+            if (token) {
+                const ordRes = await fetch('/api/orders', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+                const ordData = await ordRes.json().catch(() => ({}));
+                if (ordRes.ok && ordData.ok && Array.isArray(ordData.orders)) {
+                    ordersCount = ordData.orders.length;
+                }
+            }
+        } catch (_) {}
 
         const pendingCount = (resB.count || 0) + (resC.count || 0);
         document.getElementById('stat-pending').innerText = pendingCount;
         document.getElementById('stat-inventory').innerText = resP.count || 0;
         document.getElementById('stat-services').innerText = resS.count || 0;
-        document.getElementById('stat-orders').innerText = resO.count || 0;
+        document.getElementById('stat-orders').innerText = ordersCount;
     } catch (err) {
         console.warn('Dashboard stats error:', err);
     }
@@ -1700,19 +1712,24 @@ async function loadOrders() {
     if (typeof supabaseClient === 'undefined') return;
 
     try {
-        const { data, error } = await supabaseClient
-            .from('shop_orders')
-            .select('*')
-            .order('created_at', { ascending: false });
+        const { data: sessData } = await supabaseClient.auth.getSession();
+        const token = sessData?.session?.access_token;
+        if (!token) throw new Error('Admin session required.');
 
-        if (error) throw error;
+        const res = await fetch('/api/orders', {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${token}` },
+            cache: 'no-store'
+        });
+        const result = await res.json().catch(() => ({}));
+        if (!res.ok || !result.ok) throw new Error(result.message || result.error || `HTTP ${res.status}`);
 
-        liveOrders = data || [];
+        liveOrders = result.orders || [];
         renderOrdersTable();
         loadDashboardStats();
     } catch (err) {
         console.error('Error fetching orders:', err);
-        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; color: var(--danger);">Failed to load orders: ${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; color: var(--danger);">Failed to load orders: ${escapeHtml(err.message)}</td></tr>`;
     }
 }
 
@@ -1774,12 +1791,20 @@ async function updateOrderStatus(id, newStatus) {
     if (!newStatus) return;
 
     try {
-        const { error } = await supabaseClient
-            .from('shop_orders')
-            .update({ order_status: newStatus })
-            .eq('id', id);
+        const { data: sessData } = await supabaseClient.auth.getSession();
+        const token = sessData?.session?.access_token;
+        if (!token) throw new Error('Admin session required.');
 
-        if (error) throw error;
+        const res = await fetch('/api/orders', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify({ id, order_status: newStatus })
+        });
+        const result = await res.json().catch(() => ({}));
+        if (!res.ok || !result.ok) throw new Error(result.message || result.error || `HTTP ${res.status}`);
 
         const order = liveOrders.find(o => o.id === id);
         if (order) order.order_status = newStatus;

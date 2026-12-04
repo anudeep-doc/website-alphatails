@@ -210,3 +210,100 @@ export async function sendOrderSmsOnceForPaidOrder(env, orderRef) {
     return { ok: false, error: err.message };
   }
 }
+
+/**
+ * Confirm a Pending Payment booking row from webhook/verify-order.
+ * On a slot capacity conflict (idx_bookings_slot_capacity_unique), flags the row
+ * 'Refund Required' and triggers a best-effort Cashfree PG auto-refund.
+ */
+export async function confirmBookingFromPayment(env, bookingRef, paidAmount) {
+  const supabaseUrl = typeof env.SUPABASE_URL === "string" ? env.SUPABASE_URL.trim().replace(/\/+$/, "") : "";
+  const serviceKey = typeof env.SUPABASE_SERVICE_ROLE_KEY === "string" ? env.SUPABASE_SERVICE_ROLE_KEY.trim() : "";
+  if (!supabaseUrl || !serviceKey || !bookingRef) {
+    return { ok: false, found: false, reason: "SUPABASE_OR_REF_MISSING" };
+  }
+
+  const sbHeaders = {
+    apikey: serviceKey,
+    Authorization: `Bearer ${serviceKey}`,
+    "Content-Type": "application/json"
+  };
+
+  const lookupRes = await fetch(
+    `${supabaseUrl}/rest/v1/bookings?booking_ref=eq.${encodeURIComponent(bookingRef)}&limit=1`,
+    { method: "GET", headers: sbHeaders }
+  );
+  if (!lookupRes.ok) {
+    return { ok: false, found: false, reason: `HTTP_${lookupRes.status}` };
+  }
+  const rows = await lookupRes.json().catch(() => []);
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row) {
+    return { ok: false, found: false, reason: "BOOKING_NOT_FOUND" };
+  }
+  if (row.status === "Confirmed") {
+    return { ok: true, found: true, alreadyConfirmed: true };
+  }
+
+  const fullPrice = Number(row.service_price) || 0;
+  const expectedPayable =
+    row.payment_mode === "clinic_advance"
+      ? (fullPrice > 0 ? Math.min(100, fullPrice) : 100)
+      : fullPrice;
+  const actualPaid = Number(paidAmount) || 0;
+  if (expectedPayable > 0 && actualPaid + 0.01 < expectedPayable) {
+    return { ok: false, found: true, reason: "AMOUNT_MISMATCH" };
+  }
+
+  const patchRes = await fetch(
+    `${supabaseUrl}/rest/v1/bookings?booking_ref=eq.${encodeURIComponent(bookingRef)}&status=neq.Confirmed`,
+    {
+      method: "PATCH",
+      headers: { ...sbHeaders, Prefer: "return=representation" },
+      body: JSON.stringify({ status: "Confirmed", amount_paid: actualPaid })
+    }
+  );
+
+  if (patchRes.ok) {
+    return { ok: true, found: true, confirmed: true };
+  }
+
+  const errText = await patchRes.text().catch(() => "");
+  if (patchRes.status === 409 && errText.includes("idx_bookings_slot_capacity_unique")) {
+    let refundStatus = "REFUND_REQUIRED";
+    const cfCfg = getCashfreeConfig(env);
+    if (cfCfg.configured && actualPaid > 0) {
+      try {
+        const rfdRes = await fetch(`${cfCfg.baseUrl}/orders/${encodeURIComponent(bookingRef)}/refunds`, {
+          method: "POST",
+          headers: {
+            "x-client-id": cfCfg.appId,
+            "x-client-secret": cfCfg.secretKey,
+            "x-api-version": cfCfg.apiVersion,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            refund_amount: actualPaid,
+            refund_id: `RFD-SLOT-${bookingRef}`,
+            refund_note: "Auto-refund: slot capacity reached before payment confirmation"
+          })
+        });
+        if (rfdRes.ok) refundStatus = "AUTO_REFUND_INITIATED";
+      } catch (_) {}
+    }
+
+    await fetch(`${supabaseUrl}/rest/v1/bookings?booking_ref=eq.${encodeURIComponent(bookingRef)}`, {
+      method: "PATCH",
+      headers: sbHeaders,
+      body: JSON.stringify({
+        status: "Refund Required",
+        amount_paid: actualPaid,
+        notes: `${row.notes ? row.notes + " | " : ""}[${refundStatus}: slot conflict after payment]`
+      })
+    }).catch(() => {});
+
+    return { ok: true, found: true, slotConflictRefund: true, refundStatus };
+  }
+
+  return { ok: false, found: true, reason: `HTTP_${patchRes.status}` };
+}

@@ -66,7 +66,7 @@ function validateCreateOrderPayload(body) {
  * Compute authoritative order_amount server-side from Supabase products/services/clinic_settings.
  * Ignores any client-supplied order_amount whenever Supabase is configured.
  */
-async function computeAuthoritativeOrderAmount(body, env) {
+async function computeAuthoritativeOrderAmount(body, env, authUserId = null) {
   const supabaseUrl = typeof env.SUPABASE_URL === "string" ? env.SUPABASE_URL.trim().replace(/\/+$/, "") : "";
   const serviceKey = typeof env.SUPABASE_SERVICE_ROLE_KEY === "string" ? env.SUPABASE_SERVICE_ROLE_KEY.trim() : "";
   const isProd = String(env.CASHFREE_ENV || "").trim().toLowerCase() === "production";
@@ -229,13 +229,20 @@ async function computeAuthoritativeOrderAmount(body, env) {
       return { ok: false, status: 400, error: "INVALID_BOOKING_AMOUNT", message: "Computed booking amount must be > 0." };
     }
 
-    // Per-user/phone daily cap on Pay-at-Clinic (₹100 advance) bookings: max 3 per UTC day
+    // Per-user daily cap on Pay-at-Clinic (₹100 advance) bookings: max 3 per UTC day keyed on user_id
     if (paymentMode === "clinic_advance") {
-      const cleanPhone = String(body.customer_phone || "").replace(/\D/g, "").slice(-10);
+      if (!authUserId) {
+        return {
+          ok: false,
+          status: 401,
+          error: "LOGIN_REQUIRED",
+          message: "Please sign in to book with Pay-at-Clinic advance."
+        };
+      }
       const dayStart = new Date().toISOString().slice(0, 10) + "T00:00:00.000Z";
       try {
         const capRes = await fetch(
-          `${supabaseUrl}/rest/v1/bookings?phone=eq.${encodeURIComponent(cleanPhone)}&payment_mode=eq.clinic_advance&created_at=gte.${encodeURIComponent(dayStart)}&select=id`,
+          `${supabaseUrl}/rest/v1/bookings?user_id=eq.${encodeURIComponent(authUserId)}&payment_mode=eq.clinic_advance&created_at=gte.${encodeURIComponent(dayStart)}&select=id`,
           { method: "GET", headers: sbHeaders }
         );
         if (capRes.ok) {
@@ -333,7 +340,27 @@ export async function onRequestPost(context) {
   let { order_id, order_amount, customer_name, clean_phone, customer_email, order_note, return_url } =
     validation.data;
 
-  const pricing = await computeAuthoritativeOrderAmount(body, env);
+  let authUserId = null;
+  const sbUrlPre = typeof env.SUPABASE_URL === "string" ? env.SUPABASE_URL.trim().replace(/\/+$/, "") : "";
+  const sbKeyPre = typeof env.SUPABASE_SERVICE_ROLE_KEY === "string" ? env.SUPABASE_SERVICE_ROLE_KEY.trim() : "";
+  const authHdrPre = request.headers.get("Authorization") || "";
+  if (sbUrlPre && sbKeyPre && authHdrPre.startsWith("Bearer ")) {
+    const tok = authHdrPre.slice(7).trim();
+    if (tok) {
+      try {
+        const uRes = await fetch(`${sbUrlPre}/auth/v1/user`, {
+          method: "GET",
+          headers: { apikey: sbKeyPre, Authorization: `Bearer ${tok}` }
+        });
+        if (uRes.ok) {
+          const u = await uRes.json().catch(() => null);
+          if (u?.id) authUserId = u.id;
+        }
+      } catch (_) {}
+    }
+  }
+
+  const pricing = await computeAuthoritativeOrderAmount(body, env, authUserId);
   if (!pricing.ok) {
     return jsonResponse(
       { ok: false, success: false, error: pricing.error, message: pricing.message },

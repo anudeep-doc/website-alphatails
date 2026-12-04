@@ -1,5 +1,5 @@
 import { createLogger } from "../../_lib/logger.js";
-import { getCashfreeConfig, jsonResponse, sendOrderSmsOnceForPaidOrder, updateSupabaseOrderStatus } from "./_shared.js";
+import { confirmBookingFromPayment, getCashfreeConfig, jsonResponse, sendOrderSmsOnceForPaidOrder, updateSupabaseOrderStatus } from "./_shared.js";
 
 /**
  * Constant-time string comparison to prevent timing side-channels.
@@ -340,6 +340,14 @@ export async function onRequestPost(context) {
           eventType.includes("SUCCESS") ||
           eventType.includes("PAID"))
       ) {
+        if (String(orderId).startsWith("AT-")) {
+          const paidAmt = Number(paymentData.payment_amount ?? orderData.order_amount ?? 0);
+          const bkRes = await confirmBookingFromPayment(env, orderId, paidAmt);
+          if (bkRes.found) {
+            if (!bkRes.ok) throw new Error(`Booking confirmation failed: ${bkRes.reason}`);
+            return true;
+          }
+        }
         const syncRes = await updateSupabaseOrderStatus(env, orderId, "Paid", "Processing");
         if (!syncRes.ok && syncRes.reason !== "SUPABASE_NOT_CONFIGURED") {
           throw new Error(`Order status update failed: ${syncRes.reason}`);

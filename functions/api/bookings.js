@@ -192,12 +192,15 @@ export async function onRequestPost(context) {
     }
   );
 
+  const errText = !patchRes.ok ? await patchRes.text().catch(() => `HTTP ${patchRes.status}`) : "";
   if (patchRes.status === 409) {
-    return jsonResponse({ ok: false, code: "23505", error: "SLOT_ALREADY_BOOKED", message: "This time slot was just reserved." }, 409);
+    if (errText.includes("idx_bookings_slot_capacity_unique")) {
+      return jsonResponse({ ok: false, code: "23505", error: "SLOT_ALREADY_BOOKED", message: "This time slot was just reserved." }, 409);
+    }
+    return jsonResponse({ ok: false, error: "BOOKING_CONFLICT", message: errText || "Booking conflict." }, 409);
   }
   if (!patchRes.ok) {
-    const errText = await patchRes.text().catch(() => `HTTP ${patchRes.status}`);
-    if (errText.includes("23505")) {
+    if (errText.includes("idx_bookings_slot_capacity_unique")) {
       return jsonResponse({ ok: false, code: "23505", error: "SLOT_ALREADY_BOOKED", message: "This time slot was just reserved." }, 409);
     }
     return jsonResponse({ ok: false, error: "BOOKING_CONFIRM_FAILED", message: errText }, 502);

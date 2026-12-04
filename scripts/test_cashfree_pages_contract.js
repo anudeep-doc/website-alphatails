@@ -482,13 +482,16 @@ async function run() {
         SUPABASE_SERVICE_ROLE_KEY: "sb_service_key"
       };
 
-      // 1. clinic_advance daily cap (>= 3 bookings today -> 429 CLINIC_ADVANCE_DAILY_LIMIT)
+      // 1. clinic_advance daily cap (>= 3 bookings today for user_id -> 429 CLINIC_ADVANCE_DAILY_LIMIT)
       global.fetch = async (url) => {
         const u = String(url);
+        if (u.includes("/auth/v1/user")) {
+          return new Response(JSON.stringify({ id: "u1" }), { status: 200 });
+        }
         if (u.includes("/rest/v1/services")) {
           return new Response(JSON.stringify([{ id: "s1", name: "Adult Dog / Cat Broad-Spectrum Deworming", category: "Deworming", price: 199 }]), { status: 200 });
         }
-        if (u.includes("/rest/v1/bookings?phone=")) {
+        if (u.includes("/rest/v1/bookings?user_id=eq.u1")) {
           return new Response(JSON.stringify([{ id: "1" }, { id: "2" }, { id: "3" }]), { status: 200 });
         }
         throw new Error(`Unexpected fetch: ${u}`);
@@ -496,7 +499,7 @@ async function run() {
       const resCap = await createOrderMod.onRequestPost({
         request: new Request("https://alphatails.in/api/payments/create-order", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", Authorization: "Bearer tok" },
           body: JSON.stringify({
             order_id: "AT-CAP",
             booking: { serviceName: "Adult Dog Deworming", paymentMode: "clinic_advance" },
@@ -563,7 +566,7 @@ async function run() {
           return new Response(JSON.stringify({ order_id: "AT-DUP-SLOT", order_status: "PAID", order_amount: 199 }), { status: 200 });
         }
         if (u.includes("/rest/v1/bookings") && opts.method === "PATCH") {
-          return new Response(JSON.stringify({ code: "23505", message: "duplicate key value violates unique constraint" }), { status: 409 });
+          return new Response(JSON.stringify({ code: "23505", message: "duplicate key value violates unique constraint \"idx_bookings_slot_capacity_unique\"" }), { status: 409 });
         }
         throw new Error(`Unexpected fetch: ${opts.method} ${u}`);
       };
@@ -577,6 +580,53 @@ async function run() {
       });
       assert.strictEqual(resDupSlot.status, 409);
       assert.strictEqual((await resDupSlot.json()).error, "SLOT_ALREADY_BOOKED");
+
+      // 5. Webhook confirms Pending Payment AT- booking directly & auto-refunds on slot conflict
+      const secret = "cf_webhook_secret_real";
+      const ts = String(Date.now());
+      const bkBody = JSON.stringify({
+        type: "PAYMENT_SUCCESS_WEBHOOK",
+        data: {
+          order: { order_id: "AT-WH-1", order_status: "PAID", order_amount: 199 },
+          payment: { cf_payment_id: "778899", payment_status: "SUCCESS", payment_amount: 199 }
+        }
+      });
+      const bkSig = await webhookMod.computeCashfreeSignature(secret, ts, bkBody);
+      let refundCalled = false;
+      let flaggedRefundRequired = false;
+      global.fetch = async (url, opts) => {
+        const u = String(url);
+        if (u.includes("/rest/v1/webhook_events") && opts.method === "POST") {
+          return new Response(JSON.stringify([{ idempotency_key: "wh-bk-1" }]), { status: 201 });
+        }
+        if (u.includes("/rest/v1/bookings?booking_ref=eq.AT-WH-1&limit=1") && opts.method === "GET") {
+          return new Response(JSON.stringify([{ booking_ref: "AT-WH-1", status: "Pending Payment", service_price: 199, payment_mode: "full_online", notes: "" }]), { status: 200 });
+        }
+        if (u.includes("/rest/v1/bookings?booking_ref=eq.AT-WH-1&status=neq.Confirmed") && opts.method === "PATCH") {
+          return new Response(JSON.stringify({ code: "23505", message: "duplicate key violates idx_bookings_slot_capacity_unique" }), { status: 409 });
+        }
+        if (u.includes("/orders/AT-WH-1/refunds") && opts.method === "POST") {
+          refundCalled = true;
+          return new Response(JSON.stringify({ refund_status: "PENDING" }), { status: 200 });
+        }
+        if (u.includes("/rest/v1/bookings?booking_ref=eq.AT-WH-1") && opts.method === "PATCH") {
+          const b = JSON.parse(opts.body);
+          if (b.status === "Refund Required") flaggedRefundRequired = true;
+          return new Response(null, { status: 204 });
+        }
+        throw new Error(`Unexpected fetch: ${opts.method} ${u}`);
+      };
+      const whBkRes = await webhookMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/webhook", {
+          method: "POST",
+          headers: { "x-webhook-timestamp": ts, "x-webhook-signature": bkSig, "x-idempotency-header": "wh-bk-1" },
+          body: bkBody
+        }),
+        env: { ...env, CASHFREE_SECRET_KEY: secret }
+      });
+      assert.strictEqual(whBkRes.status, 200);
+      assert.strictEqual(refundCalled, true);
+      assert.strictEqual(flaggedRefundRequired, true);
     });
 
     // --- 3. verify-order.js ---

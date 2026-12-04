@@ -36,13 +36,14 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-    IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN
-        IF TG_OP = 'INSERT' AND NEW.role IS DISTINCT FROM 'customer' THEN
-            RAISE EXCEPTION 'Cannot set non-customer role on signup/insert' USING ERRCODE = '42501';
-        END IF;
-        IF TG_OP = 'UPDATE' AND NEW.role IS DISTINCT FROM OLD.role THEN
-            RAISE EXCEPTION 'Cannot modify account role' USING ERRCODE = '42501';
-        END IF;
+    IF current_user IN ('postgres', 'supabase_admin') OR (SELECT auth.role()) = 'service_role' THEN
+        RETURN NEW;
+    END IF;
+    IF TG_OP = 'INSERT' AND NEW.role IS DISTINCT FROM 'customer' THEN
+        RAISE EXCEPTION 'Cannot set non-customer role on signup/insert' USING ERRCODE = '42501';
+    END IF;
+    IF TG_OP = 'UPDATE' AND NEW.role IS DISTINCT FROM OLD.role THEN
+        RAISE EXCEPTION 'Cannot modify account role' USING ERRCODE = '42501';
     END IF;
     RETURN NEW;
 END;

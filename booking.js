@@ -199,10 +199,13 @@ const packageData = {
         { name: 'Nail cutting & Filling', price: 300 },
         { name: 'Ear Cleaning', price: 200 },
         { name: 'Sanitary Cuts', price: 300 },
-        { name: 'Sanitary cut & Face cut', price: 500 }
-    ],
-    'Hygiene': [
+        { name: 'Sanitary cut & Face cut', price: 500 },
         { name: 'Anal Gland Expression (Standard)', price: 300 }
+    ],
+    'Boarding': [
+        { name: 'Dog Boarding - Small Breed (Per Day)', price: 599, pet: 'Dog', size: 'Small Breed' },
+        { name: 'Dog Boarding - Large Breed (Per Day)', price: 799, pet: 'Dog', size: 'Large Breed' },
+        { name: 'Cat Boarding (Per Day)', price: 499, pet: 'Cat', size: 'Small Breed' }
     ]
 };
 
@@ -306,17 +309,26 @@ async function syncServicePricesFromSupabase() {
                 }
             }
 
-            // 7. Spa
-            if (srvCat === 'spa' && Array.isArray(packageData['Spa'])) {
+            // 7. Spa (includes Anal Gland Expression)
+            if ((srvCat === 'spa' || srvCat === 'hygiene') && Array.isArray(packageData['Spa'])) {
                 packageData['Spa'].forEach(p => {
-                    if (srvName.includes(p.name.toLowerCase())) p.price = price;
+                    if (srvName.includes(p.name.toLowerCase()) || (srvName.includes('anal gland') && p.name.toLowerCase().includes('anal gland'))) {
+                        p.price = price;
+                    }
                 });
             }
 
-            // 8. Hygiene
-            if (srvCat === 'hygiene' && Array.isArray(packageData['Hygiene'])) {
-                if (srvName.includes('anal gland')) {
-                    packageData['Hygiene'][0].price = price;
+            // 8. Boarding (per-day rates synced from Admin services table)
+            if (srvCat === 'boarding' && Array.isArray(packageData['Boarding'])) {
+                packageData['Boarding'].forEach(p => {
+                    if (srvName.includes('cat') && p.pet === 'Cat') p.price = price;
+                    else if (srvName.includes('large') && p.pet === 'Dog' && p.size === 'Large Breed') p.price = price;
+                    else if ((srvName.includes('small') || srvName.includes('dog')) && !srvName.includes('large') && p.pet === 'Dog' && p.size === 'Small Breed') p.price = price;
+                });
+                const minBoarding = Math.min(...packageData['Boarding'].map(p => Number(p.price) || 499));
+                const minLabel = document.getElementById('boardingMinPriceLabel');
+                if (minLabel && Number.isFinite(minBoarding)) {
+                    minLabel.textContent = `From ₹${minBoarding}/day`;
                 }
             }
         });
@@ -347,7 +359,7 @@ function selectCategory(category) {
         'Bathing & Drying': 'fa-shower text-teal-600',
         'Premium & Medicated Bathing': 'fa-pump-soap text-teal-700',
         'Spa': 'fa-spa text-purple-600',
-        'Hygiene': 'fa-notes-medical text-amber-600'
+        'Boarding': 'fa-house-chimney text-indigo-600'
     };
     const parentIcon = categoryIconMap[category] || 'fa-paw text-teal-600';
 
@@ -431,10 +443,104 @@ function showSubCategoryPackages(category, subCat, parentIcon = 'fa-paw text-tea
     });
 }
 
+function getBoardingDailyRate(petType, breedSize) {
+    const list = Array.isArray(packageData['Boarding']) ? packageData['Boarding'] : [];
+    const match = list.find(p => p.pet === petType && (petType === 'Cat' || p.size === breedSize));
+    return match ? Number(match.price) : (petType === 'Cat' ? 499 : (breedSize === 'Large Breed' ? 799 : 599));
+}
+
+function recalculateBoardingPrice() {
+    const fromEl = document.getElementById('boardingFromDate');
+    const toEl = document.getElementById('boardingToDate');
+    const petEl = document.getElementById('boardingPetType');
+    const sizeEl = document.getElementById('boardingBreedSize');
+    const priceEl = document.getElementById('finalSelectedPrice');
+    const breakdownEl = document.getElementById('boardingPriceBreakdown');
+    const serviceEl = document.getElementById('finalSelectedService');
+
+    const petType = petEl ? petEl.value : 'Dog';
+    const breedSize = sizeEl ? sizeEl.value : 'Small Breed';
+    const dailyRate = getBoardingDailyRate(petType, breedSize);
+
+    let days = 1;
+    if (fromEl?.value && toEl?.value) {
+        const d1 = new Date(fromEl.value + 'T00:00:00');
+        const d2 = new Date(toEl.value + 'T00:00:00');
+        const diff = Math.round((d2 - d1) / 86400000);
+        days = diff >= 1 ? diff : 1;
+    }
+
+    const total = days * dailyRate;
+    if (priceEl) priceEl.innerText = `₹${total.toLocaleString('en-IN')}/-`;
+    if (breakdownEl) breakdownEl.textContent = `${days} day${days > 1 ? 's' : ''} × ₹${dailyRate}/day = ₹${total.toLocaleString('en-IN')}/-`;
+    if (serviceEl && (window.__activeBookingCategory === 'Boarding' || (serviceEl.value || '').toLowerCase().includes('boarding'))) {
+        serviceEl.value = `Boarding - ${petType} (${breedSize})`;
+    }
+    return { days, dailyRate, total, petType, breedSize };
+}
+
 function selectPackage(serviceName, price) {
+    const isBoarding = (window.__activeBookingCategory === 'Boarding') || serviceName.toLowerCase().includes('boarding');
     document.getElementById('finalSelectedService').value = serviceName;
     document.getElementById('finalSelectedPrice').innerText = `₹${price}/-`;
     document.getElementById('appointmentFormSection').classList.remove('hidden');
+
+    const stdDateEl = document.getElementById('standardDateContainer');
+    const timeContEl = document.getElementById('timeSelectionContainer');
+    const boardingEl = document.getElementById('boardingFieldsSection');
+    const bookingDateEl = document.getElementById('bookingDate');
+    const bookingTimeEl = document.getElementById('bookingTime');
+    const fromEl = document.getElementById('boardingFromDate');
+    const toEl = document.getElementById('boardingToDate');
+    const petEl = document.getElementById('boardingPetType');
+    const sizeEl = document.getElementById('boardingBreedSize');
+
+    if (isBoarding) {
+        if (stdDateEl) stdDateEl.classList.add('hidden');
+        if (timeContEl) timeContEl.classList.add('hidden');
+        if (boardingEl) boardingEl.classList.remove('hidden');
+        if (bookingDateEl) bookingDateEl.required = false;
+        if (bookingTimeEl) bookingTimeEl.required = false;
+        if (fromEl) {
+            fromEl.required = true;
+            const istToday = getISTNowParts().dateStr;
+            fromEl.min = istToday;
+            if (!fromEl.value) fromEl.value = istToday;
+        }
+        if (toEl) {
+            toEl.required = true;
+            toEl.min = fromEl?.value || getISTNowParts().dateStr;
+            if (!toEl.value && fromEl?.value) {
+                const next = new Date(fromEl.value + 'T00:00:00');
+                next.setDate(next.getDate() + 1);
+                toEl.value = next.toISOString().split('T')[0];
+            }
+        }
+        if (petEl) petEl.value = serviceName.toLowerCase().includes('cat') ? 'Cat' : 'Dog';
+        if (sizeEl) sizeEl.value = serviceName.toLowerCase().includes('large') ? 'Large Breed' : 'Small Breed';
+
+        if (!window.__boardingListenersAttached) {
+            window.__boardingListenersAttached = true;
+            [fromEl, toEl, petEl, sizeEl].forEach(el => {
+                if (el) el.addEventListener('change', () => {
+                    if (fromEl && toEl && fromEl.value) {
+                        toEl.min = fromEl.value;
+                        if (toEl.value && toEl.value < fromEl.value) toEl.value = fromEl.value;
+                    }
+                    recalculateBoardingPrice();
+                });
+            });
+        }
+        recalculateBoardingPrice();
+    } else {
+        if (stdDateEl) stdDateEl.classList.remove('hidden');
+        if (timeContEl) timeContEl.classList.remove('hidden');
+        if (boardingEl) boardingEl.classList.add('hidden');
+        if (bookingDateEl) bookingDateEl.required = true;
+        if (bookingTimeEl) bookingTimeEl.required = true;
+        if (fromEl) fromEl.required = false;
+        if (toEl) toEl.required = false;
+    }
 
     document.getElementById('step3Badge').className = "w-8 h-8 mx-auto rounded-full bg-[#0f766e] text-white font-bold flex items-center justify-center text-sm shadow-sm";
     document.getElementById('step3Text').className = "text-xs font-bold text-[#023047] uppercase tracking-wider";
@@ -505,16 +611,36 @@ async function handleFinalBooking(event) {
     const phone = document.getElementById('customerPhone').value.trim();
     const email = document.getElementById('customerEmail').value.trim();
     const service = document.getElementById('finalSelectedService').value.trim();
-    const date = document.getElementById('bookingDate').value;
-    const time = document.getElementById('bookingTime').value;
+    const isBoarding = (window.__activeBookingCategory === 'Boarding') || service.toLowerCase().includes('boarding');
+
+    let date = document.getElementById('bookingDate').value;
+    let time = document.getElementById('bookingTime').value;
 
     // Optional fields if present in your HTML form
     const petNameEl = document.getElementById('petName');
     const notesEl = document.getElementById('bookingNotes');
-    const petName = petNameEl ? petNameEl.value.trim() : 'Not Specified';
-    const notes = notesEl ? notesEl.value.trim() : '';
+    let petName = petNameEl ? petNameEl.value.trim() : 'Not Specified';
+    let notes = notesEl ? notesEl.value.trim() : '';
 
-    if (!customerName || !phone || !service || !date || !time) {
+    if (isBoarding) {
+        const fromDate = document.getElementById('boardingFromDate')?.value || '';
+        const toDate = document.getElementById('boardingToDate')?.value || '';
+        const foodTimes = document.getElementById('boardingFoodTimes')?.value || '2 times/day';
+        const healthConcerns = document.getElementById('boardingHealthConcerns')?.value.trim() || 'None';
+        if (!customerName || !phone || !fromDate || !toDate) {
+            alert('Please complete your name, phone, From Date, and To Date for Boarding.');
+            return;
+        }
+        if (toDate < fromDate) {
+            alert('To Date cannot be earlier than From Date.');
+            return;
+        }
+        const calc = recalculateBoardingPrice();
+        date = fromDate;
+        time = `Boarding (${fromDate} to ${toDate})`;
+        petName = `${calc.petType} (${calc.breedSize})`;
+        notes = `Stay: ${fromDate} to ${toDate} (${calc.days} days @ ₹${calc.dailyRate}/day = ₹${calc.total}) | Food: ${foodTimes} | Health: ${healthConcerns}`;
+    } else if (!customerName || !phone || !service || !date || !time) {
         if (!time) {
             alert('Please select an available appointment time slot (9:00 AM, 11:00 AM, 3:00 PM, or 5:00 PM).');
             return;
@@ -540,8 +666,8 @@ async function handleFinalBooking(event) {
     };
 
     try {
-        // 0. PRE-SUBMIT REALTIME GUARD: Reject past times, admin blocks, and already-booked slots
-        if (isSlotTimePassedIST(date, time)) {
+        // 0. PRE-SUBMIT REALTIME GUARD: Reject past times (non-boarding), admin blocks, and already-booked slots
+        if (!isBoarding && isSlotTimePassedIST(date, time)) {
             alert('This time slot has already passed. Please select an upcoming slot.');
             if (document.getElementById('bookingTime')) document.getElementById('bookingTime').value = '';
             loadAndRenderGroomingSlots(date);
@@ -561,18 +687,18 @@ async function handleFinalBooking(event) {
                 const blockedMatch = activeBlocks.find(b => {
                     const cat = normalizeSlotKey(b.service_category || 'ALL');
                     const catMatches = !cat || cat === 'ALL' || !activeCat || cat === normalizeSlotKey(activeCat);
-                    return catMatches && (normalizeSlotKey(b.slot_time) === 'ALL' || normalizeSlotKey(b.slot_time) === normTime);
+                    return catMatches && (normalizeSlotKey(b.slot_time) === 'ALL' || (!isBoarding && normalizeSlotKey(b.slot_time) === normTime));
                 });
                 if (blockedMatch) {
-                    alert(`Sorry, this slot was blocked by the clinic (${blockedMatch.reason || 'Unavailable'}). Please choose another slot.`);
-                    if (document.getElementById('bookingTime')) document.getElementById('bookingTime').value = '';
-                    loadAndRenderGroomingSlots(date);
+                    alert(`Sorry, this date/slot was blocked by the clinic (${blockedMatch.reason || 'Unavailable'}). Please choose another date or slot.`);
+                    if (!isBoarding && document.getElementById('bookingTime')) document.getElementById('bookingTime').value = '';
+                    if (!isBoarding) loadAndRenderGroomingSlots(date);
                     submitBtn.disabled = false;
                     submitBtn.innerHTML = `<i class="fa-solid fa-calendar-check mr-2"></i> Confirm & Book Appointment`;
                     return;
                 }
 
-                const alreadyBooked = existingBooked.some(bt => normalizeSlotKey(bt) === normTime);
+                const alreadyBooked = !isBoarding && existingBooked.some(bt => normalizeSlotKey(bt) === normTime);
                 if (alreadyBooked) {
                     alert('This time slot has already been reserved by another customer. Please choose another available slot.');
                     if (document.getElementById('bookingTime')) document.getElementById('bookingTime').value = '';

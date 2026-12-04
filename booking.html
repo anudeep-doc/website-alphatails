@@ -203,10 +203,10 @@
                         <span class="text-[10px] text-slate-500">From ₹200/-</span>
                     </button>
 
-                    <button type="button" data-category="Hygiene" class="category-btn p-3 rounded-2xl border-2 border-slate-100 hover:border-[#0f766e] text-center transition group bg-slate-50/50">
-                        <i class="fa-solid fa-notes-medical text-xl text-amber-600 mb-1.5 group-hover:scale-110 transition"></i>
-                        <h4 class="font-bold text-xs text-[#023047]">Anal Gland</h4>
-                        <span class="text-[10px] text-slate-500">Fixed ₹300/-</span>
+                    <button type="button" data-category="Boarding" class="category-btn p-3 rounded-2xl border-2 border-slate-100 hover:border-[#0f766e] text-center transition group bg-slate-50/50">
+                        <i class="fa-solid fa-house-chimney text-xl text-indigo-600 mb-1.5 group-hover:scale-110 transition"></i>
+                        <h4 class="font-bold text-xs text-[#023047]">Boarding</h4>
+                        <span id="boardingMinPriceLabel" class="text-[10px] text-slate-500">From ₹499/day</span>
                     </button>
                 </div>
             </div>
@@ -317,8 +317,8 @@
                         />
                     </div>
 
-                    <!-- DATE -->
-                    <div>
+                    <!-- STANDARD APPOINTMENT DATE -->
+                    <div id="standardDateContainer">
                         <label class="block text-xs font-bold text-slate-600 uppercase mb-1">
                             Preferred Appointment Date
                         </label>
@@ -329,6 +329,60 @@
                             required
                             class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0f766e] focus:outline-none text-sm transition"
                         />
+                    </div>
+
+                    <!-- BOARDING STAY DETAILS (Shown only when Boarding is selected) -->
+                    <div id="boardingFieldsSection" class="hidden space-y-4 p-4 rounded-2xl bg-indigo-50/40 border border-indigo-100">
+                        <div class="flex items-center justify-between flex-wrap gap-2">
+                            <h4 class="text-xs font-extrabold uppercase tracking-wider text-indigo-900">
+                                <i class="fa-solid fa-house-chimney mr-1.5 text-indigo-600"></i> Pet Boarding Stay Details
+                            </h4>
+                            <span id="boardingPriceBreakdown" class="text-xs font-bold text-indigo-700 bg-white px-2.5 py-1 rounded-full border border-indigo-200">
+                                Select dates for total price
+                            </span>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 uppercase mb-1">From Date *</label>
+                                <input type="date" id="boardingFromDate" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:outline-none text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 uppercase mb-1">To Date *</label>
+                                <input type="date" id="boardingToDate" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:outline-none text-sm">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Pet Type *</label>
+                                <select id="boardingPetType" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:outline-none text-sm">
+                                    <option value="Dog">Dog</option>
+                                    <option value="Cat">Cat</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Breed Size *</label>
+                                <select id="boardingBreedSize" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:outline-none text-sm">
+                                    <option value="Small Breed">Small Breed</option>
+                                    <option value="Large Breed">Large Breed</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Food Intake (Times / Day) *</label>
+                                <select id="boardingFoodTimes" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:outline-none text-sm">
+                                    <option value="2 times/day">2 times / day</option>
+                                    <option value="1 time/day">1 time / day</option>
+                                    <option value="3 times/day">3 times / day</option>
+                                    <option value="4 times/day">4 times / day</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Health Concerns / Special Care</label>
+                            <textarea id="boardingHealthConcerns" rows="2" placeholder="Allergies, medications, diet notes, or special care instructions..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:outline-none text-sm"></textarea>
+                        </div>
                     </div>
 
                     <!-- TIME SELECTION (4 Dedicated Grooming Slots: 9am, 11am, 3pm, 5pm) -->
@@ -447,7 +501,7 @@
     </div>
 
     <!-- BOOKING JAVASCRIPT -->
-    <script src="auth.js?v=20261203a"></script>
-    <script src="booking.js?v=20261203a"></script>
+    <script src="auth.js?v=20261204e"></script>
+    <script src="booking.js?v=20261204e"></script>
 </body>
 </html>

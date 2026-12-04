@@ -225,6 +225,20 @@ function getDeliveryConfig() {
   return DEFAULT_DELIVERY_CONFIG;
 }
 
+async function syncDeliveryConfigFromServer() {
+  try {
+    const res = await fetch('/api/delivery-config', { cache: 'no-store' });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ok && data.config) {
+      const merged = { ...DEFAULT_DELIVERY_CONFIG, ...data.config };
+      try { localStorage.setItem('alphatails_delivery_settings', JSON.stringify(merged)); } catch (_) {}
+      if (typeof updateCartUI === 'function') updateCartUI();
+      return merged;
+    }
+  } catch (_) {}
+  return getDeliveryConfig();
+}
+
 // Fetch Active Dispatch Locations from LocalStorage (with fallback to 5 default hubs)
 function getDispatchLocations() {
   try {
@@ -795,7 +809,7 @@ function updateCartUI() {
     }
 
     if (cartDeliveryFee) {
-      if (delivery.isFree) {
+      if (delivery.isFree || delivery.fee === 0) {
         cartDeliveryFee.innerHTML = `<span class="cart-free-tag">FREE</span>`;
       } else {
         cartDeliveryFee.textContent = `₹${delivery.fee}`;
@@ -1239,6 +1253,7 @@ function setupEventListeners() {
   if (orderForm) {
     orderForm.addEventListener("submit", handleOrderSubmit);
   }
+  syncDeliveryConfigFromServer();
 
   // 12. Mobile Header Menu Toggle
   const mobileMenuBtn = document.getElementById("mobileMenuBtn");

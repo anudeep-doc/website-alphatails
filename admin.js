@@ -2508,34 +2508,31 @@ const DEFAULT_DELIVERY_SETTINGS = {
 
 let activeDeliverySettings = { ...DEFAULT_DELIVERY_SETTINGS };
 
+function parseNonNegativeNum(val, fallback) {
+    if (val === '' || val === null || val === undefined) return fallback;
+    const n = parseFloat(val);
+    return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
 async function loadDeliverySettings() {
     try {
-        const saved = localStorage.getItem('alphatails_delivery_settings');
-        if (saved) {
-            activeDeliverySettings = { ...DEFAULT_DELIVERY_SETTINGS, ...JSON.parse(saved) };
+        const res = await fetch('/api/delivery-config', { cache: 'no-store' });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok && data.config) {
+            activeDeliverySettings = { ...DEFAULT_DELIVERY_SETTINGS, ...data.config };
+            localStorage.setItem('alphatails_delivery_settings', JSON.stringify(activeDeliverySettings));
         } else {
-            activeDeliverySettings = { ...DEFAULT_DELIVERY_SETTINGS };
-        }
-
-        // Try reading from Supabase clinic_settings if available
-        if (typeof supabaseClient !== 'undefined') {
-            try {
-                const { data } = await supabaseClient
-                    .from('clinic_settings')
-                    .select('*')
-                    .eq('setting_key', 'delivery_config')
-                    .maybeSingle();
-
-                if (data && data.setting_value) {
-                    activeDeliverySettings = { ...DEFAULT_DELIVERY_SETTINGS, ...data.setting_value };
-                    localStorage.setItem('alphatails_delivery_settings', JSON.stringify(activeDeliverySettings));
-                }
-            } catch (e) {
-                // Ignore missing table
-            }
+            const saved = localStorage.getItem('alphatails_delivery_settings');
+            activeDeliverySettings = saved
+                ? { ...DEFAULT_DELIVERY_SETTINGS, ...JSON.parse(saved) }
+                : { ...DEFAULT_DELIVERY_SETTINGS };
         }
     } catch (err) {
         console.warn('Error loading delivery settings:', err);
+        const saved = localStorage.getItem('alphatails_delivery_settings');
+        if (saved) {
+            try { activeDeliverySettings = { ...DEFAULT_DELIVERY_SETTINGS, ...JSON.parse(saved) }; } catch (_) {}
+        }
     }
 
     populateDeliverySettingsForm();
@@ -2566,14 +2563,14 @@ function populateDeliverySettingsForm() {
 async function handleDeliverySettingsSubmit(e) {
     e.preventDefault();
 
-    const ratePerKm = parseFloat(document.getElementById('cfgRatePerKm')?.value) || 15;
-    const baseFee = parseFloat(document.getElementById('cfgBaseFee')?.value) || 40;
-    const freeThreshold = parseFloat(document.getElementById('cfgFreeThreshold')?.value) || 0;
+    const ratePerKm = parseNonNegativeNum(document.getElementById('cfgRatePerKm')?.value, 15);
+    const baseFee = parseNonNegativeNum(document.getElementById('cfgBaseFee')?.value, 40);
+    const freeThreshold = parseNonNegativeNum(document.getElementById('cfgFreeThreshold')?.value, 0);
     const storeName = document.getElementById('cfgStoreName')?.value.trim() || "AlphaTails Pet Clinic & Store (Tirupati)";
     const storeAddress = document.getElementById('cfgStoreAddress')?.value.trim() || "Air Bypass Road, Near New Balaji Colony, Tirupati, Andhra Pradesh 517502";
-    const storeLat = parseFloat(document.getElementById('cfgStoreLat')?.value) || 13.6288;
-    const storeLon = parseFloat(document.getElementById('cfgStoreLon')?.value) || 79.4192;
-    const maxRadiusKm = parseFloat(document.getElementById('cfgMaxRadiusKm')?.value) || 50;
+    const storeLat = parseNonNegativeNum(document.getElementById('cfgStoreLat')?.value, 13.6288);
+    const storeLon = parseNonNegativeNum(document.getElementById('cfgStoreLon')?.value, 79.4192);
+    const maxRadiusKm = parseNonNegativeNum(document.getElementById('cfgMaxRadiusKm')?.value, 50);
 
     activeDeliverySettings = {
         ratePerKm,
@@ -2589,24 +2586,32 @@ async function handleDeliverySettingsSubmit(e) {
 
     localStorage.setItem('alphatails_delivery_settings', JSON.stringify(activeDeliverySettings));
 
-    // Also attempt saving to Supabase clinic_settings
-    if (typeof supabaseClient !== 'undefined') {
-        try {
-            await supabaseClient
-                .from('clinic_settings')
-                .upsert({
-                    setting_key: 'delivery_config',
-                    setting_value: activeDeliverySettings,
-                    updated_at: new Date().toISOString()
-                }, { onConflict: 'setting_key' });
-        } catch (e) {
-            console.warn('Supabase clinic_settings sync notice:', e);
+    let syncedToServer = false;
+    try {
+        const token = await getAdminAuthToken();
+        if (token) {
+            const res = await fetch('/api/delivery-config', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify(activeDeliverySettings)
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.ok) {
+                syncedToServer = true;
+            } else {
+                showAdminToast('Saved locally, but server sync failed: ' + (data.message || data.error || `HTTP ${res.status}`), 'error', 6000);
+            }
         }
+    } catch (err) {
+        console.warn('Delivery config /api/delivery-config sync notice:', err);
     }
 
     const noticeEl = document.getElementById('deliverySettingsNotice');
     if (noticeEl) {
-        noticeEl.innerHTML = `<span style="color: var(--primary-dark);"><i class="fa-solid fa-circle-check"></i> Delivery Pricing Saved! Rate: ₹${ratePerKm}/km, Min Fee: ₹${baseFee}</span>`;
+        noticeEl.innerHTML = `<span style="color: var(--primary-dark);"><i class="fa-solid fa-circle-check"></i> Delivery Pricing Saved${syncedToServer ? ' & Synced Live' : ''}! Rate: ₹${ratePerKm}/km, Min Fee: ₹${baseFee}</span>`;
         setTimeout(() => {
             if (noticeEl) noticeEl.innerHTML = '';
         }, 4000);
@@ -2654,12 +2659,12 @@ function adminUseCurrentLocation() {
 }
 
 function updateDeliverySimulation() {
-    const rate = parseFloat(document.getElementById('cfgRatePerKm')?.value) || activeDeliverySettings.ratePerKm || 15;
-    const baseFee = parseFloat(document.getElementById('cfgBaseFee')?.value) || activeDeliverySettings.baseFee || 40;
-    const freeThreshold = parseFloat(document.getElementById('cfgFreeThreshold')?.value) || activeDeliverySettings.freeThreshold || 0;
+    const rate = parseNonNegativeNum(document.getElementById('cfgRatePerKm')?.value, activeDeliverySettings.ratePerKm ?? 15);
+    const baseFee = parseNonNegativeNum(document.getElementById('cfgBaseFee')?.value, activeDeliverySettings.baseFee ?? 40);
+    const freeThreshold = parseNonNegativeNum(document.getElementById('cfgFreeThreshold')?.value, activeDeliverySettings.freeThreshold ?? 0);
 
-    const simKm = parseFloat(document.getElementById('simDistance')?.value) || 0;
-    const simSubtotal = parseFloat(document.getElementById('simSubtotal')?.value) || 0;
+    const simKm = parseNonNegativeNum(document.getElementById('simDistance')?.value, 0);
+    const simSubtotal = parseNonNegativeNum(document.getElementById('simSubtotal')?.value, 0);
 
     const feeEl = document.getElementById('simResultFee');
     const statusEl = document.getElementById('simResultStatus');

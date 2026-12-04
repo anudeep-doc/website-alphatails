@@ -210,6 +210,19 @@ function getDeliveryConfig() {
   return DEFAULT_DELIVERY_CONFIG;
 }
 
+async function syncDeliveryConfigFromServer() {
+  try {
+    const res = await fetch("/api/delivery-config", { cache: "no-store" });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ok && data.config) {
+      const merged = { ...DEFAULT_DELIVERY_CONFIG, ...data.config };
+      try { localStorage.setItem("alphatails_delivery_settings", JSON.stringify(merged)); } catch (_) {}
+      return merged;
+    }
+  } catch (_) {}
+  return getDeliveryConfig();
+}
+
 // Load Dispatch Locations
 function loadDispatchLocations() {
   try {
@@ -1394,6 +1407,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (typeof window.ensureSupabaseClient === "function") {
     await window.ensureSupabaseClient();
   }
+  await syncDeliveryConfigFromServer();
   loadDispatchLocations();
   const hasItems = loadCart();
   if (!hasItems) return;

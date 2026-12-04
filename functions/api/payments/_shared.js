@@ -49,7 +49,7 @@ export function getCashfreeConfig(env = {}) {
   };
 }
 
-export async function updateSupabaseOrderStatus(env, orderRef, paymentStatus = "Paid", orderStatus = "Processing") {
+export async function updateSupabaseOrderStatus(env, orderRef, paymentStatus = "Paid", orderStatus = "Processing", paidAmount = null) {
   const supabaseUrl = typeof env.SUPABASE_URL === "string" ? env.SUPABASE_URL.trim().replace(/\/+$/, "") : "";
   const serviceKey = typeof env.SUPABASE_SERVICE_ROLE_KEY === "string" ? env.SUPABASE_SERVICE_ROLE_KEY.trim() : "";
 
@@ -59,10 +59,15 @@ export async function updateSupabaseOrderStatus(env, orderRef, paymentStatus = "
   }
 
   try {
-    // Atomic idempotency guard via PostgREST filter: never overwrite Paid/Shipped/Delivered/Refunded orders
+    // Atomic idempotency + amount guard via PostgREST filter:
+    // never overwrite Paid/Shipped/Delivered/Refunded orders, and require total_amount <= paidAmount + 0.01 when paidAmount is provided
+    const amountFilter =
+      paymentStatus === "Paid" && paidAmount !== null && Number.isFinite(Number(paidAmount)) && Number(paidAmount) > 0
+        ? `&total_amount=lte.${Number(paidAmount) + 0.01}`
+        : "";
     const guardFilter =
       paymentStatus === "Paid" && orderStatus === "Processing"
-        ? "&payment_status=neq.Paid&order_status=not.in.(Shipped,Delivered,Refunded)"
+        ? `&payment_status=neq.Paid&order_status=not.in.(Shipped,Delivered,Refunded)${amountFilter}`
         : "";
 
     const patchRes = await fetch(

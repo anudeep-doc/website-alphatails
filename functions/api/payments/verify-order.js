@@ -53,7 +53,7 @@ async function verifyOrder(orderId, env) {
 
     const isPaid = cfData.order_status === "PAID";
     if (isPaid) {
-      await updateSupabaseOrderStatus(env, orderId, "Paid", "Processing");
+      await updateSupabaseOrderStatus(env, orderId, "Paid", "Processing", cfData.order_amount);
       await sendOrderSmsOnceForPaidOrder(env, orderId).catch(() => {});
     }
 

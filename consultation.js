@@ -251,6 +251,24 @@ async function handleBookingSubmit(e) {
     console.warn('localStorage consultation backup failed:', lsErr);
   }
 
+  // 3. Send WhatsApp Confirmation to Customer + Admin(s)
+  try {
+    await fetch('/api/send-booking-sms', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customerName: ownerName,
+        phone,
+        service: `Vet Consultation - ${service}`,
+        bookingDate: preferredDate,
+        bookingTime: '10:00 AM',
+        bookingId: consultRef
+      })
+    });
+  } catch (waErr) {
+    console.warn('Consultation WhatsApp dispatch notice:', waErr);
+  }
+
   try { localStorage.removeItem('alphatails_consult_draft'); } catch (_) {}
   closeBookingModal();
   showToast(`Doctor consultation booked successfully! (Ref: ${consultRef}). Our team will contact you shortly.`);

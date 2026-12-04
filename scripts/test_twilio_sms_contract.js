@@ -327,6 +327,54 @@ async function runWhatsAppContractSuite() {
       assert.strictEqual(data.ok, true);
       assert.strictEqual(data.token_hash, "magic_token_hash_xyz");
     });
+
+    console.log("\n[Group 6: Dual Customer + Admin WhatsApp Notifications]");
+    await test("Booking & Order confirmations notify both customer and all WHATSAPP_ADMIN_PHONES", async () => {
+      const sentTo = [];
+      globalThis.fetch = async (url, options = {}) => {
+        const body = JSON.parse(options.body || "{}");
+        sentTo.push(body.to);
+        return new Response(JSON.stringify({ messages: [{ id: `wamid.${sentTo.length}` }] }), { status: 200 });
+      };
+
+      const envWithAdmins = {
+        WHATSAPP_ACCESS_TOKEN: "EAAB_valid_token",
+        WHATSAPP_PHONE_NUMBER_ID: "1234567890",
+        WHATSAPP_ADMIN_PHONES: "9111111111, +919222222222"
+      };
+
+      const bookingRes = await bookingMod.onRequestPost({
+        request: makeJsonRequest("https://alphatails.in/api/send-booking-sms", {
+          customerName: "Anu",
+          phone: "9876543210",
+          service: "Deworming - Puppy",
+          bookingDate: "2026-12-10",
+          bookingTime: "11:00 AM"
+        }),
+        env: envWithAdmins
+      });
+      assert.strictEqual(bookingRes.status, 200);
+      const bookingData = await bookingRes.json();
+      assert.strictEqual(bookingData.adminNotified, 2);
+
+      const orderRes = await orderMod.sendOrderSms(envWithAdmins, {
+        orderId: "ORD-777888",
+        phone: "9876543210",
+        customerName: "Anu",
+        totalAmount: 999,
+        items: [{ name: "Puppy Food", qty: 1 }]
+      });
+      assert.strictEqual(orderRes.status, 200);
+      assert.strictEqual(orderRes.body.adminNotified, 2);
+      assert.deepStrictEqual(sentTo, [
+        "919876543210",
+        "919111111111",
+        "919222222222",
+        "919876543210",
+        "919111111111",
+        "919222222222"
+      ]);
+    });
   } finally {
     globalThis.fetch = originalFetch;
   }

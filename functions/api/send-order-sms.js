@@ -1,5 +1,5 @@
 import { createLogger } from "../_lib/logger.js";
-import { getWhatsAppConfig, normalizeWhatsAppPhone, sendWhatsAppTemplate } from "./_whatsapp.js";
+import { getWhatsAppConfig, normalizeWhatsAppPhone, notifyAdminWhatsApp, sendWhatsAppTemplate } from "./_whatsapp.js";
 
 export { getWhatsAppConfig, normalizeWhatsAppPhone };
 
@@ -115,13 +115,39 @@ export async function sendOrderSms(env, order, logger = null) {
   });
 
   if (result.body?.ok) {
+    const adminTemplateName =
+      typeof env?.WHATSAPP_ADMIN_ORDER_TEMPLATE === "string" && env.WHATSAPP_ADMIN_ORDER_TEMPLATE.trim()
+        ? env.WHATSAPP_ADMIN_ORDER_TEMPLATE.trim()
+        : templateName;
+
+    const adminCustomerLabel = `${params[0]} (${String(order?.phone || "").trim()})`.slice(0, 60);
+    const adminNotify = await notifyAdminWhatsApp({
+      env,
+      templateName: adminTemplateName,
+      languageCode: "en",
+      components: [
+        {
+          type: "body",
+          parameters: [
+            { type: "text", text: adminCustomerLabel },
+            { type: "text", text: params[1] },
+            { type: "text", text: params[2] },
+            { type: "text", text: params[3] },
+            { type: "text", text: params[4] }
+          ]
+        }
+      ],
+      logger
+    });
+
     return {
       status: 200,
       body: {
         ok: true,
         messageId: result.body.messageId,
         sid: result.body.messageId,
-        orderId: order.orderId
+        orderId: order.orderId,
+        adminNotified: adminNotify.sent
       }
     };
   }

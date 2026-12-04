@@ -196,3 +196,58 @@ export async function sendWhatsAppTemplate({
     };
   }
 }
+
+/**
+ * Parse comma/semicolon-separated admin WhatsApp numbers from env.WHATSAPP_ADMIN_PHONES
+ * (or single env.WHATSAPP_ADMIN_PHONE) and return deduplicated normalized numbers.
+ */
+export function getAdminWhatsAppPhones(env = {}) {
+  const raw = [env?.WHATSAPP_ADMIN_PHONES, env?.WHATSAPP_ADMIN_PHONE]
+    .filter((v) => typeof v === "string" && v.trim())
+    .join(",");
+  if (!raw) return [];
+
+  const seen = new Set();
+  const phones = [];
+  for (const part of raw.split(/[,;\n]+/)) {
+    const normalized = normalizeWhatsAppPhone(part.trim());
+    if (normalized && !seen.has(normalized)) {
+      seen.add(normalized);
+      phones.push(normalized);
+    }
+  }
+  return phones;
+}
+
+/**
+ * Best-effort fan-out of a WhatsApp template notification to all configured Admin numbers.
+ * Never throws or blocks the primary customer response.
+ */
+export async function notifyAdminWhatsApp({
+  env = {},
+  templateName,
+  languageCode = "en",
+  components = [],
+  logger = null
+}) {
+  const adminPhones = getAdminWhatsAppPhones(env);
+  if (adminPhones.length === 0) {
+    return { sent: 0, total: 0 };
+  }
+
+  const results = await Promise.allSettled(
+    adminPhones.map((adminPhone) =>
+      sendWhatsAppTemplate({
+        env,
+        to: adminPhone,
+        templateName,
+        languageCode,
+        components,
+        logger
+      })
+    )
+  );
+
+  const sent = results.filter((r) => r.status === "fulfilled" && r.value?.body?.ok).length;
+  return { sent, total: adminPhones.length };
+}

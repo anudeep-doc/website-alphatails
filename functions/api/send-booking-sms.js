@@ -1,5 +1,5 @@
 import { createLogger } from "../_lib/logger.js";
-import { getWhatsAppConfig, normalizeWhatsAppPhone, sendWhatsAppTemplate } from "./_whatsapp.js";
+import { getWhatsAppConfig, normalizeWhatsAppPhone, notifyAdminWhatsApp, sendWhatsAppTemplate } from "./_whatsapp.js";
 
 export { getWhatsAppConfig, normalizeWhatsAppPhone };
 
@@ -122,12 +122,36 @@ export async function onRequestPost(context) {
   });
 
   if (result.body?.ok) {
+    const adminTemplateName =
+      typeof env.WHATSAPP_ADMIN_BOOKING_TEMPLATE === "string" && env.WHATSAPP_ADMIN_BOOKING_TEMPLATE.trim()
+        ? env.WHATSAPP_ADMIN_BOOKING_TEMPLATE.trim()
+        : templateName;
+
+    const adminNotify = await notifyAdminWhatsApp({
+      env,
+      templateName: adminTemplateName,
+      languageCode: "en",
+      components: [
+        {
+          type: "body",
+          parameters: [
+            { type: "text", text: `${cleanName} (${phone})`.slice(0, 60) },
+            { type: "text", text: cleanService },
+            { type: "text", text: bookingDate },
+            { type: "text", text: cleanTime }
+          ]
+        }
+      ],
+      logger: log
+    });
+
     return jsonResponse(
       {
         ok: true,
         messageId: result.body.messageId,
         sid: result.body.messageId,
-        bookingId: authoritativeBookingId
+        bookingId: authoritativeBookingId,
+        adminNotified: adminNotify.sent
       },
       200
     );

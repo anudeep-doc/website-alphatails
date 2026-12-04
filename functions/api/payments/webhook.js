@@ -42,6 +42,19 @@ export async function computeCashfreeSignature(secretKey, timestamp, rawBody) {
   return btoa(binary);
 }
 
+const seenIdempotencyKeys = new Set();
+
+function trackIdempotencyKey(key) {
+  if (!key) return false;
+  if (seenIdempotencyKeys.has(key)) return true;
+  if (seenIdempotencyKeys.size >= 500) {
+    const first = seenIdempotencyKeys.values().next().value;
+    if (first !== undefined) seenIdempotencyKeys.delete(first);
+  }
+  seenIdempotencyKeys.add(key);
+  return false;
+}
+
 /**
  * GET / HEAD /api/payments/webhook — Reachability check for Cashfree Dashboard test pings.
  */
@@ -202,30 +215,53 @@ export async function onRequestPost(context) {
       `[CASHFREE_WEBHOOK] Verified event=${eventType} order=${orderId} status=${paymentStatus}`
     );
 
-    let synced = false;
-    if (
-      orderId &&
-      (paymentStatus === "SUCCESS" ||
-        paymentStatus === "PAID" ||
-        eventType.includes("SUCCESS") ||
-        eventType.includes("PAID"))
-    ) {
-      const syncRes = await updateSupabaseOrderStatus(env, orderId, "Paid", "Processing");
-      synced = syncRes.ok;
-      const smsPromise = sendOrderSmsOnceForPaidOrder(env, orderId).catch(() => {});
-      if (typeof context.waitUntil === "function") {
-        context.waitUntil(smsPromise);
-      } else {
-        await smsPromise;
+    const idempotencyKey = (request.headers.get("x-idempotency-header") || "").trim();
+    if (idempotencyKey && trackIdempotencyKey(idempotencyKey)) {
+      return jsonResponse(
+        {
+          ok: true,
+          success: true,
+          duplicate: true,
+          processed: true,
+          event: eventType,
+          order_id: orderId || null,
+          synced: false
+        },
+        200
+      );
+    }
+
+    const processEvent = async () => {
+      if (
+        orderId &&
+        (paymentStatus === "SUCCESS" ||
+          paymentStatus === "PAID" ||
+          eventType.includes("SUCCESS") ||
+          eventType.includes("PAID"))
+      ) {
+        const syncRes = await updateSupabaseOrderStatus(env, orderId, "Paid", "Processing");
+        await sendOrderSmsOnceForPaidOrder(env, orderId).catch(() => {});
+        return syncRes.ok;
       }
-    } else if (orderId && (eventType.includes("FAILED") || paymentStatus === "FAILED")) {
-      const syncRes = await updateSupabaseOrderStatus(env, orderId, "Failed", "Payment Failed");
-      synced = syncRes.ok;
-    } else if (orderId && (eventType.includes("DROPPED") || paymentStatus === "USER_DROPPED")) {
-      const syncRes = await updateSupabaseOrderStatus(env, orderId, "Dropped", "Payment Dropped");
-      synced = syncRes.ok;
-    } else if (refundData && eventType.includes("REFUND")) {
-      synced = await syncRefundWebhookStatus(env, refundData);
+      if (orderId && (eventType.includes("FAILED") || paymentStatus === "FAILED")) {
+        const syncRes = await updateSupabaseOrderStatus(env, orderId, "Failed", "Payment Failed");
+        return syncRes.ok;
+      }
+      if (orderId && (eventType.includes("DROPPED") || paymentStatus === "USER_DROPPED")) {
+        const syncRes = await updateSupabaseOrderStatus(env, orderId, "Dropped", "Payment Dropped");
+        return syncRes.ok;
+      }
+      if (refundData && eventType.includes("REFUND")) {
+        return syncRefundWebhookStatus(env, refundData);
+      }
+      return false;
+    };
+
+    let synced = false;
+    if (typeof context.waitUntil === "function") {
+      context.waitUntil(processEvent().catch((e) => log.error("WEBHOOK_ASYNC_ERROR", e.message)));
+    } else {
+      synced = await processEvent();
     }
 
     return jsonResponse(

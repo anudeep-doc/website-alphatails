@@ -319,6 +319,91 @@ async function run() {
       assert.strictEqual(data.synced, true);
       assert.strictEqual(supabasePatched, true);
     });
+
+    await test("Deduplicates repeated x-idempotency-header and handles FAILED / REFUND events", async () => {
+      const secret = "cf_webhook_secret_real";
+      const timestamp = "1733000100";
+      const patched = [];
+      global.fetch = async (url, opts) => {
+        patched.push({ url: String(url), method: opts.method, body: opts.body });
+        return new Response(null, { status: 204 });
+      };
+
+      const failedBody = JSON.stringify({
+        type: "PAYMENT_FAILED_WEBHOOK",
+        data: { order: { order_id: "ORD-FAIL-1" }, payment: { payment_status: "FAILED" } }
+      });
+      const failedSig = await webhookMod.computeCashfreeSignature(secret, timestamp, failedBody);
+
+      const res1 = await webhookMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/webhook", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-webhook-timestamp": timestamp,
+            "x-webhook-signature": failedSig,
+            "x-idempotency-header": "idem-key-001"
+          },
+          body: failedBody
+        }),
+        env: {
+          CASHFREE_APP_ID: "CF_APP",
+          CASHFREE_SECRET_KEY: secret,
+          SUPABASE_URL: "https://example.supabase.co",
+          SUPABASE_SERVICE_ROLE_KEY: "sb_service_key"
+        }
+      });
+      assert.strictEqual(res1.status, 200);
+      assert.strictEqual((await res1.json()).synced, true);
+
+      const resDup = await webhookMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/webhook", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-webhook-timestamp": timestamp,
+            "x-webhook-signature": failedSig,
+            "x-idempotency-header": "idem-key-001"
+          },
+          body: failedBody
+        }),
+        env: {
+          CASHFREE_APP_ID: "CF_APP",
+          CASHFREE_SECRET_KEY: secret,
+          SUPABASE_URL: "https://example.supabase.co",
+          SUPABASE_SERVICE_ROLE_KEY: "sb_service_key"
+        }
+      });
+      assert.strictEqual(resDup.status, 200);
+      assert.strictEqual((await resDup.json()).duplicate, true);
+      assert.strictEqual(patched.length, 1);
+
+      const refundBody = JSON.stringify({
+        type: "REFUND_STATUS_WEBHOOK",
+        data: { refund: { refund_id: "RFD-100", refund_status: "SUCCESS" } }
+      });
+      const refundSig = await webhookMod.computeCashfreeSignature(secret, timestamp, refundBody);
+      const resRef = await webhookMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/webhook", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-webhook-timestamp": timestamp,
+            "x-webhook-signature": refundSig
+          },
+          body: refundBody
+        }),
+        env: {
+          CASHFREE_APP_ID: "CF_APP",
+          CASHFREE_SECRET_KEY: secret,
+          SUPABASE_URL: "https://example.supabase.co",
+          SUPABASE_SERVICE_ROLE_KEY: "sb_service_key"
+        }
+      });
+      assert.strictEqual(resRef.status, 200);
+      assert.strictEqual((await resRef.json()).synced, true);
+      assert.ok(patched.some((p) => p.url.includes("/rest/v1/refunds?refund_ref=eq.RFD-100")));
+    });
   } finally {
     global.fetch = originalFetch;
   }

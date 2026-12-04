@@ -59,10 +59,10 @@ export async function updateSupabaseOrderStatus(env, orderRef, paymentStatus = "
   }
 
   try {
-    // Atomic idempotency guard via PostgREST filter: never regress Shipped/Delivered/Refunded orders
+    // Atomic idempotency guard via PostgREST filter: never overwrite Paid/Shipped/Delivered/Refunded orders
     const guardFilter =
       paymentStatus === "Paid" && orderStatus === "Processing"
-        ? "&order_status=not.in.(Shipped,Delivered,Refunded)"
+        ? "&payment_status=neq.Paid&order_status=not.in.(Shipped,Delivered,Refunded)"
         : "";
 
     const patchRes = await fetch(

@@ -212,11 +212,63 @@ async function run() {
       assert.strictEqual(res.status, 200);
       assert.strictEqual(sentAmount, 1240); // 600*2 + 40 baseFee
       assert.ok(insertedOrder, "Expected server-side shop_orders insert");
+      assert.notStrictEqual(insertedOrder.order_ref, "ORD-TAMPER", "order_id must be server-generated");
       assert.strictEqual(insertedOrder.total_amount, 1240);
       assert.strictEqual(insertedOrder.payment_status, "Pending");
       assert.strictEqual(insertedOrder.order_status, "Pending Payment");
-      assert.strictEqual(insertedOrder.raw_items_snapshot.cashfree_order_id, 111);
+      assert.strictEqual(insertedOrder.cashfree_order_id, "111");
+      assert.strictEqual(insertedOrder.order_sms_sent, false);
       assert.strictEqual(insertedOrder.items[0].price, 600);
+    });
+
+    await test("Does not return payment_session_id if shop_orders insert fails and rejects >50 items", async () => {
+      const env = {
+        CASHFREE_APP_ID: "CF_APP",
+        CASHFREE_SECRET_KEY: "CF_SEC",
+        CASHFREE_ENV: "sandbox",
+        SUPABASE_URL: "https://example.supabase.co",
+        SUPABASE_SERVICE_ROLE_KEY: "sb_service_key"
+      };
+      const tooMany = Array.from({ length: 51 }, (_, i) => ({ id: `p${i}`, qty: 1 }));
+      const res51 = await createOrderMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/create-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ order_id: "ORD-51", items: tooMany, customer_name: "Priya", customer_phone: "9876543210" })
+        }),
+        env
+      });
+      assert.strictEqual(res51.status, 400);
+      assert.strictEqual((await res51.json()).error, "TOO_MANY_ITEMS");
+
+      global.fetch = async (url, opts) => {
+        const u = String(url);
+        if (u.includes("/rest/v1/products")) {
+          return new Response(JSON.stringify([{ id: "p1", name: "Pet Food", price: 600, is_active: true }]), { status: 200 });
+        }
+        if (u.includes("/rest/v1/clinic_settings")) {
+          return new Response(JSON.stringify([]), { status: 200 });
+        }
+        if (u.includes("sandbox.cashfree.com/pg/orders")) {
+          return new Response(JSON.stringify({ cf_order_id: 999, order_id: "ORD-S", order_status: "ACTIVE", payment_session_id: "secret_sess_do_not_leak" }), { status: 200 });
+        }
+        if (u.includes("/rest/v1/shop_orders") && opts.method === "POST") {
+          return new Response("DB insert failed", { status: 500 });
+        }
+        throw new Error(`Unexpected fetch: ${u}`);
+      };
+      const resFail = await createOrderMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/create-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ order_id: "ORD-FAIL", items: [{ id: "p1", qty: 1 }], customer_name: "Priya", customer_phone: "9876543210" })
+        }),
+        env
+      });
+      assert.strictEqual(resFail.status, 502);
+      const failData = await resFail.json();
+      assert.strictEqual(failData.error, "ORDER_PERSIST_FAILED");
+      assert.strictEqual(failData.payment_session_id, undefined);
     });
 
     await test("Client code cannot insert shop_orders directly and RLS revokes anon/authenticated writes", async () => {
@@ -467,12 +519,14 @@ async function run() {
       const data = await res.json();
       assert.strictEqual(data.is_paid, true);
       assert.strictEqual(data.payment_status, "Paid");
-      assert.strictEqual(calls.length, 3);
+      assert.strictEqual(calls.length, 4);
       assert.strictEqual(calls[0].url, "https://api.cashfree.com/pg/orders/ORD-1003");
       assert.strictEqual(calls[1].method, "PATCH");
       assert(calls[1].url.includes("/rest/v1/shop_orders?order_ref=eq.ORD-1003"));
-      assert.strictEqual(calls[2].method, "GET");
-      assert(calls[2].url.includes("/rest/v1/shop_orders?order_ref=eq.ORD-1003"));
+      assert.strictEqual(calls[2].method, "PATCH");
+      assert(calls[2].url.includes("order_sms_sent=eq.false"));
+      assert.strictEqual(calls[3].method, "GET");
+      assert(calls[3].url.includes("/rest/v1/shop_orders?order_ref=eq.ORD-1003"));
     });
 
     // --- 4. webhook.js ---
@@ -834,6 +888,69 @@ async function run() {
       assert.strictEqual(res.status, 500);
       assert.strictEqual((await res.json()).error, "IDEMPOTENCY_CLAIM_FAILED");
       assert.strictEqual(capturedKey, "PAYMENT_SUCCESS_WEBHOOK:ORD-404-PROD:998877");
+    });
+
+    await test("Both webhook and verify-order succeed on already-Paid order (zero-row PATCH) and claim order_sms_sent once", async () => {
+      const secret = "cf_webhook_secret_real";
+      const ts = String(Date.now());
+      const orderId = "ORD-BOTH-PAID";
+      const rawBody = JSON.stringify({
+        type: "PAYMENT_SUCCESS_WEBHOOK",
+        data: { order: { order_id: orderId, order_status: "PAID" }, payment: { cf_payment_id: "556677", payment_status: "SUCCESS" } }
+      });
+      const sig = await webhookMod.computeCashfreeSignature(secret, ts, rawBody);
+
+      let smsClaimCount = 0;
+      global.fetch = async (url, opts) => {
+        const u = String(url);
+        if (u.includes("/rest/v1/webhook_events") && opts.method === "POST") {
+          return new Response(JSON.stringify([{ idempotency_key: "both-key" }]), { status: 201 });
+        }
+        if (u.includes("cashfree.com/pg/orders/")) {
+          return new Response(JSON.stringify({ cf_order_id: 556677, order_id: orderId, order_status: "PAID", order_amount: 999 }), { status: 200 });
+        }
+        if (u.includes("order_sms_sent=eq.false") && opts.method === "PATCH") {
+          smsClaimCount++;
+          // First caller claims? Return empty array simulating already Paid & SMS already sent
+          return new Response(JSON.stringify([]), { status: 200 });
+        }
+        if (u.includes("/rest/v1/shop_orders") && opts.method === "PATCH") {
+          // Zero-row PATCH when already Paid returns 204 No Content
+          return new Response(null, { status: 204 });
+        }
+        throw new Error(`Unexpected fetch: ${opts.method} ${u}`);
+      };
+
+      const env = {
+        CASHFREE_APP_ID: "CF_APP",
+        CASHFREE_SECRET_KEY: secret,
+        CASHFREE_ENV: "production",
+        SUPABASE_URL: "https://example.supabase.co",
+        SUPABASE_SERVICE_ROLE_KEY: "sb_service_key"
+      };
+
+      const whRes = await webhookMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/webhook", {
+          method: "POST",
+          headers: { "x-webhook-timestamp": ts, "x-webhook-signature": sig, "x-idempotency-header": "both-key" },
+          body: rawBody
+        }),
+        env
+      });
+      assert.strictEqual(whRes.status, 200);
+      assert.strictEqual((await whRes.json()).synced, true);
+
+      const voRes = await verifyOrderMod.onRequestPost({
+        request: new Request("https://alphatails.in/api/payments/verify-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ order_id: orderId })
+        }),
+        env
+      });
+      assert.strictEqual(voRes.status, 200);
+      assert.strictEqual((await voRes.json()).is_paid, true);
+      assert.strictEqual(smsClaimCount, 2);
     });
   } finally {
     global.fetch = originalFetch;

@@ -1056,12 +1056,13 @@ async function handlePlaceOrder() {
       });
 
       const orderCreateData = await orderCreateRes.json();
-      if (!orderCreateRes.ok || !orderCreateData.success) {
+      if (!orderCreateRes.ok || !orderCreateData.success || !orderCreateData.payment_session_id) {
         showAlert(orderCreateData.message || "Failed to initialize Cashfree payment. Please try again.");
         if (placeOrderBtn) placeOrderBtn.disabled = false;
         if (placeOrderBtnText) placeOrderBtnText.textContent = "Confirm & Place Order";
         return;
       }
+      if (orderCreateData.order_id) orderRef = orderCreateData.order_id;
 
       cashfreeMetadata = orderCreateData;
 

@@ -114,23 +114,52 @@ export async function sendOrderSmsOnceForPaidOrder(env, orderRef) {
   }
 
   try {
-    const fetchRes = await fetch(
-      `${supabaseUrl}/rest/v1/shop_orders?order_ref=eq.${encodeURIComponent(orderRef)}&select=order_ref,customer_name,phone,total_amount,items,raw_items_snapshot,created_at&limit=1`,
+    // Atomic conditional claim on order_sms_sent column so verify-order + webhook never double-send
+    let row = null;
+    const claimRes = await fetch(
+      `${supabaseUrl}/rest/v1/shop_orders?order_ref=eq.${encodeURIComponent(orderRef)}&order_sms_sent=eq.false`,
       {
-        method: "GET",
+        method: "PATCH",
         headers: {
           apikey: serviceKey,
-          Authorization: `Bearer ${serviceKey}`
-        }
+          Authorization: `Bearer ${serviceKey}`,
+          "Content-Type": "application/json",
+          Prefer: "return=representation"
+        },
+        body: JSON.stringify({ order_sms_sent: true })
       }
     );
 
-    if (!fetchRes || !fetchRes.ok) {
-      return { ok: false, skipped: true, reason: "ORDER_LOOKUP_FAILED" };
+    if (claimRes && claimRes.ok) {
+      const claimedRows = await claimRes.json().catch(() => null);
+      if (Array.isArray(claimedRows)) {
+        if (claimedRows.length === 0) {
+          return { ok: true, skipped: true, reason: "ALREADY_SENT" };
+        }
+        row = claimedRows[0];
+      }
     }
 
-    const rows = await fetchRes.json().catch(() => []);
-    const row = Array.isArray(rows) ? rows[0] : null;
+    if (!row) {
+      const fetchRes = await fetch(
+        `${supabaseUrl}/rest/v1/shop_orders?order_ref=eq.${encodeURIComponent(orderRef)}&select=order_ref,customer_name,phone,total_amount,items,raw_items_snapshot,created_at&limit=1`,
+        {
+          method: "GET",
+          headers: {
+            apikey: serviceKey,
+            Authorization: `Bearer ${serviceKey}`
+          }
+        }
+      );
+
+      if (!fetchRes || !fetchRes.ok) {
+        return { ok: false, skipped: true, reason: "ORDER_LOOKUP_FAILED" };
+      }
+
+      const rows = await fetchRes.json().catch(() => []);
+      row = Array.isArray(rows) ? rows[0] : null;
+    }
+
     if (!row || !row.phone) {
       return { ok: false, skipped: true, reason: "ORDER_OR_PHONE_NOT_FOUND" };
     }

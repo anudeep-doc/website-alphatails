@@ -89,6 +89,14 @@ async function computeAuthoritativeOrderAmount(body, env) {
 
   // 1. Cart items pricing
   if (Array.isArray(body.items) && body.items.length > 0) {
+    if (body.items.length > 50) {
+      return {
+        ok: false,
+        status: 400,
+        error: "TOO_MANY_ITEMS",
+        message: "Cart cannot contain more than 50 line items."
+      };
+    }
     const qtyById = new Map();
     for (const raw of body.items) {
       const id = String(raw?.id || "").trim();
@@ -155,7 +163,7 @@ async function computeAuthoritativeOrderAmount(body, env) {
       }
     } catch (_) {}
 
-    const cleanPin = String(body.pincode || "517501").replace(/\s+/g, "");
+    const cleanPin = String(body.pincode || "517501").replace(/\s+/g, "").slice(0, 12);
     const distKm = Math.max(0, Number(body.distanceKm) || 0);
     let deliveryFee = 0;
     if (cleanPin === "517501") {
@@ -292,6 +300,8 @@ export async function onRequestPost(context) {
   }
   if (pricing.usedServerPricing) {
     order_amount = pricing.amount;
+    const prefix = body.booking ? "AT-" : "ORD-";
+    order_id = `${prefix}${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`;
   }
 
   const customerId = `cust_${clean_phone}`;
@@ -386,6 +396,8 @@ export async function onRequestPost(context) {
           payment_method: "ONLINE",
           payment_status: "Pending",
           order_status: "Pending Payment",
+          cashfree_order_id: cfData.cf_order_id ? String(cfData.cf_order_id) : null,
+          order_sms_sent: false,
           items: pricing.serverCart.resolvedItems,
           raw_items_snapshot: {
             items: pricing.serverCart.resolvedItems,

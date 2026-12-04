@@ -850,6 +850,7 @@ async function handleFinalBooking(event) {
             if (!createRes.ok || !createData.payment_session_id) {
                 throw new Error(createData.message || 'Unable to initialize Cashfree payment session.');
             }
+            if (createData.order_id) bookingPayload.id = createData.order_id;
             if (typeof window.Cashfree !== 'function') {
                 throw new Error('Cashfree payment SDK failed to load. Please refresh and try again.');
             }

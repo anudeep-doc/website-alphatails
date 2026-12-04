@@ -1548,7 +1548,7 @@ async function handleOrderSubmit(e) {
       });
 
       const createData = await createRes.json();
-      if (!createRes.ok || !createData.success) {
+      if (!createRes.ok || !createData.success || !createData.payment_session_id) {
         alert(createData.message || "Failed to initialize online payment session.");
         if (submitBtn) {
           submitBtn.disabled = false;
@@ -1556,6 +1556,7 @@ async function handleOrderSubmit(e) {
         }
         return;
       }
+      if (createData.order_id) orderRef = createData.order_id;
 
       cashfreeMetadata = createData;
 

@@ -554,7 +554,7 @@
                             <label style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--navy); margin-bottom: 4px;">
                                 Delivery Rate Per Kilometer (₹ / km) <span style="color: var(--danger);">*</span>
                             </label>
-                            <input type="number" id="cfgRatePerKm" min="1" max="500" step="1" required class="modal-input" style="width: 100%; padding: 10px 12px; font-size: 0.95rem; border: 1.5px solid var(--border); border-radius: 8px;">
+                            <input type="number" id="cfgRatePerKm" min="0" max="500" step="1" required class="modal-input" style="width: 100%; padding: 10px 12px; font-size: 0.95rem; border: 1.5px solid var(--border); border-radius: 8px;">
                             <small style="color: var(--text-muted); font-size: 0.75rem;">Customer distance is multiplied by this rate (e.g. 10 km × ₹15 = ₹150).</small>
                         </div>
 
@@ -1067,7 +1067,7 @@
 
     <!-- Supabase Connection & Admin Script -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="auth.js?v=20261204b"></script>
-    <script src="admin.js?v=20261204b"></script>
+    <script src="auth.js?v=20261204c"></script>
+    <script src="admin.js?v=20261204c"></script>
 </body>
 </html>

@@ -202,8 +202,18 @@ async function computeAuthoritativeOrderAmount(body, env, authUserId = null) {
     }
     const services = await svcRes.json().catch(() => []);
     const list = Array.isArray(services) ? services : [];
+    const normSvc = (str) => String(str || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const svcNorm = normSvc(svcName);
     const matched =
       list.find((s) => svcName && String(s.name || "").toLowerCase() === svcName) ||
+      list.find((s) => {
+        const nNorm = normSvc(s.name);
+        const catNorm = normSvc(s.category);
+        return svcNorm && (
+          svcNorm === nNorm ||
+          svcNorm === `${catNorm} ${nNorm}`.trim()
+        );
+      }) ||
       list.find((s) => {
         const n = String(s.name || "").toLowerCase();
         if (svcName.includes("deworming")) {

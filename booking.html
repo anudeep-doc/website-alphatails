@@ -156,9 +156,23 @@
 
             <!-- CATEGORY SELECTION -->
             <div class="space-y-4">
-                <h3 class="text-sm font-extrabold uppercase tracking-wider text-slate-500">
-                    Step 1: Choose Service Category
-                </h3>
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <h3 class="text-sm font-extrabold uppercase tracking-wider text-slate-500">
+                        Step 1: Choose Service Category
+                    </h3>
+                    <div class="relative w-full sm:w-80">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        <input
+                            type="text"
+                            id="serviceSearchInput"
+                            placeholder="Search service or test (e.g. CBC, Kitten, Teddy)..."
+                            class="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#0f766e] focus:outline-none text-xs font-medium text-[#023047]"
+                        />
+                        <button type="button" id="clearServiceSearchBtn" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs" aria-label="Clear search">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                </div>
 
                 <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 sm:gap-4">
                     <button type="button" data-category="Deworming" class="category-btn p-3 rounded-2xl border-2 border-slate-100 hover:border-[#0f766e] text-center transition group bg-slate-50/50">
@@ -167,10 +181,10 @@
                         <span class="text-[10px] text-slate-500">From ₹149/-</span>
                     </button>
 
-                    <button type="button" data-category="Tick Treatment" class="category-btn p-3 rounded-2xl border-2 border-slate-100 hover:border-[#0f766e] text-center transition group bg-slate-50/50">
-                        <i class="fa-solid fa-bug text-xl text-red-600 mb-1.5 group-hover:scale-110 transition"></i>
-                        <h4 class="font-bold text-xs text-[#023047]">De-tick</h4>
-                        <span class="text-[10px] text-slate-500">From ₹350/-</span>
+                    <button type="button" data-category="Diagnostics" class="category-btn p-3 rounded-2xl border-2 border-slate-100 hover:border-[#0f766e] text-center transition group bg-slate-50/50">
+                        <i class="fa-solid fa-microscope text-xl text-emerald-600 mb-1.5 group-hover:scale-110 transition"></i>
+                        <h4 class="font-bold text-xs text-[#023047]">Diagnostics</h4>
+                        <span id="diagnosticsMinPriceLabel" class="text-[10px] text-slate-500">From ₹350/-</span>
                     </button>
 
                     <button type="button" data-category="Vaccination" class="category-btn p-3 rounded-2xl border-2 border-slate-100 hover:border-[#0f766e] text-center transition group bg-slate-50/50">

@@ -183,7 +183,7 @@
                                     <option value="ALL">All Services (Entire Clinic)</option>
                                     <option value="Grooming">Grooming</option>
                                     <option value="Deworming">Deworming</option>
-                                    <option value="Tick Treatment">De-tick / Tick Treatment</option>
+                                    <option value="Diagnostics">Diagnostics</option>
                                     <option value="Vaccination">Vaccination</option>
                                     <option value="Bathing & Drying">Bathing &amp; Drying</option>
                                     <option value="Premium & Medicated Bathing">Premium &amp; Medicated Bathing</option>
@@ -466,7 +466,25 @@
         <section id="services-tab" class="tab-section">
             <div class="section-header">
                 <h2>Clinic & Grooming Service Pricing</h2>
-                <p>Set standard rates for clinic visits, grooming sessions, baths, and vaccinations. Updated rates reflect on customer booking screens.</p>
+                <p>Set standard rates for diagnostics, deworming, grooming sessions, baths, boarding, and vaccinations. Updated rates reflect on customer booking screens.</p>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 16px;">
+                <div style="display: flex; flex-wrap: wrap; gap: 10px; flex: 1; min-width: 240px;">
+                    <input type="text" id="services-search-input" placeholder="Search service name, category, or test (e.g. CBC, Kitten, Teddy)..." style="flex: 1; min-width: 220px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; font-size: 0.9rem;">
+                    <select id="services-category-filter" style="padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; font-size: 0.9rem; background: #fff;">
+                        <option value="ALL">All Categories</option>
+                        <option value="Diagnostics">Diagnostics</option>
+                        <option value="Deworming">Deworming</option>
+                        <option value="Vaccination">Vaccination</option>
+                        <option value="Grooming">Grooming</option>
+                        <option value="Bathing & Drying">Bathing &amp; Drying</option>
+                        <option value="Premium & Medicated Bathing">Premium &amp; Medicated Bathing</option>
+                        <option value="Spa">Spa</option>
+                        <option value="Boarding">Boarding</option>
+                        <option value="Vet at Home">Vet at Home</option>
+                    </select>
+                </div>
+                <span id="services-count-label" style="font-size: 0.85rem; font-weight: 600; color: var(--text-muted);">Loading services...</span>
             </div>
             <div class="table-container">
                 <table>

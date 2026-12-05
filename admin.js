@@ -177,6 +177,15 @@ function attachAdminEventListeners() {
     }
 
     // 6. Delegated Actions on Services Table
+    const servicesSearchInput = document.getElementById('services-search-input');
+    if (servicesSearchInput) {
+        servicesSearchInput.addEventListener('input', () => renderServicesTable());
+    }
+    const servicesCategoryFilter = document.getElementById('services-category-filter');
+    if (servicesCategoryFilter) {
+        servicesCategoryFilter.addEventListener('change', () => renderServicesTable());
+    }
+
     const servicesTableBody = document.getElementById('services-table-body');
     if (servicesTableBody) {
         servicesTableBody.addEventListener('click', (e) => {
@@ -1668,14 +1677,30 @@ async function loadServices() {
 
 function renderServicesTable() {
     const tbody = document.getElementById('services-table-body');
+    const countLabel = document.getElementById('services-count-label');
+    const searchVal = (document.getElementById('services-search-input')?.value || '').trim().toLowerCase();
+    const catVal = (document.getElementById('services-category-filter')?.value || 'ALL').trim().toLowerCase();
     tbody.innerHTML = '';
 
-    if (liveServices.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 24px;">No services found in database.</td></tr>`;
+    const activeServices = (liveServices || []).filter(s => s.is_active !== false);
+    const filtered = activeServices.filter(srv => {
+        const srvCat = String(srv.category || 'General').toLowerCase();
+        if (catVal !== 'all' && srvCat !== catVal) return false;
+        if (!searchVal) return true;
+        const haystack = `${srv.category || ''} ${srv.name || ''} ${srv.description || ''}`.toLowerCase();
+        return searchVal.split(/\s+/).filter(Boolean).every(t => haystack.includes(t));
+    });
+
+    if (countLabel) {
+        countLabel.textContent = `Showing ${filtered.length} of ${activeServices.length} services`;
+    }
+
+    if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 24px;">No matching services found.</td></tr>`;
         return;
     }
 
-    liveServices.forEach(srv => {
+    filtered.forEach(srv => {
         const tr = document.createElement('tr');
         tr.innerHTML = `
             <td><span class="badge confirmed">${srv.category || 'General'}</span></td>

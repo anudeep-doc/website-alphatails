@@ -234,7 +234,16 @@ async function computeAuthoritativeOrderAmount(body, env, authUserId = null) {
     const matchedCategory = String(matched.category || "").trim();
     const isBoarding = svcName.includes("boarding") || matchedCategory.toLowerCase() === "boarding";
     const serviceCategory = isBoarding ? "Boarding" : (matchedCategory || "Grooming");
-    const fullPrice = Math.round(unitPrice * (isBoarding ? days : 1) * 100) / 100;
+    const visitMode = String(body.booking.visitMode || "at_clinic").trim().toLowerCase();
+    let homeVisitAddon = 0;
+    if (visitMode === "at_home" && (serviceCategory.toLowerCase() === "vaccination" || serviceCategory.toLowerCase() === "deworming")) {
+      const homeRow = list.find((s) =>
+        String(s.category || "").toLowerCase() === "vet at home" ||
+        String(s.name || "").toLowerCase().includes("vet at home")
+      );
+      homeVisitAddon = Number(homeRow?.price ?? homeRow?.base_price) || 0;
+    }
+    const fullPrice = Math.round((unitPrice * (isBoarding ? days : 1) + homeVisitAddon) * 100) / 100;
     const payable = paymentMode === "clinic_advance" ? (fullPrice > 0 ? Math.min(100, fullPrice) : 100) : fullPrice;
 
     if (payable <= 0) {

@@ -59,7 +59,13 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // 4. Modal Triggers via Data Attributes
+  // 4. Sync Admin-configured Home Visit Fee from Supabase & attach Visit Mode listeners
+  syncConsultHomeVisitFee();
+  document.querySelectorAll('input[name="consultVisitMode"]').forEach(r => {
+    r.addEventListener('change', refreshConsultTotalPrice);
+  });
+
+  // 4b. Modal Triggers via Data Attributes
   document.querySelectorAll('[data-consult-service]').forEach(el => {
     el.addEventListener('click', () => {
       const service = el.getAttribute('data-consult-service');
@@ -102,14 +108,69 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
+let consultHomeVisitFee = 399;
+let consultBasePrice = 0;
+
+async function syncConsultHomeVisitFee() {
+  try {
+    const sb = (typeof window.ensureSupabaseClient === 'function' ? await window.ensureSupabaseClient() : null) ||
+      (typeof getSupabase === 'function' ? getSupabase() : null) ||
+      window.supabaseClient;
+    if (!sb) return;
+    const { data, error } = await sb.from('services').select('*').eq('is_active', true);
+    if (error || !Array.isArray(data)) return;
+    const homeSrv = data.find(s =>
+      String(s.category || '').toLowerCase() === 'vet at home' ||
+      String(s.name || '').toLowerCase().includes('vet at home')
+    );
+    const fee = Number(homeSrv?.price ?? homeSrv?.base_price);
+    if (fee > 0) {
+      consultHomeVisitFee = fee;
+      const lbl = document.getElementById('consultHomeFeeLabel');
+      if (lbl) lbl.textContent = `+ ₹${fee}/-`;
+      const homeCardFee = document.querySelector('[data-consult-service="Consulting - Vet At Home Visit"] .price-tag');
+      if (homeCardFee) homeCardFee.textContent = `₹${fee}/-`;
+      const homeCard = document.querySelector('[data-consult-service="Consulting - Vet At Home Visit"]');
+      if (homeCard) homeCard.setAttribute('data-consult-fee', String(fee));
+      refreshConsultTotalPrice();
+    }
+  } catch (_) {}
+}
+
+function getConsultVisitMode() {
+  const sec = document.getElementById('consultVisitLocationSection');
+  if (!sec || sec.classList.contains('hidden')) return 'at_clinic';
+  return document.querySelector('input[name="consultVisitMode"]:checked')?.value === 'at_home' ? 'at_home' : 'at_clinic';
+}
+
+function refreshConsultTotalPrice() {
+  const priceDisplay = document.getElementById('selectedPrice');
+  if (!priceDisplay) return;
+  const mode = getConsultVisitMode();
+  const total = consultBasePrice + (mode === 'at_home' ? consultHomeVisitFee : 0);
+  priceDisplay.textContent = '₹' + total + '/-';
+}
+
 // Open Appointment Booking Modal
 function openBookingModal(serviceName, price) {
   const modal = document.getElementById('bookingModal');
   const serviceInput = document.getElementById('selectedService');
-  const priceDisplay = document.getElementById('selectedPrice');
+  const visitSec = document.getElementById('consultVisitLocationSection');
+  const isDedicatedHomeVisit = String(serviceName || '').toLowerCase().includes('vet at home');
+
+  consultBasePrice = Number(price) || (isDedicatedHomeVisit ? consultHomeVisitFee : 299);
+  if (isDedicatedHomeVisit) consultBasePrice = consultHomeVisitFee;
 
   if (serviceInput) serviceInput.value = serviceName;
-  if (priceDisplay) priceDisplay.textContent = '₹' + price + '/-';
+  if (visitSec) {
+    visitSec.classList.toggle('hidden', isDedicatedHomeVisit);
+    const clinicRadio = document.querySelector('input[name="consultVisitMode"][value="at_clinic"]');
+    if (clinicRadio) clinicRadio.checked = true;
+  }
+  const lbl = document.getElementById('consultHomeFeeLabel');
+  if (lbl) lbl.textContent = `+ ₹${consultHomeVisitFee}/-`;
+  refreshConsultTotalPrice();
+
   if (modal) {
     modal.classList.remove('hidden');
     modal.classList.add('flex');
@@ -205,6 +266,11 @@ async function handleBookingSubmit(e) {
     }
   } catch (_) {}
 
+  const visitMode = getConsultVisitMode();
+  const isDedicatedHome = service.toLowerCase().includes('vet at home');
+  const effectiveMode = (visitMode === 'at_home' || isDedicatedHome) ? 'Home Visit' : 'Clinic Visit';
+  const totalFee = consultBasePrice + (visitMode === 'at_home' ? consultHomeVisitFee : 0);
+
   let serverConsultation = null;
   try {
     const headers = { 'Content-Type': 'application/json' };
@@ -217,10 +283,10 @@ async function handleBookingSubmit(e) {
         phone,
         pet_name: 'Pet',
         doctor_name: service,
-        consultation_mode: 'Clinic Visit',
+        consultation_mode: effectiveMode,
         preferred_date: preferredDate,
         preferred_time: '10:00 AM',
-        symptoms: service
+        symptoms: `${service} (${effectiveMode} — ₹${totalFee})`
       })
     });
     const apiData = await apiRes.json().catch(() => ({}));

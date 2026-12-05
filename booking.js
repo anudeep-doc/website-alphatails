@@ -746,17 +746,59 @@ function syncDewormingSelection() {
     const label = matched ? `${subCatKey} (${matched.name})` : `${subCatKey} (${stage === 'adult' ? 'Adult' : (petType === 'Cat' ? 'Kitten' : 'Puppy')})`;
     const price = matched ? Number(matched.price) : (stage === 'adult' ? 199 : 149);
 
+    window.__baseSelectedPrice = price;
     if (serviceEl) serviceEl.value = label;
-    if (priceEl) priceEl.innerText = `₹${price.toLocaleString('en-IN')}/-`;
+    refreshSelectedServiceTotalPrice();
+}
+
+function getAdminHomeVisitFee() {
+    const list = Array.isArray(packageData['Vet at Home']) ? packageData['Vet at Home'] : [];
+    const first = list[0];
+    return first && Number(first.price) > 0 ? Number(first.price) : 399;
+}
+
+function getSelectedVisitMode() {
+    const visitSection = document.getElementById('visitLocationSection');
+    if (!visitSection || visitSection.classList.contains('hidden')) return 'at_clinic';
+    return document.querySelector('input[name="visitLocationMode"]:checked')?.value === 'at_home' ? 'at_home' : 'at_clinic';
+}
+
+function refreshSelectedServiceTotalPrice() {
+    const basePrice = Number(window.__baseSelectedPrice) || 0;
+    const homeFee = getAdminHomeVisitFee();
+    const visitHomeFeeLabel = document.getElementById('visitHomeFeeLabel');
+    if (visitHomeFeeLabel) visitHomeFeeLabel.textContent = `+ ₹${homeFee}/-`;
+
+    const mode = getSelectedVisitMode();
+    const total = basePrice + (mode === 'at_home' ? homeFee : 0);
+    const priceEl = document.getElementById('finalSelectedPrice');
+    if (priceEl) priceEl.innerText = `₹${total}/-`;
     updateBookingPaymentSummary();
 }
 
 function selectPackage(serviceName, price) {
     const isBoarding = (window.__activeBookingCategory === 'Boarding') || serviceName.toLowerCase().includes('boarding');
     const isDeworming = (window.__activeBookingCategory === 'Deworming') || serviceName.toLowerCase().includes('deworming');
+    const isVaccination = (window.__activeBookingCategory === 'Vaccination') || serviceName.toLowerCase().includes('vaccination');
+    const showVisitLocation = isDeworming || isVaccination;
+
+    window.__baseSelectedPrice = Number(price) || 0;
     document.getElementById('finalSelectedService').value = serviceName;
-    document.getElementById('finalSelectedPrice').innerText = `₹${price}/-`;
     document.getElementById('appointmentFormSection').classList.remove('hidden');
+
+    const visitSection = document.getElementById('visitLocationSection');
+    if (visitSection) {
+        visitSection.classList.toggle('hidden', !showVisitLocation);
+        const clinicRadio = document.querySelector('input[name="visitLocationMode"][value="at_clinic"]');
+        if (clinicRadio) clinicRadio.checked = true;
+    }
+    if (!window.__visitLocationListenersAttached) {
+        window.__visitLocationListenersAttached = true;
+        document.querySelectorAll('input[name="visitLocationMode"]').forEach(r => {
+            r.addEventListener('change', refreshSelectedServiceTotalPrice);
+        });
+    }
+    refreshSelectedServiceTotalPrice();
 
     const stdDateEl = document.getElementById('standardDateContainer');
     const timeContEl = document.getElementById('timeSelectionContainer');
@@ -1043,12 +1085,15 @@ async function handleFinalBooking(event) {
                     order_amount: payableAmount,
                     booking: {
                         serviceName: service,
+                        visitMode: getSelectedVisitMode(),
                         paymentMode: payInfo.mode,
                         days: isBoarding ? recalculateBoardingPrice().days : 1,
                         appointment_date: date,
                         appointment_time: time,
                         pet_name: petName || 'Pet',
-                        notes: notes
+                        notes: getSelectedVisitMode() === 'at_home'
+                            ? `${notes ? notes + ' | ' : ''}Visit Mode: At Home (+₹${getAdminHomeVisitFee()})`
+                            : notes
                     },
                     customer_name: customerName,
                     customer_phone: phone,

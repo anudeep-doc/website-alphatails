@@ -345,6 +345,29 @@
                         />
                     </div>
 
+                    <!-- VISIT LOCATION (At Clinic vs At Home — Shown for Vaccination & Deworming) -->
+                    <div id="visitLocationSection" class="hidden space-y-2.5 p-4 rounded-2xl bg-sky-50/50 border border-sky-100">
+                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-[#023047]">
+                            <i class="fa-solid fa-location-dot mr-1.5 text-sky-600"></i> Where would you like this service?
+                        </h4>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <label class="flex items-center justify-between p-3 rounded-xl border border-slate-200 bg-white cursor-pointer hover:border-[#0f766e] transition">
+                                <span class="flex items-center gap-2 text-xs font-bold text-[#023047]">
+                                    <input type="radio" name="visitLocationMode" value="at_clinic" checked class="accent-[#0f766e]">
+                                    At Clinic
+                                </span>
+                                <span class="text-xs font-extrabold text-emerald-700">+ ₹0</span>
+                            </label>
+                            <label class="flex items-center justify-between p-3 rounded-xl border border-slate-200 bg-white cursor-pointer hover:border-[#0f766e] transition">
+                                <span class="flex items-center gap-2 text-xs font-bold text-[#023047]">
+                                    <input type="radio" name="visitLocationMode" value="at_home" class="accent-[#0f766e]">
+                                    At Home
+                                </span>
+                                <span id="visitHomeFeeLabel" class="text-xs font-extrabold text-amber-700">+ ₹399/-</span>
+                            </label>
+                        </div>
+                    </div>
+
                     <!-- DEWORMING PET & STAGE DETAILS (Shown when Deworming is selected) -->
                     <div id="dewormingFieldsSection" class="hidden space-y-3 p-4 rounded-2xl bg-teal-50/50 border border-teal-100">
                         <h4 class="text-xs font-extrabold uppercase tracking-wider text-[#023047]">

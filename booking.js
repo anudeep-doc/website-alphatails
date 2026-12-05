@@ -987,9 +987,13 @@ async function handleFinalBooking(event) {
             const slotData = await slotRes.json().catch(() => ({}));
             if (slotRes.ok && slotData.ok) {
                 const activeBlocks = slotData.blocks || [];
-                const existingBooked = slotData.bookedTimes || [];
-                const normTime = normalizeSlotKey(time);
                 const activeCat = window.__activeBookingCategory || '';
+                const existingBooked = activeCat === 'Vaccination'
+                    ? (slotData.bookedVaccinationTimes || [])
+                    : (activeCat === 'Grooming' && Array.isArray(slotData.bookedGroomingTimes)
+                        ? slotData.bookedGroomingTimes
+                        : (slotData.bookedTimes || []));
+                const normTime = normalizeSlotKey(time);
                 const blockedMatch = activeBlocks.find(b => {
                     const cat = normalizeSlotKey(b.service_category || 'ALL');
                     const catMatches = !cat || cat === 'ALL' || !activeCat || cat === normalizeSlotKey(activeCat);

@@ -329,6 +329,18 @@
                                 style="text-align: center; color: var(--text-muted); padding: 12px; font-size: 0.85rem;">
                                 Loading vaccination slots...</div>
                         </div>
+                        <div style="margin-top: 14px; padding: 12px; border-radius: 10px; background: #f0f9ff; border: 1px solid #bae6fd;">
+                            <label for="admin-home-visit-advance" style="display: block; font-size: 0.8rem; font-weight: 700; color: #0369a1; margin-bottom: 6px;">
+                                <i class="fa-solid fa-house-medical mr-1"></i> Home Visit Slot Confirmation Advance (₹)
+                            </label>
+                            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                <input type="number" id="admin-home-visit-advance" min="0" step="1" value="100"
+                                    style="width: 130px; padding: 7px 10px; border: 1px solid #7dd3fc; border-radius: 8px; font-size: 0.9rem; font-weight: 700; color: #023047; background: #fff;">
+                                <span style="font-size: 0.75rem; color: #0c4a6e;">
+                                    Applies to <strong>At Home</strong> bookings for Vaccination, Deworming &amp; Consultation (Pay Balance at Home).
+                                </span>
+                            </div>
+                        </div>
                         <div style="margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap;">
                             <button type="button" id="saveVaccinationSlotsConfigBtn" class="btn-primary"
                                 style="flex: 1;">

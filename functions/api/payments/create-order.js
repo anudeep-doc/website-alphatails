@@ -244,7 +244,21 @@ async function computeAuthoritativeOrderAmount(body, env, authUserId = null) {
       homeVisitAddon = Number(homeRow?.price ?? homeRow?.base_price) || 0;
     }
     const fullPrice = Math.round((unitPrice * (isBoarding ? days : 1) + homeVisitAddon) * 100) / 100;
-    const payable = paymentMode === "clinic_advance" ? (fullPrice > 0 ? Math.min(100, fullPrice) : 100) : fullPrice;
+    let advanceAmount = 100;
+    if (paymentMode === "clinic_advance" && visitMode === "at_home" && (serviceCategory.toLowerCase() === "vaccination" || serviceCategory.toLowerCase() === "deworming")) {
+      try {
+        const advRes = await fetch(
+          `${supabaseUrl}/rest/v1/clinic_settings?setting_key=eq.home_visit_advance&select=setting_value&limit=1`,
+          { method: "GET", headers: sbHeaders }
+        );
+        if (advRes.ok) {
+          const advRows = await advRes.json().catch(() => []);
+          const parsedAdv = Number(advRows?.[0]?.setting_value?.amount);
+          if (Number.isFinite(parsedAdv) && parsedAdv >= 0) advanceAmount = parsedAdv;
+        }
+      } catch (_) {}
+    }
+    const payable = paymentMode === "clinic_advance" ? (fullPrice > 0 ? Math.min(advanceAmount, fullPrice) : advanceAmount) : fullPrice;
 
     if (payable <= 0) {
       return { ok: false, status: 400, error: "INVALID_BOOKING_AMOUNT", message: "Computed booking amount must be > 0." };

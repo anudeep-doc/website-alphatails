@@ -109,31 +109,41 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 let consultHomeVisitFee = 399;
+let consultHomeVisitAdvance = 100;
 let consultBasePrice = 0;
 
 async function syncConsultHomeVisitFee() {
   try {
+    const slotRes = await fetch('/api/slots', { cache: 'no-store' });
+    const slotData = await slotRes.json().catch(() => ({}));
+    if (slotRes.ok && slotData.ok && slotData.homeVisitAdvance !== undefined) {
+      const adv = Number(slotData.homeVisitAdvance);
+      if (Number.isFinite(adv) && adv >= 0) consultHomeVisitAdvance = adv;
+    }
+  } catch (_) {}
+  try {
     const sb = (typeof window.ensureSupabaseClient === 'function' ? await window.ensureSupabaseClient() : null) ||
       (typeof getSupabase === 'function' ? getSupabase() : null) ||
       window.supabaseClient;
-    if (!sb) return;
+    if (!sb) { refreshConsultTotalPrice(); return; }
     const { data, error } = await sb.from('services').select('*').eq('is_active', true);
-    if (error || !Array.isArray(data)) return;
-    const homeSrv = data.find(s =>
-      String(s.category || '').toLowerCase() === 'vet at home' ||
-      String(s.name || '').toLowerCase().includes('vet at home')
-    );
-    const fee = Number(homeSrv?.price ?? homeSrv?.base_price);
-    if (fee > 0) {
-      consultHomeVisitFee = fee;
-      const lbl = document.getElementById('consultHomeFeeLabel');
-      if (lbl) lbl.textContent = `+ ₹${fee}/-`;
-      const homeCardFee = document.querySelector('[data-consult-service="Consulting - Vet At Home Visit"] .price-tag');
-      if (homeCardFee) homeCardFee.textContent = `₹${fee}/-`;
-      const homeCard = document.querySelector('[data-consult-service="Consulting - Vet At Home Visit"]');
-      if (homeCard) homeCard.setAttribute('data-consult-fee', String(fee));
-      refreshConsultTotalPrice();
+    if (!error && Array.isArray(data)) {
+      const homeSrv = data.find(s =>
+        String(s.category || '').toLowerCase() === 'vet at home' ||
+        String(s.name || '').toLowerCase().includes('vet at home')
+      );
+      const fee = Number(homeSrv?.price ?? homeSrv?.base_price);
+      if (fee > 0) {
+        consultHomeVisitFee = fee;
+        const lbl = document.getElementById('consultHomeFeeLabel');
+        if (lbl) lbl.textContent = `+ ₹${fee}/-`;
+        const homeCardFee = document.querySelector('[data-consult-service="Consulting - Vet At Home Visit"] .price-tag');
+        if (homeCardFee) homeCardFee.textContent = `₹${fee}/-`;
+        const homeCard = document.querySelector('[data-consult-service="Consulting - Vet At Home Visit"]');
+        if (homeCard) homeCard.setAttribute('data-consult-fee', String(fee));
+      }
     }
+    refreshConsultTotalPrice();
   } catch (_) {}
 }
 
@@ -145,10 +155,19 @@ function getConsultVisitMode() {
 
 function refreshConsultTotalPrice() {
   const priceDisplay = document.getElementById('selectedPrice');
-  if (!priceDisplay) return;
+  const advSummary = document.getElementById('consultHomeAdvanceSummary');
   const mode = getConsultVisitMode();
   const total = consultBasePrice + (mode === 'at_home' ? consultHomeVisitFee : 0);
-  priceDisplay.textContent = '₹' + total + '/-';
+  if (priceDisplay) priceDisplay.textContent = '₹' + total + '/-';
+  if (advSummary) {
+    const showAdv = mode === 'at_home';
+    advSummary.classList.toggle('hidden', !showAdv);
+    if (showAdv) {
+      const adv = Math.min(consultHomeVisitAdvance, total);
+      const bal = Math.max(0, total - adv);
+      advSummary.textContent = `Pay at Home • Slot Confirmation Advance: ₹${adv}/- (Balance ₹${bal}/- Pay at Home)`;
+    }
+  }
 }
 
 // Open Appointment Booking Modal
@@ -270,6 +289,8 @@ async function handleBookingSubmit(e) {
   const isDedicatedHome = service.toLowerCase().includes('vet at home');
   const effectiveMode = (visitMode === 'at_home' || isDedicatedHome) ? 'Home Visit' : 'Clinic Visit';
   const totalFee = consultBasePrice + (visitMode === 'at_home' ? consultHomeVisitFee : 0);
+  const adv = (visitMode === 'at_home' || isDedicatedHome) ? Math.min(consultHomeVisitAdvance, totalFee) : 0;
+  const bal = Math.max(0, totalFee - adv);
 
   let serverConsultation = null;
   try {
@@ -286,7 +307,9 @@ async function handleBookingSubmit(e) {
         consultation_mode: effectiveMode,
         preferred_date: preferredDate,
         preferred_time: '10:00 AM',
-        symptoms: `${service} (${effectiveMode} — ₹${totalFee})`
+        symptoms: effectiveMode === 'Home Visit'
+          ? `${service} (Home Visit — Advance ₹${adv} | Balance ₹${bal} Pay at Home)`
+          : `${service} (Clinic Visit — ₹${totalFee})`
       })
     });
     const apiData = await apiRes.json().catch(() => ({}));

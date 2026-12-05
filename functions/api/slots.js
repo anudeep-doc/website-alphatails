@@ -60,7 +60,8 @@ export async function onRequestGet(context) {
     const requests = [
       sbFetch(cfg, "grooming_slots?select=id,slot_time,slot_label,is_active,sort_order&order=sort_order.asc"),
       sbFetch(cfg, blocksPath),
-      sbFetch(cfg, "clinic_settings?setting_key=eq.vaccination_slots&select=setting_value&limit=1")
+      sbFetch(cfg, "clinic_settings?setting_key=eq.vaccination_slots&select=setting_value&limit=1"),
+      sbFetch(cfg, "clinic_settings?setting_key=eq.home_visit_advance&select=setting_value&limit=1")
     ];
 
     if (dateStr) {
@@ -72,13 +73,16 @@ export async function onRequestGet(context) {
       );
     }
 
-    const [slotsRes, blocksRes, vaccCfgRes, bookingsRes] = await Promise.all(requests);
+    const [slotsRes, blocksRes, vaccCfgRes, homeAdvRes, bookingsRes] = await Promise.all(requests);
     const slots = slotsRes.ok ? await slotsRes.json().catch(() => []) : [];
     const blocks = blocksRes.ok ? await blocksRes.json().catch(() => []) : [];
     const vaccCfgRows = vaccCfgRes && vaccCfgRes.ok ? await vaccCfgRes.json().catch(() => []) : [];
     const rawVaccSlots = Array.isArray(vaccCfgRows) && Array.isArray(vaccCfgRows[0]?.setting_value)
       ? vaccCfgRows[0].setting_value
       : DEFAULT_VACCINATION_SLOTS;
+    const homeAdvRows = homeAdvRes && homeAdvRes.ok ? await homeAdvRes.json().catch(() => []) : [];
+    const parsedHomeAdv = Number(homeAdvRows?.[0]?.setting_value?.amount);
+    const homeVisitAdvance = Number.isFinite(parsedHomeAdv) && parsedHomeAdv >= 0 ? parsedHomeAdv : 100;
     const bookings = bookingsRes && bookingsRes.ok ? await bookingsRes.json().catch(() => []) : [];
     const bookingRows = Array.isArray(bookings) ? bookings : [];
     const bookedTimes = bookingRows
@@ -106,6 +110,7 @@ export async function onRequestGet(context) {
         ok: true,
         slots: Array.isArray(slots) ? slots : [],
         vaccinationSlots: rawVaccSlots,
+        homeVisitAdvance,
         blocks: Array.isArray(blocks) ? blocks : [],
         bookedTimes,
         bookedGroomingTimes,
@@ -285,7 +290,46 @@ export async function onRequestPost(context) {
       const errText = await res.text().catch(() => `HTTP ${res.status}`);
       return jsonResponse({ ok: false, error: "VACCINATION_SLOTS_UPSERT_FAILED", message: errText }, 502);
     }
-    return jsonResponse({ ok: true, vaccinationSlots: normalized }, 200);
+
+    let savedHomeVisitAdvance = null;
+    if (body?.homeVisitAdvance !== undefined) {
+      const advAmt = Number(body.homeVisitAdvance);
+      if (Number.isFinite(advAmt) && advAmt >= 0) {
+        const advRes = await sbFetch(cfg, "clinic_settings?on_conflict=setting_key", {
+          method: "POST",
+          headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+          body: JSON.stringify({
+            setting_key: "home_visit_advance",
+            setting_value: { amount: Number(advAmt.toFixed(2)) },
+            updated_at: new Date().toISOString()
+          })
+        });
+        if (advRes.ok) savedHomeVisitAdvance = Number(advAmt.toFixed(2));
+      }
+    }
+
+    return jsonResponse({ ok: true, vaccinationSlots: normalized, homeVisitAdvance: savedHomeVisitAdvance }, 200);
+  }
+
+  if (action === "upsert_home_visit_advance") {
+    const advAmt = Number(body?.amount);
+    if (!Number.isFinite(advAmt) || advAmt < 0) {
+      return jsonResponse({ ok: false, error: "INVALID_ADVANCE_AMOUNT" }, 400);
+    }
+    const advRes = await sbFetch(cfg, "clinic_settings?on_conflict=setting_key", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+      body: JSON.stringify({
+        setting_key: "home_visit_advance",
+        setting_value: { amount: Number(advAmt.toFixed(2)) },
+        updated_at: new Date().toISOString()
+      })
+    });
+    if (!advRes.ok) {
+      const errText = await advRes.text().catch(() => `HTTP ${advRes.status}`);
+      return jsonResponse({ ok: false, error: "ADVANCE_SAVE_FAILED", message: errText }, 502);
+    }
+    return jsonResponse({ ok: true, homeVisitAdvance: Number(advAmt.toFixed(2)) }, 200);
   }
 
   return jsonResponse({ ok: false, error: "UNKNOWN_ACTION" }, 400);

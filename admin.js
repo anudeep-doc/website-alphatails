@@ -2824,6 +2824,12 @@ async function loadVaccinationSlotsConfig() {
             slots = payload.vaccinationSlots;
             localStorage.setItem('alphatails_vaccination_slots', JSON.stringify(slots));
         }
+        const advInput = document.getElementById('admin-home-visit-advance');
+        if (res.ok && payload.ok && payload.homeVisitAdvance !== undefined) {
+            const adv = Number(payload.homeVisitAdvance);
+            if (advInput && Number.isFinite(adv) && adv >= 0) advInput.value = adv;
+            localStorage.setItem('alphatails_home_visit_advance', String(adv));
+        }
     } catch (_) {}
 
     if (!slots) {
@@ -2992,6 +2998,9 @@ async function saveVaccinationSlotsConfig() {
     }
 
     localStorage.setItem('alphatails_vaccination_slots', JSON.stringify(activeVaccinationSlots));
+    const advInput = document.getElementById('admin-home-visit-advance');
+    const homeVisitAdvance = advInput ? Math.max(0, Number(advInput.value) || 0) : 100;
+    localStorage.setItem('alphatails_home_visit_advance', String(homeVisitAdvance));
 
     let dbSuccess = true;
     if (typeof supabaseClient !== 'undefined') {
@@ -3000,7 +3009,11 @@ async function saveVaccinationSlotsConfig() {
             const res = await fetch('/api/slots', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                body: JSON.stringify({ action: 'upsert_vaccination_slots', slots: activeVaccinationSlots })
+                body: JSON.stringify({
+                    action: 'upsert_vaccination_slots',
+                    slots: activeVaccinationSlots,
+                    homeVisitAdvance
+                })
             });
             if (!res.ok) dbSuccess = false;
         } catch (err) {

@@ -105,8 +105,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    // 7. Hydrate Clinic & Grooming Prices from Supabase (Live Sync from Admin Panel)
+    // 7. Hydrate Clinic & Grooming Prices + Home Visit Advance from Supabase (Live Sync from Admin Panel)
     await syncServicePricesFromSupabase();
+    await syncHomeVisitAdvanceFromServer();
 
     // 7b. Auto-select category from ?category= URL query parameter (e.g. Vet at Home, Boarding, Grooming)
     const urlCat = new URLSearchParams(window.location.search).get('category');
@@ -689,12 +690,61 @@ function getBookingPaymentMode() {
     return checked ? checked.value : 'full_online';
 }
 
+function getHomeVisitAdvanceFee() {
+    const val = Number(window.__homeVisitAdvanceFee);
+    return Number.isFinite(val) && val >= 0 ? val : 100;
+}
+
+async function syncHomeVisitAdvanceFromServer() {
+    try {
+        const res = await fetch('/api/slots', { cache: 'no-store' });
+        const payload = await res.json().catch(() => ({}));
+        if (res.ok && payload.ok && payload.homeVisitAdvance !== undefined) {
+            const adv = Number(payload.homeVisitAdvance);
+            if (Number.isFinite(adv) && adv >= 0) {
+                window.__homeVisitAdvanceFee = adv;
+                try { localStorage.setItem('alphatails_home_visit_advance', String(adv)); } catch (_) {}
+                return;
+            }
+        }
+    } catch (_) {}
+    if (typeof supabaseClient !== 'undefined') {
+        try {
+            const { data } = await supabaseClient
+                .from('clinic_settings')
+                .select('setting_value')
+                .eq('setting_key', 'home_visit_advance')
+                .limit(1);
+            const adv = Number(data?.[0]?.setting_value?.amount);
+            if (Number.isFinite(adv) && adv >= 0) {
+                window.__homeVisitAdvanceFee = adv;
+                return;
+            }
+        } catch (_) {}
+    }
+    const saved = Number(localStorage.getItem('alphatails_home_visit_advance'));
+    if (Number.isFinite(saved) && saved >= 0) window.__homeVisitAdvanceFee = saved;
+}
+
 function updateBookingPaymentSummary() {
     const fullPrice = getBookingFullPrice();
     const mode = getBookingPaymentMode();
-    const advanceAmount = fullPrice > 0 ? Math.min(100, fullPrice) : 100;
+    const isAtHome = getSelectedVisitMode() === 'at_home';
+    const baseAdvance = isAtHome ? getHomeVisitAdvanceFee() : 100;
+    const advanceAmount = fullPrice > 0 ? Math.min(baseAdvance, fullPrice) : baseAdvance;
     const payableNow = mode === 'clinic_advance' ? advanceAmount : fullPrice;
-    const balanceAtClinic = mode === 'clinic_advance' ? Math.max(0, fullPrice - payableNow) : 0;
+    const balanceRemaining = mode === 'clinic_advance' ? Math.max(0, fullPrice - payableNow) : 0;
+
+    const advTitle = document.getElementById('bookingAdvanceCardTitle');
+    const advBadge = document.getElementById('bookingAdvanceCardBadge');
+    const advDesc = document.getElementById('bookingAdvanceCardDesc');
+    if (advTitle) advTitle.textContent = isAtHome ? 'Pay at Home' : 'Pay at Clinic';
+    if (advBadge) advBadge.textContent = `₹${baseAdvance} Advance`;
+    if (advDesc) {
+        advDesc.textContent = isAtHome
+            ? `Pay ₹${baseAdvance} advance online to confirm slot; balance at home`
+            : `Pay ₹100 advance online to lock slot; balance at clinic`;
+    }
 
     const fullBadge = document.getElementById('bookingFullPriceBadge');
     if (fullBadge) fullBadge.textContent = `₹${fullPrice.toLocaleString('en-IN')}/-`;
@@ -713,7 +763,8 @@ function updateBookingPaymentSummary() {
     const summaryEl = document.getElementById('bookingPayableSummary');
     if (summaryEl) {
         if (mode === 'clinic_advance') {
-            summaryEl.textContent = `Payable Now: ₹${payableNow.toLocaleString('en-IN')}/- (Advance to confirm slot; Balance ₹${balanceAtClinic.toLocaleString('en-IN')}/- at clinic)`;
+            const locLabel = isAtHome ? 'at home' : 'at clinic';
+            summaryEl.textContent = `Payable Now: ₹${payableNow.toLocaleString('en-IN')}/- (Advance to confirm slot; Balance ₹${balanceRemaining.toLocaleString('en-IN')}/- ${locLabel})`;
         } else {
             summaryEl.textContent = `Payable Now: ₹${payableNow.toLocaleString('en-IN')}/- (Full Online Payment)`;
         }
@@ -726,7 +777,7 @@ function updateBookingPaymentSummary() {
             : 'Confirm & Book Appointment Now';
     }
 
-    return { fullPrice, payableNow, balanceAtClinic, mode };
+    return { fullPrice, payableNow, balanceAtClinic: balanceRemaining, mode };
 }
 
 function syncDewormingSelection() {

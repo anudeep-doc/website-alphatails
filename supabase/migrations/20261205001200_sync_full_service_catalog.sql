@@ -50,6 +50,7 @@ WITH desired_services (category, name, description, price, duration_minutes) AS 
     ('Vaccination', 'Dog Vaccination - Anti-Rabies (ARV)', 'Mandatory Anti-Rabies immunization for dogs.', 499.00, 15),
     ('Vaccination', 'Dog Vaccination - 7-in-1 (Dog Essential)', 'Core 7-in-1 DHPPiL essential dog vaccine.', 1299.00, 20),
     ('Vaccination', 'Dog Vaccination - 9-in-1 (Advanced Dog)', 'Advanced 9-in-1 comprehensive dog vaccine.', 1499.00, 20),
+    ('Vaccination', 'Dog Vaccination - DHPPI+RL(Combined Vaccine)', 'Combined DHPPi+RL core vaccination for dogs.', 1499.00, 20),
     ('Vaccination', 'Dog Vaccination - Kennel Cough Vaccine', 'Bordetella / Kennel Cough protection for dogs.', 899.00, 15),
     ('Vaccination', 'Cat Vaccination - Anti-Rabies (ARV)', 'Mandatory Anti-Rabies immunization for cats.', 499.00, 15),
     ('Vaccination', 'Cat Vaccination - Tricat / FVRCP (Cat)', 'Core Tricat / FVRCP immunization for cats.', 1199.00, 20),

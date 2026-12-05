@@ -52,3 +52,4 @@ All migrations in `supabase/migrations/` use unique 14-digit `YYYYMMDDHHMMSS` ti
 28. `20261205001000_lock_doctor_consultations_rls.sql` — Dynamically drop all legacy policies on `doctor_consultations` and restrict inserts/updates to `service_role` (`/api/consultations`).
 29. `20261205001100_seed_vet_at_home_service.sql` — Seed `Vet at Home Visit` into `public.services` for Admin pricing sync and server-side checkout.
 30. `20261205001200_sync_full_service_catalog.sql` — Deactivate `Tick Treatment` (`De-tick`) & superseded generic rows; seed `Diagnostics` (`CBC`, `LFT`, `KFT`, `LP`, `TOTAL PROFILE`, `ULTRA SONOGRAPHY`, `X-RAY`) and full 56-service catalog into `public.services`.
+31. `20261205001300_seed_dhppirl_vaccine.sql` — Seed `Dog Vaccination - DHPPI+RL(Combined Vaccine)` (₹1499) into `public.services`.

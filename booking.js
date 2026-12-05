@@ -160,6 +160,7 @@ const packageData = {
                 { name: 'Anti-Rabies (ARV)', price: 499 },
                 { name: '7-in-1 (Dog Essential)', price: 1299 },
                 { name: '9-in-1 (Advanced Dog)', price: 1499 },
+                { name: 'DHPPI+RL(Combined Vaccine)', price: 1499 },
                 { name: 'Kennel Cough Vaccine', price: 899 }
             ],
             'Cat Vaccination': [

@@ -193,7 +193,18 @@ function attachAdminEventListeners() {
             if (!btn) return;
             openEditServiceModal(btn.getAttribute('data-srv-id'));
         });
+        servicesTableBody.addEventListener('input', (e) => {
+            if (e.target.matches('.srv-inline-name, .srv-inline-price')) {
+                trackInlineServiceEdit(e.target.getAttribute('data-srv-id'), e.target.closest('tr'));
+            }
+        });
     }
+
+    const saveAllServicesBtn = document.getElementById('saveAllServicesBtn');
+    if (saveAllServicesBtn) saveAllServicesBtn.addEventListener('click', saveAllServicesChanges);
+
+    const saveAllSlotsBtn = document.getElementById('saveAllSlotsBtn');
+    if (saveAllSlotsBtn) saveAllSlotsBtn.addEventListener('click', saveAllSlotsConfig);
 
     // 7. Delegated Status Updates on Orders Table
     const ordersTableBody = document.getElementById('orders-table-body');
@@ -1721,6 +1732,43 @@ async function loadServices() {
     }
 }
 
+const pendingServiceEdits = new Map();
+
+function trackInlineServiceEdit(id, tr) {
+    if (!id || !tr) return;
+    const orig = (liveServices || []).find(s => String(s.id) === String(id));
+    if (!orig) return;
+    const nameInput = tr.querySelector('.srv-inline-name');
+    const priceInput = tr.querySelector('.srv-inline-price');
+    const newName = nameInput ? nameInput.value.trim() : orig.name;
+    const newPrice = priceInput ? parseFloat(priceInput.value) : Number(orig.price);
+
+    const nameChanged = newName && newName !== String(orig.name || '').trim();
+    const priceChanged = !isNaN(newPrice) && newPrice >= 0 && Math.abs(newPrice - Number(orig.price)) > 0.001;
+
+    if (nameChanged || priceChanged) {
+        pendingServiceEdits.set(String(id), {
+            id: orig.id,
+            name: newName || orig.name,
+            price: isNaN(newPrice) ? Number(orig.price) : newPrice
+        });
+        tr.style.background = '#fffbeb';
+    } else {
+        pendingServiceEdits.delete(String(id));
+        tr.style.background = '';
+    }
+    updateSaveAllServicesBadge();
+}
+
+function updateSaveAllServicesBadge() {
+    const btn = document.getElementById('saveAllServicesBtn');
+    if (!btn) return;
+    const count = pendingServiceEdits.size;
+    btn.innerHTML = count > 0
+        ? `<i class="fa-solid fa-floppy-disk"></i> Save All Services (${count} edited)`
+        : `<i class="fa-solid fa-floppy-disk"></i> Save All Services`;
+}
+
 function renderServicesTable() {
     const tbody = document.getElementById('services-table-body');
     const countLabel = document.getElementById('services-count-label');
@@ -1747,21 +1795,97 @@ function renderServicesTable() {
     }
 
     filtered.forEach(srv => {
+        const pending = pendingServiceEdits.get(String(srv.id));
+        const displayName = pending ? pending.name : (srv.name || '');
+        const displayPrice = pending ? Number(pending.price) : Number(srv.price);
         const tr = document.createElement('tr');
+        if (pending) tr.style.background = '#fffbeb';
         tr.innerHTML = `
             <td><span class="badge confirmed">${srv.category || 'General'}</span></td>
-            <td><strong>${srv.name}</strong><br><small style="color: var(--text-muted);">${srv.description || ''}</small></td>
+            <td>
+                <input type="text" class="srv-inline-name" data-srv-id="${srv.id}" value="${displayName.replace(/"/g, '&quot;')}" style="width: 100%; min-width: 220px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.88rem; font-weight: 700; color: var(--navy);">
+                <small style="color: var(--text-muted); display: block; margin-top: 2px;">${srv.description || ''}</small>
+            </td>
             <td>${srv.duration_minutes || 30} mins</td>
-            <td><strong style="font-size: 1rem; color: #0f766e;">₹${Number(srv.price).toFixed(2)}</strong></td>
+            <td>
+                <input type="number" class="srv-inline-price" data-srv-id="${srv.id}" value="${Number(displayPrice).toFixed(2)}" step="0.01" min="0" style="width: 110px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.92rem; font-weight: 700; color: #0f766e;">
+            </td>
             <td><span class="badge ${srv.is_active ? 'confirmed' : 'rejected'}">${srv.is_active ? 'Active' : 'Inactive'}</span></td>
             <td>
                 <button class="btn-confirm" data-srv-action="edit" data-srv-id="${srv.id}" title="Edit Service Name & Price" style="padding: 6px 12px; font-size: 0.8rem;">
-                    <i class="fa-solid fa-pen-to-square"></i> Edit Service
+                    <i class="fa-solid fa-pen-to-square"></i> Edit Modal
                 </button>
             </td>
         `;
         tbody.appendChild(tr);
     });
+    updateSaveAllServicesBadge();
+}
+
+async function saveAllServicesChanges() {
+    const statusEl = document.getElementById('services-save-all-status');
+    // Also capture any currently visible inline rows just in case
+    document.querySelectorAll('#services-table-body tr').forEach(tr => {
+        const id = tr.querySelector('.srv-inline-name')?.getAttribute('data-srv-id');
+        if (id) trackInlineServiceEdit(id, tr);
+    });
+
+    const updates = Array.from(pendingServiceEdits.values());
+    if (updates.length === 0) {
+        if (statusEl) {
+            statusEl.style.color = 'var(--text-muted)';
+            statusEl.textContent = 'No unsaved service changes to save.';
+            setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 3000);
+        }
+        return;
+    }
+
+    if (statusEl) {
+        statusEl.style.color = 'var(--primary)';
+        statusEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> Saving ${updates.length} service(s)...`;
+    }
+
+    try {
+        const token = await getAdminAuthToken();
+        if (!token) throw new Error('Admin session token missing.');
+
+        const res = await fetch('/api/services', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify({ updates })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+            throw new Error(data.message || data.error || `HTTP ${res.status}`);
+        }
+
+        updates.forEach(u => {
+            const srv = liveServices.find(s => String(s.id) === String(u.id));
+            if (srv) {
+                srv.name = u.name;
+                srv.price = u.price;
+                srv.base_price = u.price;
+            }
+        });
+        pendingServiceEdits.clear();
+        renderServicesTable();
+
+        if (statusEl) {
+            statusEl.style.color = 'var(--success)';
+            statusEl.innerHTML = `<i class="fa-solid fa-check-circle mr-1"></i> Saved ${updates.length} service(s) successfully!`;
+            setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 4000);
+        }
+        showAdminToast(`✅ Saved ${updates.length} service name/price update(s)!`, 'success', 4500);
+    } catch (err) {
+        if (statusEl) {
+            statusEl.style.color = 'var(--danger)';
+            statusEl.textContent = `Save failed: ${err.message}`;
+        }
+        alert('Could not save all service changes: ' + err.message);
+    }
 }
 
 function openEditServiceModal(id) {
@@ -2858,6 +2982,29 @@ async function saveVaccinationSlotsConfig() {
         }
         setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 4000);
     }
+}
+
+async function saveAllSlotsConfig() {
+    const statusEl = document.getElementById('save-all-slots-status');
+    if (statusEl) {
+        statusEl.style.color = 'var(--primary)';
+        statusEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> Saving all slots...`;
+    }
+    await Promise.all([
+        saveGroomingSlotsConfig(),
+        saveVaccinationSlotsConfig()
+    ]);
+    const inspectorDate = document.getElementById('inspector-date-input')?.value;
+    if (inspectorDate) renderDaySlotInspector(inspectorDate);
+    const vaccDate = document.getElementById('vacc-inspector-date-input')?.value;
+    if (vaccDate) renderVaccinationSlotInspector(vaccDate);
+
+    if (statusEl) {
+        statusEl.style.color = 'var(--success)';
+        statusEl.innerHTML = `<i class="fa-solid fa-check-circle mr-1"></i> All Grooming & Vaccination slots saved!`;
+        setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 4000);
+    }
+    showAdminToast('✅ All Grooming & Vaccination slots saved & synced!', 'success', 4000);
 }
 
 function setVaccInspectorDateToday() {

@@ -131,9 +131,17 @@
 
         <!-- TAB 2.5: GROOMING SLOTS & SCHEDULE MANAGEMENT -->
         <section id="slots-tab" class="tab-section">
-            <div class="section-header">
-                <h2>Grooming Slots & Availability Management</h2>
-                <p>Configure daily grooming slots (default: 9:00 AM, 11:00 AM, 3:00 PM, 5:00 PM), customize timings, and block dates or slots for emergencies or unavailability.</p>
+            <div class="section-header" style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;">
+                <div>
+                    <h2>Grooming Slots &amp; Availability Management</h2>
+                    <p>Configure daily grooming slots (default: 9:00 AM, 11:00 AM, 3:00 PM, 5:00 PM), vaccination time ranges, and emergency schedule blocks.</p>
+                </div>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <span id="save-all-slots-status" style="font-size: 0.8rem; font-weight: 600;"></span>
+                    <button type="button" id="saveAllSlotsBtn" class="btn-primary" style="white-space: nowrap;">
+                        <i class="fa-solid fa-floppy-disk"></i> Save All Slots
+                    </button>
+                </div>
             </div>
 
             <!-- GRID: DAILY SLOTS CONFIG + EMERGENCY BLOCKER -->
@@ -533,8 +541,14 @@
                         <option value="Vet at Home">Vet at Home</option>
                     </select>
                 </div>
-                <span id="services-count-label" style="font-size: 0.85rem; font-weight: 600; color: var(--text-muted);">Loading services...</span>
+                <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                    <span id="services-count-label" style="font-size: 0.85rem; font-weight: 600; color: var(--text-muted);">Loading services...</span>
+                    <button type="button" id="saveAllServicesBtn" class="btn-primary" style="white-space: nowrap;">
+                        <i class="fa-solid fa-floppy-disk"></i> Save All Services
+                    </button>
+                </div>
             </div>
+            <div id="services-save-all-status" style="font-size: 0.82rem; font-weight: 600; margin-bottom: 10px; min-height: 18px;"></div>
             <div class="table-container">
                 <table>
                     <thead>
@@ -1013,17 +1027,12 @@
         </div>
     </div>
 
-    <!-- EDIT SERVICE PRICE & NAME MODAL -->
+    <!-- EDIT SERVICE PRICE MODAL -->
     <div id="edit-service-modal" class="modal">
-        <div class="modal-content" style="max-width: 420px;">
-            <h3 id="edit-service-title">Update Service Details</h3>
-            <p style="font-size: 0.85rem; color: var(--text-muted);">Updated name and rate will immediately reflect on customer booking forms.</p>
+        <div class="modal-content" style="max-width: 400px;">
+            <h3 id="edit-service-title">Update Service Price</h3>
+            <p style="font-size: 0.85rem; color: var(--text-muted);">This rate will immediately show up on customer booking forms.</p>
             <input type="hidden" id="edit-service-id">
-
-            <div style="margin-top: 10px;">
-                <label style="font-size: 0.8rem; font-weight: bold; color: var(--text-dark);">Service Name</label>
-                <input type="text" id="edit-service-name" class="modal-input" required>
-            </div>
 
             <div style="margin-top: 10px;">
                 <label style="font-size: 0.8rem; font-weight: bold; color: var(--text-dark);">Price (₹)</label>
@@ -1031,7 +1040,7 @@
             </div>
 
             <div class="modal-buttons">
-                <button type="button" class="btn-confirm" id="saveServicePriceChangesBtn"><i class="fa-solid fa-check"></i> Update Service</button>
+                <button type="button" class="btn-confirm" id="saveServicePriceChangesBtn"><i class="fa-solid fa-check"></i> Update Service Price</button>
                 <button type="button" class="btn-reject" id="closeEditServiceModalBtn">Cancel</button>
             </div>
         </div>

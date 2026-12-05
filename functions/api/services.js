@@ -46,6 +46,57 @@ export async function onRequestPost(context) {
     return jsonResponse({ ok: false, error: "INVALID_JSON" }, 400);
   }
 
+  // Batch update support: { updates: [{ id, name?, price }, ...] }
+  if (Array.isArray(body?.updates)) {
+    const updates = body.updates;
+    if (updates.length === 0 || updates.length > 100) {
+      return jsonResponse({ ok: false, error: "INVALID_BATCH_PAYLOAD", message: "updates must contain 1 to 100 items." }, 400);
+    }
+
+    const normalized = [];
+    for (const item of updates) {
+      const itemId = String(item?.id || "").trim();
+      const itemPrice = Number(item?.price);
+      const itemName = typeof item?.name === "string" ? item.name.trim().slice(0, 200) : "";
+      if (!itemId || !Number.isFinite(itemPrice) || itemPrice < 0) {
+        return jsonResponse({ ok: false, error: "INVALID_BATCH_ITEM", message: "Each item requires valid id and non-negative price." }, 400);
+      }
+      const patch = {
+        price: Number(itemPrice.toFixed(2)),
+        base_price: Number(itemPrice.toFixed(2))
+      };
+      if (itemName) patch.name = itemName;
+      normalized.push({ id: itemId, patch });
+    }
+
+    const results = await Promise.all(
+      normalized.map(async ({ id: itemId, patch }) => {
+        const r = await fetch(`${cfg.supabaseUrl}/rest/v1/services?id=eq.${encodeURIComponent(itemId)}`, {
+          method: "PATCH",
+          headers: {
+            apikey: cfg.serviceKey,
+            Authorization: `Bearer ${cfg.serviceKey}`,
+            "Content-Type": "application/json",
+            Prefer: "return=representation"
+          },
+          body: JSON.stringify(patch)
+        });
+        if (!r.ok) {
+          const errText = await r.text().catch(() => `HTTP ${r.status}`);
+          throw new Error(`Service ${itemId}: ${errText}`);
+        }
+        const rows = await r.json().catch(() => []);
+        return Array.isArray(rows) ? rows[0] : null;
+      })
+    ).catch((err) => ({ __batchError: err.message }));
+
+    if (results && results.__batchError) {
+      return jsonResponse({ ok: false, error: "BATCH_SERVICE_UPDATE_FAILED", message: results.__batchError }, 502);
+    }
+
+    return jsonResponse({ ok: true, updatedCount: results.length, services: results }, 200);
+  }
+
   const id = String(body?.id || "").trim();
   const price = Number(body?.price);
   const name = typeof body?.name === "string" ? body.name.trim().slice(0, 200) : "";

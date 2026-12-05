@@ -785,7 +785,7 @@ export async function onRequestPost(context) {
           status: "Pending Payment"
         };
 
-        const sbBkRes = await fetch(`${supabaseUrl}/rest/v1/bookings`, {
+        let sbBkRes = await fetch(`${supabaseUrl}/rest/v1/bookings`, {
           method: "POST",
           headers: {
             apikey: serviceKey,
@@ -796,12 +796,66 @@ export async function onRequestPost(context) {
           body: JSON.stringify(bookingRow)
         });
         if (!sbBkRes.ok) {
-          const errText = await sbBkRes.text().catch(() => `HTTP ${sbBkRes.status}`);
+          let errText = await sbBkRes.text().catch(() => `HTTP ${sbBkRes.status}`);
           console.error("[CREATE_ORDER/BOOKING_SUPABASE_ERR]", errText);
-          return jsonResponse(
-            { ok: false, success: false, error: "BOOKING_PERSIST_FAILED", message: "Unable to record pending booking." },
-            502
-          );
+
+          // Retry without user_id if logged-in auth user has no customer_profiles row yet (FK 23503)
+          if (bookingRow.user_id && (errText.includes("23503") || errText.includes("customer_profiles") || errText.includes("user_id"))) {
+            const { user_id: _omitUser, ...rowWithoutUser } = bookingRow;
+            sbBkRes = await fetch(`${supabaseUrl}/rest/v1/bookings`, {
+              method: "POST",
+              headers: {
+                apikey: serviceKey,
+                Authorization: `Bearer ${serviceKey}`,
+                "Content-Type": "application/json",
+                Prefer: "return=minimal"
+              },
+              body: JSON.stringify(rowWithoutUser)
+            });
+            if (!sbBkRes.ok) errText = await sbBkRes.text().catch(() => `HTTP ${sbBkRes.status}`);
+          }
+
+          // Retry with core schema columns if additive 20261205000400 columns are missing
+          if (!sbBkRes.ok && (errText.includes("PGRST204") || errText.includes("schema cache") || errText.includes("42703"))) {
+            const coreRow = {
+              booking_ref: bookingRow.booking_ref,
+              owner_name: bookingRow.owner_name,
+              phone: bookingRow.phone,
+              email: bookingRow.email,
+              pet_name: bookingRow.pet_name,
+              service_type: bookingRow.service_type,
+              appointment_date: bookingRow.appointment_date,
+              appointment_time: bookingRow.appointment_time,
+              notes: bookingRow.notes,
+              total_amount: bookingRow.service_price,
+              payment_status: "Pending",
+              status: bookingRow.status
+            };
+            sbBkRes = await fetch(`${supabaseUrl}/rest/v1/bookings`, {
+              method: "POST",
+              headers: {
+                apikey: serviceKey,
+                Authorization: `Bearer ${serviceKey}`,
+                "Content-Type": "application/json",
+                Prefer: "return=minimal"
+              },
+              body: JSON.stringify(coreRow)
+            });
+            if (!sbBkRes.ok) errText = await sbBkRes.text().catch(() => `HTTP ${sbBkRes.status}`);
+          }
+
+          if (!sbBkRes.ok) {
+            return jsonResponse(
+              {
+                ok: false,
+                success: false,
+                error: "BOOKING_PERSIST_FAILED",
+                message: "Unable to record pending booking.",
+                detail: String(errText || "").slice(0, 180)
+              },
+              502
+            );
+          }
         }
       }
     }

@@ -256,11 +256,21 @@ function attachAdminEventListeners() {
                 removeVaccSlotRow(idx);
             }
         });
-        adminVaccSlotsList.addEventListener('input', () => {
-            handleVaccSlotRowInput();
+        adminVaccSlotsList.addEventListener('input', (e) => {
+            if (e.target.matches('.vacc-slot-from-input, .vacc-slot-to-input')) {
+                const idx = parseInt(e.target.getAttribute('data-vacc-slot-index'), 10);
+                handleVaccSlotTimeChange(idx);
+            } else {
+                handleVaccSlotRowInput();
+            }
         });
-        adminVaccSlotsList.addEventListener('change', () => {
-            handleVaccSlotRowInput();
+        adminVaccSlotsList.addEventListener('change', (e) => {
+            if (e.target.matches('.vacc-slot-from-input, .vacc-slot-to-input')) {
+                const idx = parseInt(e.target.getAttribute('data-vacc-slot-index'), 10);
+                handleVaccSlotTimeChange(idx);
+            } else {
+                handleVaccSlotRowInput();
+            }
         });
     }
 
@@ -1745,8 +1755,8 @@ function renderServicesTable() {
             <td><strong style="font-size: 1rem; color: #0f766e;">₹${Number(srv.price).toFixed(2)}</strong></td>
             <td><span class="badge ${srv.is_active ? 'confirmed' : 'rejected'}">${srv.is_active ? 'Active' : 'Inactive'}</span></td>
             <td>
-                <button class="btn-confirm" data-srv-action="edit" data-srv-id="${srv.id}" title="Edit Service Price" style="padding: 6px 12px; font-size: 0.8rem;">
-                    <i class="fa-solid fa-pen-to-square"></i> Edit Price
+                <button class="btn-confirm" data-srv-action="edit" data-srv-id="${srv.id}" title="Edit Service Name & Price" style="padding: 6px 12px; font-size: 0.8rem;">
+                    <i class="fa-solid fa-pen-to-square"></i> Edit Service
                 </button>
             </td>
         `;
@@ -1760,6 +1770,8 @@ function openEditServiceModal(id) {
 
     document.getElementById('edit-service-id').value = srv.id;
     document.getElementById('edit-service-title').innerText = `Edit: ${srv.name}`;
+    const nameInput = document.getElementById('edit-service-name');
+    if (nameInput) nameInput.value = srv.name || '';
     document.getElementById('edit-service-price').value = Number(srv.price);
 
     document.getElementById('edit-service-modal').classList.add('show');
@@ -1771,8 +1783,14 @@ function closeEditServiceModal() {
 
 async function saveServicePriceChanges() {
     const id = document.getElementById('edit-service-id').value;
+    const nameInput = document.getElementById('edit-service-name');
+    const newName = nameInput ? nameInput.value.trim() : '';
     const newPrice = parseFloat(document.getElementById('edit-service-price').value);
 
+    if (nameInput && !newName) {
+        alert('Please enter a service name.');
+        return;
+    }
     if (isNaN(newPrice) || newPrice < 0) {
         alert('Please enter a valid price.');
         return;
@@ -1782,13 +1800,16 @@ async function saveServicePriceChanges() {
         const token = await getAdminAuthToken();
         if (!token) throw new Error('Admin session token missing.');
 
+        const payload = { id, price: newPrice };
+        if (newName) payload.name = newName;
+
         const res = await fetch('/api/services', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 Authorization: `Bearer ${token}`
             },
-            body: JSON.stringify({ id, price: newPrice })
+            body: JSON.stringify(payload)
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.ok) {
@@ -1797,15 +1818,16 @@ async function saveServicePriceChanges() {
 
         const srv = liveServices.find(s => s.id === id);
         if (srv) {
+            if (newName) srv.name = newName;
             srv.price = newPrice;
             srv.base_price = newPrice;
         }
 
         closeEditServiceModal();
         renderServicesTable();
-        showAdminToast('✅ Service price updated! Booking screens will now charge this updated fee.', 'success', 4500);
+        showAdminToast('✅ Service updated! Booking screens will now reflect the updated name & fee.', 'success', 4500);
     } catch (err) {
-        alert('Could not update service price: ' + err.message);
+        alert('Could not update service: ' + err.message);
     }
 }
 
@@ -2013,21 +2035,20 @@ async function loadSlotManagementData() {
 async function loadGroomingSlotsConfig() {
     let slots = null;
 
-    // 1. Check LocalStorage FIRST so admin edits and additions are never lost on refresh
-    const saved = localStorage.getItem('alphatails_grooming_slots');
-    if (saved) {
-        try {
-            const parsed = JSON.parse(saved);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-                slots = parsed;
-            }
-        } catch (e) {
-            console.warn('LocalStorage slots parse error:', e);
+    // 1. Fetch live slots from /api/slots first so admin edits & updates always reflect on reload
+    try {
+        const res = await fetch('/api/slots', { cache: 'no-store' });
+        const payload = await res.json().catch(() => ({}));
+        if (res.ok && payload.ok && Array.isArray(payload.slots) && payload.slots.length > 0) {
+            slots = payload.slots;
+            localStorage.setItem('alphatails_grooming_slots', JSON.stringify(slots));
         }
+    } catch (err) {
+        console.warn('Grooming slots API fetch warning:', err);
     }
 
-    // 2. Sync from Supabase if online and available
-    if (typeof supabaseClient !== 'undefined') {
+    // 2. Fallback to direct Supabase query if API unavailable
+    if (!slots && typeof supabaseClient !== 'undefined') {
         try {
             const { data, error } = await supabaseClient
                 .from('grooming_slots')
@@ -2035,17 +2056,26 @@ async function loadGroomingSlotsConfig() {
                 .order('sort_order', { ascending: true });
 
             if (!error && data && data.length > 0) {
-                if (!slots) {
-                    slots = data;
-                    localStorage.setItem('alphatails_grooming_slots', JSON.stringify(slots));
-                }
+                slots = data;
+                localStorage.setItem('alphatails_grooming_slots', JSON.stringify(slots));
             }
         } catch (err) {
             console.warn('Grooming slots fetch warning:', err);
         }
     }
 
-    // 3. Fallback to default 4 slots if nothing found
+    // 3. Fallback to LocalStorage when offline
+    if (!slots) {
+        const saved = localStorage.getItem('alphatails_grooming_slots');
+        if (saved) {
+            try {
+                const parsed = JSON.parse(saved);
+                if (Array.isArray(parsed) && parsed.length > 0) slots = parsed;
+            } catch (_) {}
+        }
+    }
+
+    // 4. Fallback to default 4 slots if nothing found
     if (!slots || slots.length === 0) {
         slots = JSON.parse(JSON.stringify(DEFAULT_GROOMING_SLOTS));
         localStorage.setItem('alphatails_grooming_slots', JSON.stringify(slots));
@@ -2167,17 +2197,11 @@ function addNewSlotRow() {
     renderSlotsConfigList();
     populateBlockSlotSelect();
 
-    // Re-render live inspector below immediately
+    // Re-render live inspector below immediately & auto-persist to server
     const inspectorDate = document.getElementById('inspector-date-input')?.value;
     if (inspectorDate) renderDaySlotInspector(inspectorDate);
 
-    // Provide visual feedback
-    const statusEl = document.getElementById('slot-config-status');
-    if (statusEl) {
-        statusEl.style.color = 'var(--primary)';
-        statusEl.innerHTML = `<i class="fa-solid fa-plus mr-1"></i> Slot added (${newLabel})! Saved locally. Click "Save Slot Timings" to sync to Supabase.`;
-        setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 4000);
-    }
+    saveGroomingSlotsConfig();
 }
 
 function removeSlotRow(index) {
@@ -2191,6 +2215,7 @@ function removeSlotRow(index) {
 
         const inspectorDate = document.getElementById('inspector-date-input')?.value;
         if (inspectorDate) renderDaySlotInspector(inspectorDate);
+        saveGroomingSlotsConfig();
     }
 }
 
@@ -2203,6 +2228,7 @@ function resetDefaultSlots() {
 
         const inspectorDate = document.getElementById('inspector-date-input')?.value;
         if (inspectorDate) renderDaySlotInspector(inspectorDate);
+        saveGroomingSlotsConfig();
     }
 }
 
@@ -2666,12 +2692,13 @@ function syncVaccinationSlotsFromDOM() {
     rows.forEach((row, i) => {
         const fromTime = row.querySelector('.vacc-slot-from-input')?.value || '';
         const toTime = row.querySelector('.vacc-slot-to-input')?.value || '';
+        const labelInput = row.querySelector('.vacc-slot-label-input');
         const activeCheck = row.querySelector('.vacc-slot-active-checkbox');
         if (fromTime && toTime) {
             const slotTime = `${fromTime}-${toTime}`;
-            const slotLabel = formatVaccTimeRangeLabel(fromTime, toTime);
-            const labelEl = row.querySelector('.vacc-slot-label-preview');
-            if (labelEl) labelEl.textContent = slotLabel;
+            const customLabel = labelInput ? labelInput.value.trim() : '';
+            const slotLabel = customLabel || formatVaccTimeRangeLabel(fromTime, toTime);
+            if (labelInput && !customLabel) labelInput.value = slotLabel;
             updated.push({
                 from_time: fromTime,
                 to_time: toTime,
@@ -2707,7 +2734,7 @@ function renderVaccinationSlotsConfigList() {
             <input type="time" class="vacc-slot-from-input" data-vacc-slot-index="${index}" value="${fromVal}" style="padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem; font-weight: 600;">
             <span style="font-size: 0.78rem; font-weight: 700; color: var(--text-muted);">to</span>
             <input type="time" class="vacc-slot-to-input" data-vacc-slot-index="${index}" value="${toVal}" style="padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem; font-weight: 600;">
-            <span class="vacc-slot-label-preview" style="flex: 1; font-size: 0.82rem; font-weight: 700; color: #0369a1; min-width: 130px;">${label}</span>
+            <input type="text" class="vacc-slot-label-input" data-vacc-slot-index="${index}" value="${label}" placeholder="Slot Name / Range" style="flex: 1; min-width: 140px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem; font-weight: 600; color: #0369a1;">
             <label style="display: flex; align-items: center; gap: 4px; font-size: 0.8rem; font-weight: 600; cursor: pointer;">
                 <input type="checkbox" class="vacc-slot-active-checkbox" data-vacc-slot-index="${index}" ${slot.is_active !== false ? 'checked' : ''}>
                 Active
@@ -2720,6 +2747,20 @@ function renderVaccinationSlotsConfigList() {
         `;
         container.appendChild(row);
     });
+}
+
+function handleVaccSlotTimeChange(index) {
+    const rows = document.querySelectorAll('#admin-vacc-slots-list .vacc-slot-config-row');
+    const row = rows[index];
+    if (row) {
+        const fromTime = row.querySelector('.vacc-slot-from-input')?.value || '';
+        const toTime = row.querySelector('.vacc-slot-to-input')?.value || '';
+        const labelInput = row.querySelector('.vacc-slot-label-input');
+        if (fromTime && toTime && labelInput) {
+            labelInput.value = formatVaccTimeRangeLabel(fromTime, toTime);
+        }
+    }
+    handleVaccSlotRowInput();
 }
 
 function handleVaccSlotRowInput() {
@@ -2754,13 +2795,7 @@ function addNewVaccSlotRow() {
 
     const vaccInspectorDate = document.getElementById('vacc-inspector-date-input')?.value;
     if (vaccInspectorDate) renderVaccinationSlotInspector(vaccInspectorDate);
-
-    const statusEl = document.getElementById('vacc-slot-config-status');
-    if (statusEl) {
-        statusEl.style.color = '#0284c7';
-        statusEl.innerHTML = `<i class="fa-solid fa-plus mr-1"></i> Vaccination slot added (${slotLabel}). Click "Save Vaccination Slots" to sync.`;
-        setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 4000);
-    }
+    saveVaccinationSlotsConfig();
 }
 
 function removeVaccSlotRow(index) {
@@ -2772,6 +2807,7 @@ function removeVaccSlotRow(index) {
         renderVaccinationSlotsConfigList();
         const vaccInspectorDate = document.getElementById('vacc-inspector-date-input')?.value;
         if (vaccInspectorDate) renderVaccinationSlotInspector(vaccInspectorDate);
+        saveVaccinationSlotsConfig();
     }
 }
 
@@ -2782,6 +2818,7 @@ function resetDefaultVaccSlots() {
         renderVaccinationSlotsConfigList();
         const vaccInspectorDate = document.getElementById('vacc-inspector-date-input')?.value;
         if (vaccInspectorDate) renderVaccinationSlotInspector(vaccInspectorDate);
+        saveVaccinationSlotsConfig();
     }
 }
 

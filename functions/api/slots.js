@@ -220,7 +220,23 @@ export async function onRequestPost(context) {
       is_active: s.is_active !== false,
       sort_order: idx + 1,
       updated_at: new Date().toISOString()
-    }));
+    })).filter((s) => s.slot_time);
+
+    if (normalized.length === 0) {
+      return jsonResponse({ ok: false, error: "INVALID_SLOTS_PAYLOAD" }, 400);
+    }
+
+    // Remove stale grooming slots whose time was changed or deleted by admin
+    const keepList = normalized.map((s) => `"${s.slot_time.replace(/"/g, "")}"`).join(",");
+    const delRes = await sbFetch(cfg, `grooming_slots?slot_time=not.in.(${encodeURIComponent(keepList)})`, {
+      method: "DELETE",
+      headers: { Prefer: "return=minimal" }
+    });
+    if (!delRes.ok) {
+      const errText = await delRes.text().catch(() => `HTTP ${delRes.status}`);
+      return jsonResponse({ ok: false, error: "SLOTS_PRUNE_FAILED", message: errText }, 502);
+    }
+
     const res = await sbFetch(cfg, "grooming_slots?on_conflict=slot_time", {
       method: "POST",
       headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
@@ -230,7 +246,7 @@ export async function onRequestPost(context) {
       const errText = await res.text().catch(() => `HTTP ${res.status}`);
       return jsonResponse({ ok: false, error: "SLOTS_UPSERT_FAILED", message: errText }, 502);
     }
-    return jsonResponse({ ok: true }, 200);
+    return jsonResponse({ ok: true, slots: normalized }, 200);
   }
 
   if (action === "upsert_vaccination_slots") {

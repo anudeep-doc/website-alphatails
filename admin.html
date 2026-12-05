@@ -1013,12 +1013,17 @@
         </div>
     </div>
 
-    <!-- EDIT SERVICE PRICE MODAL -->
+    <!-- EDIT SERVICE PRICE & NAME MODAL -->
     <div id="edit-service-modal" class="modal">
-        <div class="modal-content" style="max-width: 400px;">
-            <h3 id="edit-service-title">Update Service Price</h3>
-            <p style="font-size: 0.85rem; color: var(--text-muted);">This rate will immediately show up on customer booking forms.</p>
+        <div class="modal-content" style="max-width: 420px;">
+            <h3 id="edit-service-title">Update Service Details</h3>
+            <p style="font-size: 0.85rem; color: var(--text-muted);">Updated name and rate will immediately reflect on customer booking forms.</p>
             <input type="hidden" id="edit-service-id">
+
+            <div style="margin-top: 10px;">
+                <label style="font-size: 0.8rem; font-weight: bold; color: var(--text-dark);">Service Name</label>
+                <input type="text" id="edit-service-name" class="modal-input" required>
+            </div>
 
             <div style="margin-top: 10px;">
                 <label style="font-size: 0.8rem; font-weight: bold; color: var(--text-dark);">Price (₹)</label>
@@ -1026,7 +1031,7 @@
             </div>
 
             <div class="modal-buttons">
-                <button type="button" class="btn-confirm" id="saveServicePriceChangesBtn"><i class="fa-solid fa-check"></i> Update Service Price</button>
+                <button type="button" class="btn-confirm" id="saveServicePriceChangesBtn"><i class="fa-solid fa-check"></i> Update Service</button>
                 <button type="button" class="btn-reject" id="closeEditServiceModalBtn">Cancel</button>
             </div>
         </div>

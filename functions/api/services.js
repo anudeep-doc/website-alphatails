@@ -48,12 +48,21 @@ export async function onRequestPost(context) {
 
   const id = String(body?.id || "").trim();
   const price = Number(body?.price);
+  const name = typeof body?.name === "string" ? body.name.trim().slice(0, 200) : "";
 
   if (!id) {
     return jsonResponse({ ok: false, error: "SERVICE_ID_REQUIRED" }, 400);
   }
   if (!Number.isFinite(price) || price < 0) {
     return jsonResponse({ ok: false, error: "INVALID_PRICE" }, 400);
+  }
+
+  const updatePayload = {
+    price: Number(price.toFixed(2)),
+    base_price: Number(price.toFixed(2))
+  };
+  if (name) {
+    updatePayload.name = name;
   }
 
   const res = await fetch(`${cfg.supabaseUrl}/rest/v1/services?id=eq.${encodeURIComponent(id)}`, {
@@ -64,10 +73,7 @@ export async function onRequestPost(context) {
       "Content-Type": "application/json",
       Prefer: "return=representation"
     },
-    body: JSON.stringify({
-      price: Number(price.toFixed(2)),
-      base_price: Number(price.toFixed(2))
-    })
+    body: JSON.stringify(updatePayload)
   });
 
   if (!res.ok) {

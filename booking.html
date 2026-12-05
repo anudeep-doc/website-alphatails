@@ -135,8 +135,8 @@
     </section>
 
     <!-- MAIN BOOKING -->
-    <main class="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-10 flex-grow w-full" id="bookingFlow">
-        <div class="bg-white rounded-3xl shadow-xl border border-[#ccfbf1] p-6 sm:p-8 space-y-8">
+    <main class="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-10 sm:py-14 flex-grow w-full max-w-5xl" id="bookingFlow">
+        <div class="bg-white rounded-3xl shadow-xl border border-[#ccfbf1] p-6 sm:p-10 lg:p-12 space-y-10">
 
             <!-- STEP INDICATORS -->
             <div class="grid grid-cols-3 gap-2 border-b border-slate-100 pb-6 text-center">
@@ -222,13 +222,16 @@
             </div>
 
             <!-- APPOINTMENT FORM -->
-            <div id="appointmentFormSection" class="hidden space-y-4 pt-2 border-t border-slate-100">
-                <h3 class="text-sm font-extrabold uppercase tracking-wider text-slate-500">
-                    Step 3: Appointment Details
-                </h3>
+            <div id="appointmentFormSection" class="hidden space-y-6 pt-6 border-t border-slate-100">
+                <div>
+                    <h3 class="text-sm font-extrabold uppercase tracking-wider text-[#023047]">
+                        Step 3: Appointment Details
+                    </h3>
+                    <p class="text-xs text-slate-500 mt-1">Fill in your contact details, pick a date &amp; time slot, and confirm your booking.</p>
+                </div>
 
                 <!-- RESUMED BOOKING ALERT (Shown when user returns from login/signup with saved draft) -->
-                <div id="bookingResumeAlert" class="hidden p-4 rounded-2xl bg-teal-50 border border-teal-200 text-teal-900 text-xs font-semibold flex items-center justify-between gap-3 shadow-sm">
+                <div id="bookingResumeAlert" class="hidden p-4 sm:p-5 rounded-2xl bg-teal-50 border border-teal-200 text-teal-900 text-xs font-semibold flex items-center justify-between gap-3 shadow-sm">
                     <div class="flex items-center gap-3">
                         <span class="w-8 h-8 rounded-full bg-[#0f766e] text-white flex items-center justify-center shrink-0 text-sm shadow-sm">
                             <i class="fa-solid fa-check"></i>
@@ -242,9 +245,9 @@
                 </div>
 
                 <!-- SELECTED SERVICE -->
-                <div class="bg-[#f0fdfa] p-4 rounded-2xl flex items-center justify-between border border-[#ccfbf1]">
-                    <div>
-                        <span class="text-[10px] uppercase font-bold text-[#0f766e]">
+                <div class="bg-[#f0fdfa] p-5 sm:p-6 rounded-2xl flex items-center justify-between border border-[#ccfbf1] shadow-sm">
+                    <div class="min-w-0 flex-1">
+                        <span class="text-[11px] uppercase tracking-wider font-bold text-[#0f766e] block mb-0.5">
                             Selected Service
                         </span>
                         <input
@@ -252,89 +255,97 @@
                             id="finalSelectedService"
                             name="selected_service"
                             readonly
-                            class="bg-transparent font-bold text-sm text-[#023047] w-full focus:outline-none"
+                            class="bg-transparent font-extrabold text-base text-[#023047] w-full focus:outline-none"
                         />
                     </div>
-                    <span id="finalSelectedPrice" class="price-tag text-sm shrink-0 ml-2">
+                    <span id="finalSelectedPrice" class="price-tag text-base sm:text-lg font-extrabold shrink-0 ml-4">
                         ₹0/-
                     </span>
                 </div>
 
                 <!-- BOOKING FORM -->
-                <form id="bookingForm" class="space-y-4">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <!-- CUSTOMER NAME -->
-                        <div>
-                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                Pet Parent Name
-                            </label>
-                            <input
-                                type="text"
-                                id="customerName"
-                                name="customer_name"
-                                required
-                                maxlength="80"
-                                autocomplete="name"
-                                placeholder="Enter your full name"
-                                class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0f766e] focus:outline-none text-sm"
-                            />
+                <form id="bookingForm" class="space-y-7">
+                    <div class="p-5 sm:p-6 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-5">
+                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-[#023047] flex items-center gap-2">
+                            <i class="fa-solid fa-user text-[#0f766e]"></i> Pet Parent Contact Details
+                        </h4>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                            <!-- CUSTOMER NAME -->
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-2">
+                                    Pet Parent Name *
+                                </label>
+                                <input
+                                    type="text"
+                                    id="customerName"
+                                    name="customer_name"
+                                    required
+                                    maxlength="80"
+                                    autocomplete="name"
+                                    placeholder="Enter your full name"
+                                    class="w-full px-4 py-3.5 rounded-xl bg-white border border-slate-200 focus:border-[#0f766e] focus:ring-4 focus:ring-[#0f766e]/10 focus:outline-none text-sm transition"
+                                />
+                            </div>
+
+                            <!-- PHONE -->
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-2">
+                                    Phone Number *
+                                </label>
+                                <input
+                                    type="tel"
+                                    id="customerPhone"
+                                    name="customer_phone"
+                                    required
+                                    placeholder="10-digit mobile number"
+                                    pattern="[6-9][0-9]{9}"
+                                    maxlength="10"
+                                    inputmode="numeric"
+                                    autocomplete="tel-national"
+                                    class="w-full px-4 py-3.5 rounded-xl bg-white border border-slate-200 focus:border-[#0f766e] focus:ring-4 focus:ring-[#0f766e]/10 focus:outline-none text-sm transition"
+                                />
+                                <p class="text-[11px] text-slate-500 mt-1.5">
+                                    Enter your 10-digit Indian mobile number.
+                                </p>
+                            </div>
                         </div>
 
-                        <!-- PHONE -->
-                        <div>
-                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                Phone Number
-                            </label>
-                            <input
-                                type="tel"
-                                id="customerPhone"
-                                name="customer_phone"
-                                required
-                                placeholder="10-digit mobile number"
-                                pattern="[6-9][0-9]{9}"
-                                maxlength="10"
-                                inputmode="numeric"
-                                autocomplete="tel-national"
-                                class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0f766e] focus:outline-none text-sm"
-                            />
-                            <p class="text-xs text-slate-500 mt-1">
-                                Enter your 10-digit Indian mobile number.
-                            </p>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                            <!-- EMAIL -->
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-2">
+                                    Email Address *
+                                </label>
+                                <input
+                                    type="email"
+                                    id="customerEmail"
+                                    name="customer_email"
+                                    required
+                                    autocomplete="email"
+                                    placeholder="name@example.com"
+                                    class="w-full px-4 py-3.5 rounded-xl bg-white border border-slate-200 focus:border-[#0f766e] focus:ring-4 focus:ring-[#0f766e]/10 focus:outline-none text-sm transition"
+                                />
+                            </div>
+
+                            <!-- STANDARD APPOINTMENT DATE -->
+                            <div id="standardDateContainer">
+                                <label class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-2">
+                                    Preferred Appointment Date *
+                                </label>
+                                <input
+                                    type="date"
+                                    id="bookingDate"
+                                    name="booking_date"
+                                    required
+                                    class="w-full px-4 py-3.5 rounded-xl bg-white border border-slate-200 focus:border-[#0f766e] focus:ring-4 focus:ring-[#0f766e]/10 focus:outline-none text-sm transition"
+                                />
+                            </div>
                         </div>
-                    </div>
-
-                    <!-- EMAIL -->
-                    <div>
-                        <label class="block text-xs font-bold text-slate-600 uppercase mb-1">
-                            Email Address
-                        </label>
-                        <input
-                            type="email"
-                            id="customerEmail"
-                            name="customer_email"
-                            required
-                            autocomplete="email"
-                            placeholder="name@example.com"
-                            class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0f766e] focus:outline-none text-sm"
-                        />
-                    </div>
-
-                    <!-- STANDARD APPOINTMENT DATE -->
-                    <div id="standardDateContainer">
-                        <label class="block text-xs font-bold text-slate-600 uppercase mb-1">
-                            Preferred Appointment Date
-                        </label>
-                        <input
-                            type="date"
-                            id="bookingDate"
-                            name="booking_date"
-                            required
-                            class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0f766e] focus:outline-none text-sm transition"
-                        />
                     </div>
 
                     <!-- DEWORMING PET & STAGE DETAILS (Shown when Deworming is selected) -->
-                    <div id="dewormingFieldsSection" class="hidden space-y-3 p-4 rounded-2xl bg-teal-50/50 border border-teal-100">
+                    <div id="dewormingFieldsSection" class="hidden space-y-4 p-5 sm:p-6 rounded-2xl bg-teal-50/50 border border-teal-100">
                         <h4 class="text-xs font-extrabold uppercase tracking-wider text-[#023047]">
                             <i class="fa-solid fa-capsules mr-1.5 text-[#00796B]"></i> Deworming Pet Details
                         </h4>
@@ -440,7 +451,7 @@
                     </div>
 
                     <!-- PAYMENT OPTION (After Slot Selection) -->
-                    <div id="bookingPaymentSection" class="space-y-3 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                    <div id="bookingPaymentSection" class="space-y-4 p-5 sm:p-6 rounded-2xl bg-slate-50/80 border border-slate-200/80">
                         <div class="flex items-center justify-between flex-wrap gap-2">
                             <h4 class="text-xs font-extrabold uppercase tracking-wider text-[#023047]">
                                 <i class="fa-solid fa-credit-card mr-1.5 text-[#0f766e]"></i> Payment Option (Confirm Slot)
@@ -450,8 +461,8 @@
                             </span>
                         </div>
 
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <label class="flex items-start gap-3 p-3.5 rounded-xl border-2 border-[#0f766e] bg-white cursor-pointer transition hover:border-[#0f766e]" id="bookingPayFullCard">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <label class="flex items-start gap-3 p-4 rounded-xl border-2 border-[#0f766e] bg-white cursor-pointer transition hover:border-[#0f766e]" id="bookingPayFullCard">
                                 <input type="radio" name="bookingPaymentMode" value="full_online" checked class="mt-1 accent-[#0f766e]" />
                                 <div class="flex-1 min-w-0">
                                     <div class="flex items-center justify-between gap-2">

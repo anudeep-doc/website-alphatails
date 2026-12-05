@@ -252,19 +252,43 @@ async function computeAuthoritativeOrderAmount(body, env, authUserId = null) {
       if (!appointmentTime) {
         return { ok: false, status: 400, error: "INVALID_APPOINTMENT_SLOT", message: "Appointment time slot is required." };
       }
-      const slotsRes = await fetch(
-        `${supabaseUrl}/rest/v1/grooming_slots?is_active=eq.true&select=slot_time,slot_label`,
-        { method: "GET", headers: sbHeaders }
-      );
-      if (slotsRes.ok) {
-        const slotRows = await slotsRes.json().catch(() => []);
-        if (Array.isArray(slotRows) && slotRows.length > 0) {
-          const reqNorm = normSlot(appointmentTime);
-          const validSlot = slotRows.some(
-            (s) => normSlot(s.slot_time) === reqNorm || normSlot(s.slot_label) === reqNorm
-          );
-          if (!validSlot) {
-            return { ok: false, status: 400, error: "INVALID_APPOINTMENT_SLOT", message: "Selected appointment time is not an active clinic slot." };
+      if (serviceCategory.toLowerCase() === "vaccination") {
+        let vaccSlots = [
+          { slot_time: "10:00-12:00", slot_label: "10:00 AM - 12:00 PM", is_active: true },
+          { slot_time: "16:00-18:00", slot_label: "04:00 PM - 06:00 PM", is_active: true }
+        ];
+        const vaccRes = await fetch(
+          `${supabaseUrl}/rest/v1/clinic_settings?setting_key=eq.vaccination_slots&select=setting_value&limit=1`,
+          { method: "GET", headers: sbHeaders }
+        );
+        if (vaccRes.ok) {
+          const vaccRows = await vaccRes.json().catch(() => []);
+          if (Array.isArray(vaccRows) && Array.isArray(vaccRows[0]?.setting_value) && vaccRows[0].setting_value.length > 0) {
+            vaccSlots = vaccRows[0].setting_value.filter((s) => s.is_active !== false);
+          }
+        }
+        const reqNorm = normSlot(appointmentTime);
+        const validVaccSlot = vaccSlots.some(
+          (s) => normSlot(s.slot_time) === reqNorm || normSlot(s.slot_label) === reqNorm
+        );
+        if (!validVaccSlot) {
+          return { ok: false, status: 400, error: "INVALID_APPOINTMENT_SLOT", message: "Selected vaccination time is not an active vaccination slot." };
+        }
+      } else {
+        const slotsRes = await fetch(
+          `${supabaseUrl}/rest/v1/grooming_slots?is_active=eq.true&select=slot_time,slot_label`,
+          { method: "GET", headers: sbHeaders }
+        );
+        if (slotsRes.ok) {
+          const slotRows = await slotsRes.json().catch(() => []);
+          if (Array.isArray(slotRows) && slotRows.length > 0) {
+            const reqNorm = normSlot(appointmentTime);
+            const validSlot = slotRows.some(
+              (s) => normSlot(s.slot_time) === reqNorm || normSlot(s.slot_label) === reqNorm
+            );
+            if (!validSlot) {
+              return { ok: false, status: 400, error: "INVALID_APPOINTMENT_SLOT", message: "Selected appointment time is not an active clinic slot." };
+            }
           }
         }
       }

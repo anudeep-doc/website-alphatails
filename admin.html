@@ -215,12 +215,12 @@
                 </div>
             </div>
 
-            <!-- LIVE DAY SCHEDULE INSPECTOR -->
+            <!-- LIVE DAY SCHEDULE INSPECTOR (GROOMING ONLY) -->
             <div class="form-card" style="margin-bottom: 24px;">
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
                     <div>
-                        <h3><i class="fa-solid fa-calendar-day" style="color: var(--primary); margin-right: 8px;"></i>Live Date Schedule Inspector</h3>
-                        <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">Inspect real-time bookings & availability for any chosen day.</p>
+                        <h3><i class="fa-solid fa-calendar-day" style="color: var(--primary); margin-right: 8px;"></i>Live Date Schedule Inspector (Grooming Only)</h3>
+                        <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">Inspect real-time Grooming bookings &amp; availability for any chosen day.</p>
                     </div>
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <label style="font-size: 0.85rem; font-weight: 600;">Date:</label>
@@ -231,7 +231,56 @@
                 </div>
 
                 <div id="inspector-slots-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px;">
-                    <div style="text-align: center; color: var(--text-muted); padding: 20px; grid-column: 1 / -1;">Pick a date above to inspect slot availability.</div>
+                    <div style="text-align: center; color: var(--text-muted); padding: 20px; grid-column: 1 / -1;">Pick a date above to inspect grooming slot availability.</div>
+                </div>
+            </div>
+
+            <!-- VACCINATION SLOTS & LIVE INSPECTOR ROW -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin-bottom: 24px;">
+                <!-- VACCINATION TIME-RANGE SLOTS CONFIG -->
+                <div class="form-card" style="margin-bottom: 0;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                        <h3><i class="fa-solid fa-syringe" style="color: #0284c7; margin-right: 8px;"></i>Vaccination Time Slots</h3>
+                        <span class="badge" style="background: #e0f2fe; color: #0369a1; font-weight: 700;">From – To Ranges</span>
+                    </div>
+                    <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 14px;">
+                        Configure time-range slots (From → To) for Vaccination bookings. Customers choosing Vaccination will see only these time slots.
+                    </p>
+                    <div id="admin-vacc-slots-list" style="display: flex; flex-direction: column; gap: 10px;">
+                        <div style="text-align: center; color: var(--text-muted); padding: 12px; font-size: 0.85rem;">Loading vaccination slots...</div>
+                    </div>
+                    <div style="margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap;">
+                        <button type="button" id="saveVaccinationSlotsConfigBtn" class="btn-primary" style="flex: 1;">
+                            <i class="fa-solid fa-floppy-disk"></i> Save Vaccination Slots
+                        </button>
+                        <button type="button" id="addNewVaccSlotRowBtn" class="btn-secondary" style="font-size: 0.8rem;">
+                            <i class="fa-solid fa-plus"></i> Add Slot
+                        </button>
+                        <button type="button" id="resetDefaultVaccSlotsBtn" class="btn-secondary" style="font-size: 0.8rem;" title="Reset vaccination time slots to default">
+                            Reset Defaults
+                        </button>
+                    </div>
+                    <div id="vacc-slot-config-status" style="font-size: 0.8rem; font-weight: 600; margin-top: 10px; text-align: center;"></div>
+                </div>
+
+                <!-- LIVE DATE SCHEDULE INSPECTOR (VACCINATION) -->
+                <div class="form-card" style="margin-bottom: 0;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
+                        <div>
+                            <h3><i class="fa-solid fa-shield-dog" style="color: #0284c7; margin-right: 8px;"></i>Live Date Schedule Inspector (Vaccination)</h3>
+                            <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">Inspect real-time Vaccination bookings &amp; time-range availability.</p>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <label style="font-size: 0.85rem; font-weight: 600;">Date:</label>
+                            <input type="date" id="vacc-inspector-date-input" style="padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.85rem;">
+                            <button type="button" id="vaccInspectorDateTodayBtn" class="btn-secondary" style="padding: 6px 12px; font-size: 0.8rem;">Today</button>
+                            <button type="button" id="vaccInspectorDateTomorrowBtn" class="btn-secondary" style="padding: 6px 12px; font-size: 0.8rem;">Tomorrow</button>
+                        </div>
+                    </div>
+
+                    <div id="vacc-inspector-slots-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px;">
+                        <div style="text-align: center; color: var(--text-muted); padding: 20px; grid-column: 1 / -1;">Pick a date above to inspect vaccination slot availability.</div>
+                    </div>
                 </div>
             </div>
 

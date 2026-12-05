@@ -417,6 +417,10 @@ async function syncServicePricesFromSupabase() {
 
 function selectCategory(category) {
     window.__activeBookingCategory = category;
+    const existingDate = document.getElementById('bookingDate')?.value;
+    if (existingDate && category !== 'Boarding') {
+        loadAndRenderGroomingSlots(existingDate);
+    }
     const container = document.getElementById('packageContainer');
     const grid = document.getElementById('packageListGrid');
     const header = document.getElementById('packageHeaderTitle');
@@ -1518,6 +1522,11 @@ async function loadAndRenderGroomingSlots(dateStr, preSelectedTime = '') {
     `;
 
     // 1, 2, 3. Fetch live slots, admin blocks, and active bookings from /api/slots (service-role backed)
+    const isVaccination = (window.__activeBookingCategory === 'Vaccination');
+    const CLIENT_DEFAULT_VACCINATION_SLOTS = [
+        { from_time: '10:00', to_time: '12:00', slot_time: '10:00-12:00', slot_label: '10:00 AM - 12:00 PM', is_active: true },
+        { from_time: '16:00', to_time: '18:00', slot_time: '16:00-18:00', slot_label: '04:00 PM - 06:00 PM', is_active: true }
+    ];
     let slots = null;
     let dateBlocks = null;
     let bookedTimes = [];
@@ -1526,22 +1535,34 @@ async function loadAndRenderGroomingSlots(dateStr, preSelectedTime = '') {
         const res = await fetch(`/api/slots?date=${encodeURIComponent(dateStr)}`, { cache: 'no-store' });
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.ok) {
-            if (Array.isArray(data.slots) && data.slots.length > 0) {
-                slots = data.slots.filter(s => s.is_active !== false);
-                try { localStorage.setItem('alphatails_grooming_slots', JSON.stringify(data.slots)); } catch (_) {}
+            if (isVaccination) {
+                if (Array.isArray(data.vaccinationSlots) && data.vaccinationSlots.length > 0) {
+                    slots = data.vaccinationSlots.filter(s => s.is_active !== false);
+                    try { localStorage.setItem('alphatails_vaccination_slots', JSON.stringify(data.vaccinationSlots)); } catch (_) {}
+                }
+                if (Array.isArray(data.bookedVaccinationTimes)) {
+                    bookedTimes = data.bookedVaccinationTimes.map(t => normalizeSlotKey(t));
+                }
+            } else {
+                if (Array.isArray(data.slots) && data.slots.length > 0) {
+                    slots = data.slots.filter(s => s.is_active !== false);
+                    try { localStorage.setItem('alphatails_grooming_slots', JSON.stringify(data.slots)); } catch (_) {}
+                }
+                if (Array.isArray(data.bookedGroomingTimes) && window.__activeBookingCategory === 'Grooming') {
+                    bookedTimes = data.bookedGroomingTimes.map(t => normalizeSlotKey(t));
+                } else if (Array.isArray(data.bookedTimes)) {
+                    bookedTimes = data.bookedTimes.map(t => normalizeSlotKey(t));
+                }
             }
             if (Array.isArray(data.blocks)) {
                 dateBlocks = data.blocks;
-            }
-            if (Array.isArray(data.bookedTimes)) {
-                bookedTimes = data.bookedTimes.map(t => normalizeSlotKey(t));
             }
         }
     } catch (e) {
         console.warn('/api/slots fetch warning:', e);
     }
 
-    if (!slots && typeof supabaseClient !== 'undefined') {
+    if (!slots && !isVaccination && typeof supabaseClient !== 'undefined') {
         try {
             const { data, error } = await supabaseClient
                 .from('grooming_slots')
@@ -1552,7 +1573,8 @@ async function loadAndRenderGroomingSlots(dateStr, preSelectedTime = '') {
         } catch (_) {}
     }
     if (!slots) {
-        const local = localStorage.getItem('alphatails_grooming_slots');
+        const storageKey = isVaccination ? 'alphatails_vaccination_slots' : 'alphatails_grooming_slots';
+        const local = localStorage.getItem(storageKey);
         if (local) {
             try {
                 const parsed = JSON.parse(local);
@@ -1561,7 +1583,7 @@ async function loadAndRenderGroomingSlots(dateStr, preSelectedTime = '') {
         }
     }
     if (!slots || slots.length === 0) {
-        slots = [...CLIENT_DEFAULT_GROOMING_SLOTS];
+        slots = isVaccination ? [...CLIENT_DEFAULT_VACCINATION_SLOTS] : [...CLIENT_DEFAULT_GROOMING_SLOTS];
     }
     availableGroomingSlots = slots;
 
@@ -1610,7 +1632,7 @@ async function loadAndRenderGroomingSlots(dateStr, preSelectedTime = '') {
 
     slots.forEach(slot => {
         // Hide completed time slots on today's date (IST)
-        if (isSlotTimePassedIST(dateStr, slot.slot_time)) {
+        if (isSlotTimePassedIST(dateStr, slot.to_time || slot.slot_time)) {
             if (timeInput && (normalizeSlotKey(timeInput.value) === normalizeSlotKey(slot.slot_time) || normalizeSlotKey(timeInput.value) === normalizeSlotKey(slot.slot_label))) {
                 timeInput.value = '';
             }

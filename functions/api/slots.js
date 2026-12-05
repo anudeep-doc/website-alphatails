@@ -1,5 +1,10 @@
 import { verifyAdminAuth } from "./upload-image.js";
 
+const DEFAULT_VACCINATION_SLOTS = [
+  { from_time: "10:00", to_time: "12:00", slot_time: "10:00-12:00", slot_label: "10:00 AM - 12:00 PM", is_active: true, sort_order: 1 },
+  { from_time: "16:00", to_time: "18:00", slot_time: "16:00-18:00", slot_label: "04:00 PM - 06:00 PM", is_active: true, sort_order: 2 }
+];
+
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
     status,
@@ -54,32 +59,57 @@ export async function onRequestGet(context) {
 
     const requests = [
       sbFetch(cfg, "grooming_slots?select=id,slot_time,slot_label,is_active,sort_order&order=sort_order.asc"),
-      sbFetch(cfg, blocksPath)
+      sbFetch(cfg, blocksPath),
+      sbFetch(cfg, "clinic_settings?setting_key=eq.vaccination_slots&select=setting_value&limit=1")
     ];
 
     if (dateStr) {
       requests.push(
         sbFetch(
           cfg,
-          `bookings?appointment_date=eq.${encodeURIComponent(dateStr)}&status=neq.Cancelled&select=appointment_time`
+          `bookings?appointment_date=eq.${encodeURIComponent(dateStr)}&status=neq.Cancelled&select=appointment_time,service_category,service_type`
         )
       );
     }
 
-    const [slotsRes, blocksRes, bookingsRes] = await Promise.all(requests);
+    const [slotsRes, blocksRes, vaccCfgRes, bookingsRes] = await Promise.all(requests);
     const slots = slotsRes.ok ? await slotsRes.json().catch(() => []) : [];
     const blocks = blocksRes.ok ? await blocksRes.json().catch(() => []) : [];
+    const vaccCfgRows = vaccCfgRes && vaccCfgRes.ok ? await vaccCfgRes.json().catch(() => []) : [];
+    const rawVaccSlots = Array.isArray(vaccCfgRows) && Array.isArray(vaccCfgRows[0]?.setting_value)
+      ? vaccCfgRows[0].setting_value
+      : DEFAULT_VACCINATION_SLOTS;
     const bookings = bookingsRes && bookingsRes.ok ? await bookingsRes.json().catch(() => []) : [];
-    const bookedTimes = Array.isArray(bookings)
-      ? bookings.map((b) => String(b.appointment_time || "").trim()).filter(Boolean)
-      : [];
+    const bookingRows = Array.isArray(bookings) ? bookings : [];
+    const bookedTimes = bookingRows
+      .map((b) => String(b.appointment_time || "").trim())
+      .filter(Boolean);
+    const bookedGroomingTimes = bookingRows
+      .filter((b) => {
+        const cat = String(b.service_category || "").toLowerCase();
+        const svc = String(b.service_type || "").toLowerCase();
+        return cat === "grooming" || (!cat && svc.includes("grooming"));
+      })
+      .map((b) => String(b.appointment_time || "").trim())
+      .filter(Boolean);
+    const bookedVaccinationTimes = bookingRows
+      .filter((b) => {
+        const cat = String(b.service_category || "").toLowerCase();
+        const svc = String(b.service_type || "").toLowerCase();
+        return cat === "vaccination" || svc.includes("vaccination");
+      })
+      .map((b) => String(b.appointment_time || "").trim())
+      .filter(Boolean);
 
     return jsonResponse(
       {
         ok: true,
         slots: Array.isArray(slots) ? slots : [],
+        vaccinationSlots: rawVaccSlots,
         blocks: Array.isArray(blocks) ? blocks : [],
-        bookedTimes
+        bookedTimes,
+        bookedGroomingTimes,
+        bookedVaccinationTimes
       },
       200
     );
@@ -201,6 +231,45 @@ export async function onRequestPost(context) {
       return jsonResponse({ ok: false, error: "SLOTS_UPSERT_FAILED", message: errText }, 502);
     }
     return jsonResponse({ ok: true }, 200);
+  }
+
+  if (action === "upsert_vaccination_slots") {
+    const slots = Array.isArray(body?.slots) ? body.slots : [];
+    if (slots.length === 0 || slots.length > 50) {
+      return jsonResponse({ ok: false, error: "INVALID_SLOTS_PAYLOAD" }, 400);
+    }
+    const normalized = slots.map((s, idx) => {
+      const fromTime = String(s.from_time || "").trim();
+      const toTime = String(s.to_time || "").trim();
+      const slotTime = String(s.slot_time || (fromTime && toTime ? `${fromTime}-${toTime}` : "")).trim();
+      return {
+        from_time: fromTime,
+        to_time: toTime,
+        slot_time: slotTime,
+        slot_label: String(s.slot_label || slotTime).trim(),
+        is_active: s.is_active !== false,
+        sort_order: idx + 1
+      };
+    }).filter((s) => s.slot_time);
+
+    if (normalized.length === 0) {
+      return jsonResponse({ ok: false, error: "INVALID_SLOTS_PAYLOAD" }, 400);
+    }
+
+    const res = await sbFetch(cfg, "clinic_settings?on_conflict=setting_key", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+      body: JSON.stringify({
+        setting_key: "vaccination_slots",
+        setting_value: normalized,
+        updated_at: new Date().toISOString()
+      })
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => `HTTP ${res.status}`);
+      return jsonResponse({ ok: false, error: "VACCINATION_SLOTS_UPSERT_FAILED", message: errText }, 502);
+    }
+    return jsonResponse({ ok: true, vaccinationSlots: normalized }, 200);
   }
 
   return jsonResponse({ ok: false, error: "UNKNOWN_ACTION" }, 400);

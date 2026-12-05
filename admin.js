@@ -228,6 +228,42 @@ function attachAdminEventListeners() {
     const inspectorTomorrowBtn = document.getElementById('inspectorDateTomorrowBtn');
     if (inspectorTomorrowBtn) inspectorTomorrowBtn.addEventListener('click', setInspectorDateTomorrow);
 
+    // 8b. Vaccination Slot & Inspector Controls
+    const saveVaccSlotsBtn = document.getElementById('saveVaccinationSlotsConfigBtn');
+    if (saveVaccSlotsBtn) saveVaccSlotsBtn.addEventListener('click', saveVaccinationSlotsConfig);
+
+    const addVaccSlotBtn = document.getElementById('addNewVaccSlotRowBtn');
+    if (addVaccSlotBtn) addVaccSlotBtn.addEventListener('click', addNewVaccSlotRow);
+
+    const resetVaccSlotsBtn = document.getElementById('resetDefaultVaccSlotsBtn');
+    if (resetVaccSlotsBtn) resetVaccSlotsBtn.addEventListener('click', resetDefaultVaccSlots);
+
+    const vaccInspectorDateInput = document.getElementById('vacc-inspector-date-input');
+    if (vaccInspectorDateInput) vaccInspectorDateInput.addEventListener('change', (e) => renderVaccinationSlotInspector(e.target.value));
+
+    const vaccInspectorTodayBtn = document.getElementById('vaccInspectorDateTodayBtn');
+    if (vaccInspectorTodayBtn) vaccInspectorTodayBtn.addEventListener('click', setVaccInspectorDateToday);
+
+    const vaccInspectorTomorrowBtn = document.getElementById('vaccInspectorDateTomorrowBtn');
+    if (vaccInspectorTomorrowBtn) vaccInspectorTomorrowBtn.addEventListener('click', setVaccInspectorDateTomorrow);
+
+    const adminVaccSlotsList = document.getElementById('admin-vacc-slots-list');
+    if (adminVaccSlotsList) {
+        adminVaccSlotsList.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-vacc-slot-action="remove"]');
+            if (btn) {
+                const idx = parseInt(btn.getAttribute('data-vacc-slot-index'), 10);
+                removeVaccSlotRow(idx);
+            }
+        });
+        adminVaccSlotsList.addEventListener('input', () => {
+            handleVaccSlotRowInput();
+        });
+        adminVaccSlotsList.addEventListener('change', () => {
+            handleVaccSlotRowInput();
+        });
+    }
+
     // 9. Slot rows list dynamic delegation
     const adminSlotsList = document.getElementById('admin-slots-list');
     if (adminSlotsList) {
@@ -1951,16 +1987,26 @@ async function loadSlotManagementData() {
         inspectorDateInput.value = todayStr;
     }
 
+    const vaccInspectorDateInput = document.getElementById('vacc-inspector-date-input');
+    if (vaccInspectorDateInput && !vaccInspectorDateInput.value) {
+        vaccInspectorDateInput.value = todayStr;
+    }
+
     // 1. Load active slots (reads localStorage first, ensuring customized slots are never lost on reload)
     await loadGroomingSlotsConfig();
+    await loadVaccinationSlotsConfig();
 
     // 2. Load active schedule blocks
     await loadSlotBlocks();
 
-    // 3. Render Inspector for selected date
+    // 3. Render Inspectors for selected dates
     const dateToInspect = inspectorDateInput ? inspectorDateInput.value : todayStr;
     if (dateToInspect) {
         await renderDaySlotInspector(dateToInspect);
+    }
+    const vaccDateToInspect = vaccInspectorDateInput ? vaccInspectorDateInput.value : todayStr;
+    if (vaccDateToInspect) {
+        await renderVaccinationSlotInspector(vaccDateToInspect);
     }
 }
 
@@ -2472,9 +2518,14 @@ async function renderDaySlotInspector(dateStr) {
         dayBookings = local.filter(b => b.date === dateStr && b.status !== 'Cancelled');
     }
 
-    // Check blocks for this date
-    const dayBlocks = activeSlotBlocks.filter(b => b.block_date === dateStr);
+    // Check blocks & bookings strictly for Grooming
+    const dayBlocks = activeSlotBlocks.filter(b => b.block_date === dateStr && (b.service_category === 'ALL' || b.service_category === 'Grooming'));
     const isAllDayBlocked = dayBlocks.find(b => b.slot_time === 'ALL');
+    const groomingBookings = dayBookings.filter(b => {
+        const cat = String(b.service_category || '').toLowerCase();
+        const svc = String(b.service_type || b.service || '').toLowerCase();
+        return cat === 'grooming' || (!cat && svc.includes('grooming'));
+    });
 
     grid.innerHTML = '';
 
@@ -2493,7 +2544,7 @@ async function renderDaySlotInspector(dateStr) {
         slotCard.style.cssText = "background: white; border: 1.5px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; box-shadow: var(--shadow);";
 
         const block = dayBlocks.find(b => b.slot_time === slot.slot_time);
-        const booking = dayBookings.find(b => {
+        const booking = groomingBookings.find(b => {
             const bTime = (b.appointment_time || b.time || '').trim();
             return bTime === slot.slot_time || bTime === slot.slot_label;
         });
@@ -2550,6 +2601,352 @@ async function renderDaySlotInspector(dateStr) {
                 <button type="button" data-block-action="quick-block" data-block-date="${dateStr}" data-block-time="${slot.slot_time}" class="btn-danger" style="padding: 6px 10px; font-size: 0.78rem; font-weight: 600; cursor: pointer;">
                     <i class="fa-solid fa-ban mr-1"></i> Block This Slot
                 </button>
+            `;
+        }
+
+        grid.appendChild(slotCard);
+    });
+}
+
+// ==============================================================================
+// VACCINATION TIME-RANGE SLOTS & LIVE SCHEDULE INSPECTOR
+// ==============================================================================
+const DEFAULT_VACCINATION_SLOTS = [
+    { from_time: '10:00', to_time: '12:00', slot_time: '10:00-12:00', slot_label: '10:00 AM - 12:00 PM', is_active: true, sort_order: 1 },
+    { from_time: '16:00', to_time: '18:00', slot_time: '16:00-18:00', slot_label: '04:00 PM - 06:00 PM', is_active: true, sort_order: 2 }
+];
+let activeVaccinationSlots = JSON.parse(JSON.stringify(DEFAULT_VACCINATION_SLOTS));
+
+function formatVaccTimeRangeLabel(fromTime, toTime) {
+    const fmt = (t) => {
+        if (!t || !t.includes(':')) return t || '';
+        const [h, m] = t.split(':').map(Number);
+        const period = h >= 12 ? 'PM' : 'AM';
+        const displayH = h % 12 || 12;
+        return `${String(displayH).padStart(2, '0')}:${String(m || 0).padStart(2, '0')} ${period}`;
+    };
+    return fromTime && toTime ? `${fmt(fromTime)} - ${fmt(toTime)}` : (fromTime || toTime || '');
+}
+
+async function loadVaccinationSlotsConfig() {
+    let slots = null;
+    try {
+        const res = await fetch('/api/slots', { cache: 'no-store' });
+        const payload = await res.json().catch(() => ({}));
+        if (res.ok && payload.ok && Array.isArray(payload.vaccinationSlots) && payload.vaccinationSlots.length > 0) {
+            slots = payload.vaccinationSlots;
+            localStorage.setItem('alphatails_vaccination_slots', JSON.stringify(slots));
+        }
+    } catch (_) {}
+
+    if (!slots) {
+        const saved = localStorage.getItem('alphatails_vaccination_slots');
+        if (saved) {
+            try {
+                const parsed = JSON.parse(saved);
+                if (Array.isArray(parsed) && parsed.length > 0) slots = parsed;
+            } catch (_) {}
+        }
+    }
+
+    if (!slots || slots.length === 0) {
+        slots = JSON.parse(JSON.stringify(DEFAULT_VACCINATION_SLOTS));
+        localStorage.setItem('alphatails_vaccination_slots', JSON.stringify(slots));
+    }
+
+    activeVaccinationSlots = slots;
+    renderVaccinationSlotsConfigList();
+}
+
+function syncVaccinationSlotsFromDOM() {
+    const rows = document.querySelectorAll('#admin-vacc-slots-list .vacc-slot-config-row');
+    if (rows.length === 0) return;
+
+    const updated = [];
+    rows.forEach((row, i) => {
+        const fromTime = row.querySelector('.vacc-slot-from-input')?.value || '';
+        const toTime = row.querySelector('.vacc-slot-to-input')?.value || '';
+        const activeCheck = row.querySelector('.vacc-slot-active-checkbox');
+        if (fromTime && toTime) {
+            const slotTime = `${fromTime}-${toTime}`;
+            const slotLabel = formatVaccTimeRangeLabel(fromTime, toTime);
+            const labelEl = row.querySelector('.vacc-slot-label-preview');
+            if (labelEl) labelEl.textContent = slotLabel;
+            updated.push({
+                from_time: fromTime,
+                to_time: toTime,
+                slot_time: slotTime,
+                slot_label: slotLabel,
+                is_active: activeCheck ? activeCheck.checked : true,
+                sort_order: i + 1
+            });
+        }
+    });
+
+    if (updated.length > 0) {
+        activeVaccinationSlots = updated;
+        localStorage.setItem('alphatails_vaccination_slots', JSON.stringify(activeVaccinationSlots));
+    }
+}
+
+function renderVaccinationSlotsConfigList() {
+    const container = document.getElementById('admin-vacc-slots-list');
+    if (!container) return;
+
+    container.innerHTML = '';
+    activeVaccinationSlots.forEach((slot, index) => {
+        const fromVal = slot.from_time || (slot.slot_time || '').split('-')[0] || '10:00';
+        const toVal = slot.to_time || (slot.slot_time || '').split('-')[1] || '12:00';
+        const label = slot.slot_label || formatVaccTimeRangeLabel(fromVal, toVal);
+
+        const row = document.createElement('div');
+        row.className = 'vacc-slot-config-row';
+        row.style.cssText = "display: flex; align-items: center; flex-wrap: wrap; gap: 8px; background: #f8fafc; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border);";
+        row.innerHTML = `
+            <span style="font-size: 0.8rem; font-weight: 700; color: var(--text-muted); width: 22px;">#${index + 1}</span>
+            <input type="time" class="vacc-slot-from-input" data-vacc-slot-index="${index}" value="${fromVal}" style="padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem; font-weight: 600;">
+            <span style="font-size: 0.78rem; font-weight: 700; color: var(--text-muted);">to</span>
+            <input type="time" class="vacc-slot-to-input" data-vacc-slot-index="${index}" value="${toVal}" style="padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem; font-weight: 600;">
+            <span class="vacc-slot-label-preview" style="flex: 1; font-size: 0.82rem; font-weight: 700; color: #0369a1; min-width: 130px;">${label}</span>
+            <label style="display: flex; align-items: center; gap: 4px; font-size: 0.8rem; font-weight: 600; cursor: pointer;">
+                <input type="checkbox" class="vacc-slot-active-checkbox" data-vacc-slot-index="${index}" ${slot.is_active !== false ? 'checked' : ''}>
+                Active
+            </label>
+            ${activeVaccinationSlots.length > 1 ? `
+                <button type="button" data-vacc-slot-action="remove" data-vacc-slot-index="${index}" style="background: none; border: none; color: var(--danger); cursor: pointer; padding: 4px;" title="Remove this vaccination slot">
+                    <i class="fa-solid fa-trash-can"></i>
+                </button>
+            ` : ''}
+        `;
+        container.appendChild(row);
+    });
+}
+
+function handleVaccSlotRowInput() {
+    syncVaccinationSlotsFromDOM();
+    const vaccInspectorDate = document.getElementById('vacc-inspector-date-input')?.value;
+    if (vaccInspectorDate) renderVaccinationSlotInspector(vaccInspectorDate);
+}
+
+function addNewVaccSlotRow() {
+    syncVaccinationSlotsFromDOM();
+    const existingStarts = activeVaccinationSlots.map(s => s.from_time);
+    let startHour = 12;
+    while (existingStarts.includes(`${String(startHour).padStart(2, '0')}:00`) && startHour < 20) {
+        startHour += 2;
+    }
+    const endHour = Math.min(22, startHour + 2);
+    const fromTime = `${String(startHour).padStart(2, '0')}:00`;
+    const toTime = `${String(endHour).padStart(2, '0')}:00`;
+    const slotLabel = formatVaccTimeRangeLabel(fromTime, toTime);
+
+    activeVaccinationSlots.push({
+        from_time: fromTime,
+        to_time: toTime,
+        slot_time: `${fromTime}-${toTime}`,
+        slot_label: slotLabel,
+        is_active: true,
+        sort_order: activeVaccinationSlots.length + 1
+    });
+
+    localStorage.setItem('alphatails_vaccination_slots', JSON.stringify(activeVaccinationSlots));
+    renderVaccinationSlotsConfigList();
+
+    const vaccInspectorDate = document.getElementById('vacc-inspector-date-input')?.value;
+    if (vaccInspectorDate) renderVaccinationSlotInspector(vaccInspectorDate);
+
+    const statusEl = document.getElementById('vacc-slot-config-status');
+    if (statusEl) {
+        statusEl.style.color = '#0284c7';
+        statusEl.innerHTML = `<i class="fa-solid fa-plus mr-1"></i> Vaccination slot added (${slotLabel}). Click "Save Vaccination Slots" to sync.`;
+        setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 4000);
+    }
+}
+
+function removeVaccSlotRow(index) {
+    syncVaccinationSlotsFromDOM();
+    const slotToRemove = activeVaccinationSlots[index];
+    if (confirm(`Remove vaccination slot #${index + 1} (${slotToRemove?.slot_label || ''})?`)) {
+        activeVaccinationSlots.splice(index, 1);
+        localStorage.setItem('alphatails_vaccination_slots', JSON.stringify(activeVaccinationSlots));
+        renderVaccinationSlotsConfigList();
+        const vaccInspectorDate = document.getElementById('vacc-inspector-date-input')?.value;
+        if (vaccInspectorDate) renderVaccinationSlotInspector(vaccInspectorDate);
+    }
+}
+
+function resetDefaultVaccSlots() {
+    if (confirm('Reset vaccination slots back to default ranges (10:00 AM - 12:00 PM, 04:00 PM - 06:00 PM)?')) {
+        activeVaccinationSlots = JSON.parse(JSON.stringify(DEFAULT_VACCINATION_SLOTS));
+        localStorage.setItem('alphatails_vaccination_slots', JSON.stringify(activeVaccinationSlots));
+        renderVaccinationSlotsConfigList();
+        const vaccInspectorDate = document.getElementById('vacc-inspector-date-input')?.value;
+        if (vaccInspectorDate) renderVaccinationSlotInspector(vaccInspectorDate);
+    }
+}
+
+async function saveVaccinationSlotsConfig() {
+    syncVaccinationSlotsFromDOM();
+    const statusEl = document.getElementById('vacc-slot-config-status');
+    if (statusEl) {
+        statusEl.style.color = '#0284c7';
+        statusEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> Saving vaccination slots...`;
+    }
+
+    localStorage.setItem('alphatails_vaccination_slots', JSON.stringify(activeVaccinationSlots));
+
+    let dbSuccess = true;
+    if (typeof supabaseClient !== 'undefined') {
+        try {
+            const token = await getAdminAuthToken();
+            const res = await fetch('/api/slots', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ action: 'upsert_vaccination_slots', slots: activeVaccinationSlots })
+            });
+            if (!res.ok) dbSuccess = false;
+        } catch (err) {
+            console.warn('Error saving vaccination slot config:', err);
+            dbSuccess = false;
+        }
+    }
+
+    if (statusEl) {
+        if (dbSuccess) {
+            statusEl.style.color = 'var(--success)';
+            statusEl.innerHTML = `<i class="fa-solid fa-check-circle mr-1"></i> Vaccination slots saved & live!`;
+        } else {
+            statusEl.style.color = 'var(--warning)';
+            statusEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1"></i> Saved locally (Server sync failed).`;
+        }
+        setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 4000);
+    }
+}
+
+function setVaccInspectorDateToday() {
+    const today = new Date().toISOString().split('T')[0];
+    const input = document.getElementById('vacc-inspector-date-input');
+    if (input) {
+        input.value = today;
+        renderVaccinationSlotInspector(today);
+    }
+}
+
+function setVaccInspectorDateTomorrow() {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    const tomorrow = d.toISOString().split('T')[0];
+    const input = document.getElementById('vacc-inspector-date-input');
+    if (input) {
+        input.value = tomorrow;
+        renderVaccinationSlotInspector(tomorrow);
+    }
+}
+
+async function renderVaccinationSlotInspector(dateStr) {
+    const grid = document.getElementById('vacc-inspector-slots-grid');
+    if (!grid || !dateStr) return;
+
+    grid.innerHTML = `<div style="text-align: center; color: var(--text-muted); padding: 15px; grid-column: 1 / -1;"><i class="fa-solid fa-spinner fa-spin mr-2"></i> Inspecting vaccination slots for ${dateStr}...</div>`;
+
+    let dayBookings = [];
+    if (typeof supabaseClient !== 'undefined') {
+        try {
+            const { data: sessData } = await supabaseClient.auth.getSession();
+            const token = sessData?.session?.access_token;
+            if (token) {
+                const res = await fetch(`/api/bookings?date=${encodeURIComponent(dateStr)}`, {
+                    headers: { Authorization: `Bearer ${token}` },
+                    cache: 'no-store'
+                });
+                const payload = await res.json().catch(() => ({}));
+                if (res.ok && payload.ok && Array.isArray(payload.bookings)) {
+                    dayBookings = payload.bookings;
+                }
+            }
+        } catch (e) {
+            console.warn('Vaccination inspector fetch error:', e);
+        }
+    }
+
+    if (dayBookings.length === 0) {
+        const local = JSON.parse(localStorage.getItem('alphatails_bookings') || '[]');
+        dayBookings = local.filter(b => b.date === dateStr && b.status !== 'Cancelled');
+    }
+
+    const vaccBookings = dayBookings.filter(b => {
+        const cat = String(b.service_category || '').toLowerCase();
+        const svc = String(b.service_type || b.service || '').toLowerCase();
+        return cat === 'vaccination' || svc.includes('vaccination');
+    });
+
+    const dayBlocks = activeSlotBlocks.filter(b => b.block_date === dateStr && (b.service_category === 'ALL' || b.service_category === 'Vaccination'));
+    const isAllDayBlocked = dayBlocks.find(b => b.slot_time === 'ALL');
+
+    grid.innerHTML = '';
+
+    if (isAllDayBlocked) {
+        const alertBanner = document.createElement('div');
+        alertBanner.style.cssText = "grid-column: 1 / -1; background: #fee2e2; border: 1px solid #f87171; color: #991b1b; padding: 12px 16px; border-radius: 8px; font-size: 0.85rem; font-weight: 700; display: flex; justify-content: space-between; align-items: center;";
+        alertBanner.innerHTML = `
+            <span><i class="fa-solid fa-triangle-exclamation mr-2"></i> Vaccination Blocked: ${isAllDayBlocked.reason || 'Emergency / Clinic Closed'}</span>
+            <button type="button" data-block-action="unblock" data-block-id="${isAllDayBlocked.id}" data-block-date="${dateStr}" data-block-time="ALL" class="btn-secondary" style="font-size: 0.78rem; background: white; padding: 4px 10px; cursor: pointer;">Unblock Day</button>
+        `;
+        grid.appendChild(alertBanner);
+    }
+
+    activeVaccinationSlots.forEach(slot => {
+        const slotCard = document.createElement('div');
+        slotCard.style.cssText = "background: white; border: 1.5px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; box-shadow: var(--shadow);";
+
+        const block = dayBlocks.find(b => b.slot_time === slot.slot_time);
+        const matchingBookings = vaccBookings.filter(b => {
+            const bTime = (b.appointment_time || b.time || '').trim();
+            return bTime === slot.slot_time || bTime === slot.slot_label;
+        });
+
+        if (isAllDayBlocked || block) {
+            const reason = (block ? block.reason : isAllDayBlocked.reason) || 'Emergency / Closed';
+            slotCard.style.borderColor = '#f87171';
+            slotCard.style.background = '#fff5f5';
+            slotCard.innerHTML = `
+                <div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                        <span style="font-weight: 800; font-size: 0.95rem; color: #991b1b;"><i class="fa-solid fa-syringe mr-1"></i> ${slot.slot_label}</span>
+                        <span class="badge" style="background: #fee2e2; color: #991b1b;">BLOCKED</span>
+                    </div>
+                    <p style="font-size: 0.8rem; color: #7f1d1d;">${reason}</p>
+                </div>
+            `;
+        } else if (matchingBookings.length > 0) {
+            const first = matchingBookings[0];
+            slotCard.style.borderColor = '#0284c7';
+            slotCard.style.background = '#f0f9ff';
+            slotCard.innerHTML = `
+                <div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                        <span style="font-weight: 800; font-size: 0.95rem; color: #0369a1;"><i class="fa-solid fa-syringe mr-1"></i> ${slot.slot_label}</span>
+                        <span class="badge" style="background: #e0f2fe; color: #0369a1;">BOOKED (${matchingBookings.length})</span>
+                    </div>
+                    <p style="font-size: 0.85rem; font-weight: 700; color: #0c4a6e; margin-bottom: 2px;">${first.owner_name || first.customerName || 'Customer'}</p>
+                    <p style="font-size: 0.78rem; color: #0284c7;"><i class="fa-solid fa-phone mr-1"></i> ${first.phone || ''}</p>
+                    <p style="font-size: 0.78rem; color: #64748b; margin-top: 4px;">${first.service_type || first.service || 'Vaccination'}</p>
+                </div>
+                <div style="font-size: 0.75rem; color: #0369a1; font-weight: 600; text-align: right;">
+                    Ref: ${first.booking_ref || first.id || 'N/A'}
+                </div>
+            `;
+        } else {
+            slotCard.style.borderColor = '#10b981';
+            slotCard.style.background = '#f0fdf4';
+            slotCard.innerHTML = `
+                <div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                        <span style="font-weight: 800; font-size: 0.95rem; color: #065f46;"><i class="fa-solid fa-syringe mr-1"></i> ${slot.slot_label}</span>
+                        <span class="badge" style="background: #d1fae5; color: #065f46;">AVAILABLE</span>
+                    </div>
+                    <p style="font-size: 0.8rem; color: #047857;">Ready for vaccination bookings</p>
+                </div>
             `;
         }
 

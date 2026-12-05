@@ -200,6 +200,12 @@ function attachAdminEventListeners() {
         });
     }
 
+    const toggleEditServicesBtn = document.getElementById('toggleEditServicesBtn');
+    if (toggleEditServicesBtn) toggleEditServicesBtn.addEventListener('click', enterServicesEditMode);
+
+    const cancelEditServicesBtn = document.getElementById('cancelEditServicesBtn');
+    if (cancelEditServicesBtn) cancelEditServicesBtn.addEventListener('click', cancelServicesEditMode);
+
     const saveAllServicesBtn = document.getElementById('saveAllServicesBtn');
     if (saveAllServicesBtn) saveAllServicesBtn.addEventListener('click', saveAllServicesChanges);
 
@@ -1733,6 +1739,32 @@ async function loadServices() {
 }
 
 const pendingServiceEdits = new Map();
+let isServicesEditMode = false;
+
+function enterServicesEditMode() {
+    isServicesEditMode = true;
+    const editBtn = document.getElementById('toggleEditServicesBtn');
+    const saveBtn = document.getElementById('saveAllServicesBtn');
+    const cancelBtn = document.getElementById('cancelEditServicesBtn');
+    if (editBtn) editBtn.style.display = 'none';
+    if (saveBtn) saveBtn.style.display = 'inline-flex';
+    if (cancelBtn) cancelBtn.style.display = 'inline-flex';
+    renderServicesTable();
+}
+
+function cancelServicesEditMode() {
+    isServicesEditMode = false;
+    pendingServiceEdits.clear();
+    const editBtn = document.getElementById('toggleEditServicesBtn');
+    const saveBtn = document.getElementById('saveAllServicesBtn');
+    const cancelBtn = document.getElementById('cancelEditServicesBtn');
+    if (editBtn) editBtn.style.display = 'inline-flex';
+    if (saveBtn) saveBtn.style.display = 'none';
+    if (cancelBtn) cancelBtn.style.display = 'none';
+    const statusEl = document.getElementById('services-save-all-status');
+    if (statusEl) statusEl.textContent = '';
+    renderServicesTable();
+}
 
 function trackInlineServiceEdit(id, tr) {
     if (!id || !tr) return;
@@ -1765,8 +1797,8 @@ function updateSaveAllServicesBadge() {
     if (!btn) return;
     const count = pendingServiceEdits.size;
     btn.innerHTML = count > 0
-        ? `<i class="fa-solid fa-floppy-disk"></i> Save All Services (${count} edited)`
-        : `<i class="fa-solid fa-floppy-disk"></i> Save All Services`;
+        ? `<i class="fa-solid fa-floppy-disk"></i> Save All (${count} edited)`
+        : `<i class="fa-solid fa-floppy-disk"></i> Save All`;
 }
 
 function renderServicesTable() {
@@ -1790,7 +1822,7 @@ function renderServicesTable() {
     }
 
     if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 24px;">No matching services found.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 24px;">No matching services found.</td></tr>`;
         return;
     }
 
@@ -1799,24 +1831,30 @@ function renderServicesTable() {
         const displayName = pending ? pending.name : (srv.name || '');
         const displayPrice = pending ? Number(pending.price) : Number(srv.price);
         const tr = document.createElement('tr');
-        if (pending) tr.style.background = '#fffbeb';
-        tr.innerHTML = `
-            <td><span class="badge confirmed">${srv.category || 'General'}</span></td>
-            <td>
-                <input type="text" class="srv-inline-name" data-srv-id="${srv.id}" value="${displayName.replace(/"/g, '&quot;')}" style="width: 100%; min-width: 220px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.88rem; font-weight: 700; color: var(--navy);">
-                <small style="color: var(--text-muted); display: block; margin-top: 2px;">${srv.description || ''}</small>
-            </td>
-            <td>${srv.duration_minutes || 30} mins</td>
-            <td>
-                <input type="number" class="srv-inline-price" data-srv-id="${srv.id}" value="${Number(displayPrice).toFixed(2)}" step="0.01" min="0" style="width: 110px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.92rem; font-weight: 700; color: #0f766e;">
-            </td>
-            <td><span class="badge ${srv.is_active ? 'confirmed' : 'rejected'}">${srv.is_active ? 'Active' : 'Inactive'}</span></td>
-            <td>
-                <button class="btn-confirm" data-srv-action="edit" data-srv-id="${srv.id}" title="Edit Service Name & Price" style="padding: 6px 12px; font-size: 0.8rem;">
-                    <i class="fa-solid fa-pen-to-square"></i> Edit Modal
-                </button>
-            </td>
-        `;
+        if (isServicesEditMode && pending) tr.style.background = '#fffbeb';
+
+        if (isServicesEditMode) {
+            tr.innerHTML = `
+                <td><span class="badge confirmed">${srv.category || 'General'}</span></td>
+                <td>
+                    <input type="text" class="srv-inline-name" data-srv-id="${srv.id}" value="${displayName.replace(/"/g, '&quot;')}" style="width: 100%; min-width: 220px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.88rem; font-weight: 700; color: var(--navy);">
+                    <small style="color: var(--text-muted); display: block; margin-top: 2px;">${srv.description || ''}</small>
+                </td>
+                <td>${srv.duration_minutes || 30} mins</td>
+                <td>
+                    <input type="number" class="srv-inline-price" data-srv-id="${srv.id}" value="${Number(displayPrice).toFixed(2)}" step="0.01" min="0" style="width: 110px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.92rem; font-weight: 700; color: #0f766e;">
+                </td>
+                <td><span class="badge ${srv.is_active ? 'confirmed' : 'rejected'}">${srv.is_active ? 'Active' : 'Inactive'}</span></td>
+            `;
+        } else {
+            tr.innerHTML = `
+                <td><span class="badge confirmed">${srv.category || 'General'}</span></td>
+                <td><strong>${srv.name}</strong><br><small style="color: var(--text-muted);">${srv.description || ''}</small></td>
+                <td>${srv.duration_minutes || 30} mins</td>
+                <td><strong style="font-size: 1rem; color: #0f766e;">₹${Number(srv.price).toFixed(2)}</strong></td>
+                <td><span class="badge ${srv.is_active ? 'confirmed' : 'rejected'}">${srv.is_active ? 'Active' : 'Inactive'}</span></td>
+            `;
+        }
         tbody.appendChild(tr);
     });
     updateSaveAllServicesBadge();
@@ -1824,7 +1862,6 @@ function renderServicesTable() {
 
 async function saveAllServicesChanges() {
     const statusEl = document.getElementById('services-save-all-status');
-    // Also capture any currently visible inline rows just in case
     document.querySelectorAll('#services-table-body tr').forEach(tr => {
         const id = tr.querySelector('.srv-inline-name')?.getAttribute('data-srv-id');
         if (id) trackInlineServiceEdit(id, tr);
@@ -1832,9 +1869,10 @@ async function saveAllServicesChanges() {
 
     const updates = Array.from(pendingServiceEdits.values());
     if (updates.length === 0) {
+        cancelServicesEditMode();
         if (statusEl) {
             statusEl.style.color = 'var(--text-muted)';
-            statusEl.textContent = 'No unsaved service changes to save.';
+            statusEl.textContent = 'No changes were made.';
             setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 3000);
         }
         return;
@@ -1870,8 +1908,7 @@ async function saveAllServicesChanges() {
                 srv.base_price = u.price;
             }
         });
-        pendingServiceEdits.clear();
-        renderServicesTable();
+        cancelServicesEditMode();
 
         if (statusEl) {
             statusEl.style.color = 'var(--success)';

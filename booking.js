@@ -248,168 +248,149 @@ async function syncServicePricesFromSupabase() {
 
         if (error || !data || data.length === 0) return;
 
-        const norm = (str) => String(str || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        const splitPrefix = (rawName, prefix) => {
+            const lower = rawName.toLowerCase();
+            if (lower.startsWith(prefix.toLowerCase() + ' - ')) {
+                return rawName.slice(prefix.length + 3).trim();
+            }
+            return null;
+        };
 
+        const byCat = {};
         data.forEach(srv => {
-            const srvName = (srv.name || '').toLowerCase();
-            const srvCat = (srv.category || '').toLowerCase();
-            const srvNorm = norm(srv.name);
-            const price = Number(srv.price || srv.base_price);
-            if (!price || isNaN(price)) return;
-
-            // 1. Deworming (4 distinct services: Dog Puppy/Adult, Cat Kitten/Adult)
-            if (srvCat === 'deworming' && packageData['Deworming']) {
-                const dogList = packageData['Deworming'].subCategories['Dog Deworming'] || [];
-                const catList = packageData['Deworming'].subCategories['Cat Deworming'] || [];
-                const isSpecific = srvName.includes('dog') || srvName.includes('cat');
-                if (isSpecific) {
-                    if (srvName.includes('dog')) {
-                        dogList.forEach(p => { if (srvName.includes('puppy') && p.name.includes('Puppy')) p.price = price; if (srvName.includes('adult') && p.name.includes('Adult')) p.price = price; });
-                    }
-                    if (srvName.includes('cat')) {
-                        catList.forEach(p => { if (srvName.includes('kitten') && p.name.includes('Kitten')) p.price = price; if (srvName.includes('adult') && p.name.includes('Adult')) p.price = price; });
-                    }
-                } else {
-                    if (srvName.includes('puppy') || srvName.includes('kitten')) {
-                        dogList.forEach(p => { if (p.name.includes('Puppy')) p.price = price; });
-                        catList.forEach(p => { if (p.name.includes('Kitten')) p.price = price; });
-                    }
-                    if (srvName.includes('adult') || srvName.includes('broad')) {
-                        dogList.forEach(p => { if (p.name.includes('Adult')) p.price = price; });
-                        catList.forEach(p => { if (p.name.includes('Adult')) p.price = price; });
-                    }
-                }
-            }
-
-            // 2. Diagnostics (CBC, LFT, KFT, LP, TOTAL PROFILE, ULTRA SONOGRAPHY, X-RAY)
-            if (srvCat === 'diagnostics' && Array.isArray(packageData['Diagnostics'])) {
-                packageData['Diagnostics'].forEach(p => {
-                    if (norm(p.name) === srvNorm || srvName.includes(p.name.toLowerCase())) {
-                        p.price = price;
-                    }
-                });
-                const minDiag = Math.min(...packageData['Diagnostics'].map(p => Number(p.price) || 350));
-                const minDiagLabel = document.getElementById('diagnosticsMinPriceLabel');
-                if (minDiagLabel && Number.isFinite(minDiag)) {
-                    minDiagLabel.textContent = `From ₹${minDiag}/-`;
-                }
-            }
-
-            // 3. Vaccination (Dog & Cat)
-            if (srvCat === 'vaccination' && packageData['Vaccination']) {
-                const dogVacc = packageData['Vaccination'].subCategories['Dog Vaccination'] || [];
-                const catVacc = packageData['Vaccination'].subCategories['Cat Vaccination'] || [];
-                if (srvName.includes('cat') || srvName.includes('tricat') || srvName.includes('fvrcp')) {
-                    catVacc.forEach(p => {
-                        if (srvName.includes('rabies') && p.name.includes('Anti-Rabies')) p.price = price;
-                        else if ((srvName.includes('tricat') || srvName.includes('fvrcp')) && p.name.includes('Tricat')) p.price = price;
-                    });
-                } else if (srvName.includes('dog') || srvName.includes('7-in-1') || srvName.includes('9-in-1') || srvName.includes('kennel')) {
-                    dogVacc.forEach(p => {
-                        if (srvName.includes('rabies') && p.name.includes('Anti-Rabies')) p.price = price;
-                        else if (srvName.includes('7-in-1') && p.name.includes('7-in-1')) p.price = price;
-                        else if (srvName.includes('9-in-1') && p.name.includes('9-in-1')) p.price = price;
-                        else if (srvName.includes('kennel') && p.name.includes('Kennel')) p.price = price;
-                    });
-                } else if (srvName.includes('rabies')) {
-                    dogVacc.forEach(p => { if (p.name.includes('Anti-Rabies')) p.price = price; });
-                    catVacc.forEach(p => { if (p.name.includes('Anti-Rabies')) p.price = price; });
-                }
-            }
-
-            // 4. Grooming (Small Breed, Medium Breed, Large Breed x 6 packages)
-            if (srvCat === 'grooming' && packageData['Grooming']) {
-                let matchedExact = false;
-                Object.entries(packageData['Grooming'].sizes).forEach(([breedSize, sizeList]) => {
-                    sizeList.forEach(p => {
-                        if (srvNorm === norm(`${breedSize} ${p.name}`)) {
-                            p.price = price;
-                            matchedExact = true;
-                        }
-                    });
-                });
-                if (!matchedExact) {
-                    if (srvName.includes('haircut') || srvName.includes('styling')) {
-                        Object.values(packageData['Grooming'].sizes).forEach(sizeList => {
-                            sizeList.forEach(p => { if (p.name === 'Only haircut') p.price = price; });
-                        });
-                    }
-                    if (srvName.includes('restore') || srvName.includes('premium')) {
-                        Object.values(packageData['Grooming'].sizes).forEach(sizeList => {
-                            sizeList.forEach(p => { if (p.name.includes('Premium')) p.price = price; });
-                        });
-                    }
-                    if (srvName.includes('full pet grooming') || srvName.includes('zero cut')) {
-                        Object.values(packageData['Grooming'].sizes).forEach(sizeList => {
-                            sizeList.forEach(p => { if (p.name === 'Zero cut + bathing') p.price = price; });
-                        });
-                    }
-                }
-            }
-
-            // 5. Bathing & Drying (Small, Medium, Large, Xtra Large)
-            if (srvCat === 'bathing & drying' && Array.isArray(packageData['Bathing & Drying'])) {
-                let matchedExact = false;
-                packageData['Bathing & Drying'].forEach(p => {
-                    if (srvNorm === norm(p.name)) {
-                        p.price = price;
-                        matchedExact = true;
-                    }
-                });
-                if (!matchedExact && (srvName.includes('fresh') || srvName.includes('blowdry'))) {
-                    packageData['Bathing & Drying'].forEach(p => { if (p.name.includes('Small')) p.price = price; });
-                }
-            }
-
-            // 6. Premium & Medicated Bathing (Premium & Medicated x 4 sizes)
-            if (srvCat === 'premium & medicated bathing' && packageData['Premium & Medicated Bathing']) {
-                let matchedExact = false;
-                Object.entries(packageData['Premium & Medicated Bathing'].subCategories).forEach(([subCat, list]) => {
-                    list.forEach(p => {
-                        if (srvNorm === norm(`${subCat} ${p.name}`)) {
-                            p.price = price;
-                            matchedExact = true;
-                        }
-                    });
-                });
-                if (!matchedExact && (srvName.includes('fungal') || srvName.includes('medicated'))) {
-                    packageData['Premium & Medicated Bathing'].subCategories['Medicated Bathing']?.forEach(p => {
-                        if (p.name === 'Small') p.price = price;
-                    });
-                }
-            }
-
-            // 7. Spa (includes Anal Gland Expression)
-            if ((srvCat === 'spa' || srvCat === 'hygiene') && Array.isArray(packageData['Spa'])) {
-                packageData['Spa'].forEach(p => {
-                    if (srvName.includes(p.name.toLowerCase()) || (srvName.includes('anal gland') && p.name.toLowerCase().includes('anal gland'))) {
-                        p.price = price;
-                    }
-                });
-            }
-
-            // 8. Boarding (per-day rates synced from Admin services table)
-            if (srvCat === 'boarding' && Array.isArray(packageData['Boarding'])) {
-                packageData['Boarding'].forEach(p => {
-                    if (srvName.includes('cat') && p.pet === 'Cat') p.price = price;
-                    else if (srvName.includes('large') && p.pet === 'Dog' && p.size === 'Large Breed') p.price = price;
-                    else if ((srvName.includes('small') || srvName.includes('dog')) && !srvName.includes('large') && p.pet === 'Dog' && p.size === 'Small Breed') p.price = price;
-                });
-                const minBoarding = Math.min(...packageData['Boarding'].map(p => Number(p.price) || 499));
-                const minLabel = document.getElementById('boardingMinPriceLabel');
-                if (minLabel && Number.isFinite(minBoarding)) {
-                    minLabel.textContent = `From ₹${minBoarding}/day`;
-                }
-            }
-
-            // 9. Vet at Home (synced from Admin services table)
-            if ((srvCat === 'vet at home' || srvCat === 'consultation' || srvName.includes('vet at home') || srvName.includes('home visit')) && Array.isArray(packageData['Vet at Home'])) {
-                packageData['Vet at Home'].forEach(p => {
-                    p.price = price;
-                });
-            }
+            const cat = (srv.category || '').toLowerCase().trim();
+            const price = Number(srv.price ?? srv.base_price);
+            if (!cat || isNaN(price) || price <= 0) return;
+            if (!byCat[cat]) byCat[cat] = [];
+            byCat[cat].push({
+                name: String(srv.name || '').trim(),
+                price
+            });
         });
-        console.log('✅ Synchronized service package pricing from Supabase live database.');
+
+        // 1. Deworming (Dog Deworming / Cat Deworming)
+        if (byCat['deworming'] && packageData['Deworming']) {
+            const dogItems = [];
+            const catItems = [];
+            byCat['deworming'].forEach(item => {
+                const afterDog = splitPrefix(item.name, 'Dog Deworming');
+                const afterCat = splitPrefix(item.name, 'Cat Deworming');
+                if (afterDog) dogItems.push({ name: afterDog, price: item.price });
+                else if (afterCat) catItems.push({ name: afterCat, price: item.price });
+                else {
+                    const low = item.name.toLowerCase();
+                    if (low.includes('puppy') || low.includes('kitten')) {
+                        packageData['Deworming'].subCategories['Dog Deworming']?.forEach(p => { if (p.name.includes('Puppy')) p.price = item.price; });
+                        packageData['Deworming'].subCategories['Cat Deworming']?.forEach(p => { if (p.name.includes('Kitten')) p.price = item.price; });
+                    }
+                    if (low.includes('adult') || low.includes('broad')) {
+                        packageData['Deworming'].subCategories['Dog Deworming']?.forEach(p => { if (p.name.includes('Adult')) p.price = item.price; });
+                        packageData['Deworming'].subCategories['Cat Deworming']?.forEach(p => { if (p.name.includes('Adult')) p.price = item.price; });
+                    }
+                }
+            });
+            if (dogItems.length > 0) packageData['Deworming'].subCategories['Dog Deworming'] = dogItems;
+            if (catItems.length > 0) packageData['Deworming'].subCategories['Cat Deworming'] = catItems;
+        }
+
+        // 2. Diagnostics
+        if (byCat['diagnostics']) {
+            packageData['Diagnostics'] = byCat['diagnostics'].map(i => ({ name: i.name, price: i.price }));
+            const minDiag = Math.min(...packageData['Diagnostics'].map(p => Number(p.price) || 350));
+            const minDiagLabel = document.getElementById('diagnosticsMinPriceLabel');
+            if (minDiagLabel && Number.isFinite(minDiag)) {
+                minDiagLabel.textContent = `From ₹${minDiag}/-`;
+            }
+        }
+
+        // 3. Vaccination (Dog Vaccination / Cat Vaccination)
+        if (byCat['vaccination'] && packageData['Vaccination']) {
+            const dogVacc = [];
+            const catVacc = [];
+            byCat['vaccination'].forEach(item => {
+                const afterDog = splitPrefix(item.name, 'Dog Vaccination');
+                const afterCat = splitPrefix(item.name, 'Cat Vaccination');
+                if (afterDog) dogVacc.push({ name: afterDog, price: item.price });
+                else if (afterCat) catVacc.push({ name: afterCat, price: item.price });
+                else {
+                    const low = item.name.toLowerCase();
+                    if (low.includes('cat') || low.includes('tricat') || low.includes('fvrcp')) {
+                        catVacc.push({ name: item.name, price: item.price });
+                    } else if (low.includes('dog') || low.includes('7-in-1') || low.includes('9-in-1') || low.includes('kennel')) {
+                        dogVacc.push({ name: item.name, price: item.price });
+                    }
+                }
+            });
+            if (dogVacc.length > 0) packageData['Vaccination'].subCategories['Dog Vaccination'] = dogVacc;
+            if (catVacc.length > 0) packageData['Vaccination'].subCategories['Cat Vaccination'] = catVacc;
+        }
+
+        // 4. Grooming (Small Breed, Medium Breed, Large Breed)
+        if (byCat['grooming'] && packageData['Grooming']) {
+            const sizeGroups = { 'Small Breed': [], 'Medium Breed': [], 'Large Breed': [] };
+            byCat['grooming'].forEach(item => {
+                for (const sz of Object.keys(sizeGroups)) {
+                    const afterSize = splitPrefix(item.name, sz);
+                    if (afterSize) {
+                        sizeGroups[sz].push({ name: afterSize, price: item.price });
+                        return;
+                    }
+                }
+            });
+            Object.entries(sizeGroups).forEach(([sz, list]) => {
+                if (list.length > 0) packageData['Grooming'].sizes[sz] = list;
+            });
+        }
+
+        // 5. Bathing & Drying
+        if (byCat['bathing & drying']) {
+            packageData['Bathing & Drying'] = byCat['bathing & drying'].map(i => ({ name: i.name, price: i.price }));
+        }
+
+        // 6. Premium & Medicated Bathing
+        if (byCat['premium & medicated bathing'] && packageData['Premium & Medicated Bathing']) {
+            const prem = [];
+            const med = [];
+            byCat['premium & medicated bathing'].forEach(item => {
+                const afterPrem = splitPrefix(item.name, 'Premium Bathing');
+                const afterMed = splitPrefix(item.name, 'Medicated Bathing');
+                if (afterPrem) prem.push({ name: afterPrem, price: item.price });
+                else if (afterMed) med.push({ name: afterMed, price: item.price });
+            });
+            if (prem.length > 0) packageData['Premium & Medicated Bathing'].subCategories['Premium Bathing'] = prem;
+            if (med.length > 0) packageData['Premium & Medicated Bathing'].subCategories['Medicated Bathing'] = med;
+        }
+
+        // 7. Spa & Hygiene
+        const spaRows = [...(byCat['spa'] || []), ...(byCat['hygiene'] || [])];
+        if (spaRows.length > 0) {
+            packageData['Spa'] = spaRows.map(i => ({ name: i.name, price: i.price }));
+        }
+
+        // 8. Boarding
+        if (byCat['boarding']) {
+            packageData['Boarding'] = byCat['boarding'].map(i => {
+                const low = i.name.toLowerCase();
+                const pet = low.includes('cat') ? 'Cat' : 'Dog';
+                const size = low.includes('large') ? 'Large Breed' : 'Small Breed';
+                return { name: i.name, price: i.price, pet, size };
+            });
+            const minBoarding = Math.min(...packageData['Boarding'].map(p => Number(p.price) || 499));
+            const minLabel = document.getElementById('boardingMinPriceLabel');
+            if (minLabel && Number.isFinite(minBoarding)) {
+                minLabel.textContent = `From ₹${minBoarding}/day`;
+            }
+        }
+
+        // 9. Vet at Home
+        const vetHomeRows = (byCat['vet at home'] || []).concat(
+            (byCat['consultation'] || []).filter(i => i.name.toLowerCase().includes('vet at home') || i.name.toLowerCase().includes('home visit'))
+        );
+        if (vetHomeRows.length > 0) {
+            packageData['Vet at Home'] = vetHomeRows.map(i => ({ name: i.name, price: i.price }));
+        }
+
+        console.log('✅ Synchronized service package names & pricing from Supabase live database.');
     } catch (err) {
         console.warn('Notice: Using default package prices. Supabase sync notice:', err);
     }

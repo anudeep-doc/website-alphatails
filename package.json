@@ -7,7 +7,6 @@
     "dev": "node server.js",
     "dev:cf": "wrangler pages dev .",
     "deploy:cf": "wrangler pages deploy .",
-    "build": "npm run build:pages",
     "build:css": "tailwindcss -i styles/tailwind.input.css -o styles/tailwind.css --minify",
     "build:pages": "npm run build:css && node scripts/build_pages.mjs",
     "check:css": "npm run build:css && git diff --exit-code styles/tailwind.css",

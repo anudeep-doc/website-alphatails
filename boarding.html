@@ -134,8 +134,8 @@
     </section>
 
     <!-- MAIN BOARDING BOOKING -->
-    <main class="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-10 sm:py-14 flex-grow w-full max-w-5xl" id="bookingFlow">
-        <div class="bg-white rounded-3xl shadow-xl border border-[#ccfbf1] p-6 sm:p-10 lg:p-12 space-y-10">
+    <main class="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-10 flex-grow w-full" id="bookingFlow">
+        <div class="bg-white rounded-3xl shadow-xl border border-[#ccfbf1] p-6 sm:p-8 space-y-8">
 
             <!-- STEP INDICATORS -->
             <div class="grid grid-cols-3 gap-2 border-b border-slate-100 pb-6 text-center">
@@ -169,29 +169,26 @@
             </div>
 
             <!-- BOARDING STAY FORM -->
-            <div id="appointmentFormSection" class="hidden space-y-6 pt-6 border-t border-slate-100">
-                <div>
-                    <h3 class="text-sm font-extrabold uppercase tracking-wider text-[#023047]">
-                        Step 2: Boarding Stay &amp; Pet Details
-                    </h3>
-                    <p class="text-xs text-slate-500 mt-1">Enter your contact details, select check-in/check-out dates, and customize care instructions.</p>
-                </div>
+            <div id="appointmentFormSection" class="hidden space-y-4 pt-2 border-t border-slate-100">
+                <h3 class="text-sm font-extrabold uppercase tracking-wider text-slate-500">
+                    Step 2: Boarding Stay &amp; Pet Details
+                </h3>
 
                 <!-- RESUMED BOOKING ALERT -->
-                <div id="bookingResumeAlert" class="hidden p-4 sm:p-5 rounded-2xl bg-teal-50 border border-teal-200 text-teal-900 text-xs font-semibold flex items-center justify-between gap-3 shadow-sm">
+                <div id="bookingResumeAlert" class="hidden p-4 rounded-2xl bg-teal-50 border border-teal-200 text-teal-900 text-xs font-semibold flex items-center justify-between gap-3 shadow-sm">
                     <div class="flex items-center gap-3">
                         <i class="fa-solid fa-circle-check text-[#0f766e] text-lg"></i>
                         <span>Welcome back! Your selected boarding stay is restored and ready to confirm.</span>
                     </div>
-                    <button type="button" id="clearBookingDraftBtn" class="text-xs font-bold text-teal-700 underline hover:text-teal-900">Clear</button>
+                    <button type="button" id="clearBookingDraftBtn" class="text-[11px] font-bold text-teal-700 underline hover:text-teal-900">Clear</button>
                 </div>
 
-                <form id="bookingForm" class="space-y-7">
+                <form id="bookingForm" class="space-y-5">
 
                     <!-- SELECTED SUMMARY -->
-                    <div class="p-5 sm:p-6 rounded-2xl bg-[#f0fdfa] border border-[#ccfbf1] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 shadow-sm">
-                        <div class="min-w-0 flex-1">
-                            <span class="text-[11px] font-bold text-[#0f766e] uppercase tracking-wider block mb-0.5">Selected Boarding Plan</span>
+                    <div class="p-4 rounded-2xl bg-[#f0fdfa] border border-[#ccfbf1] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+                        <div>
+                            <span class="text-xs font-bold text-[#0f766e] uppercase">Selected Boarding Plan</span>
                             <input
                                 type="text"
                                 id="finalSelectedService"
@@ -200,108 +197,114 @@
                             />
                         </div>
 
-                        <div class="text-left sm:text-right shrink-0">
-                            <span class="text-[11px] font-bold text-slate-400 uppercase block">Estimated Total</span>
+                        <div class="text-left sm:text-right">
+                            <span class="text-xs font-bold text-slate-400 uppercase block">Estimated Total</span>
                             <span id="finalSelectedPrice" class="text-xl font-extrabold text-[#0f766e]">₹0/-</span>
                         </div>
                     </div>
 
-                    <!-- CONTACT DETAILS CARD -->
-                    <div class="p-5 sm:p-6 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-5">
-                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-[#023047] flex items-center gap-2">
-                            <i class="fa-solid fa-user text-[#0f766e]"></i> Pet Parent Contact Details
-                        </h4>
-
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                            <div>
-                                <label class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-2">Pet Parent Name *</label>
-                                <input
-                                    type="text"
-                                    id="customerName"
-                                    name="customer_name"
-                                    required
-                                    maxlength="80"
-                                    autocomplete="name"
-                                    placeholder="e.g. Rahul Sharma"
-                                    class="w-full px-4 py-3.5 rounded-xl bg-white border border-slate-200 focus:border-[#0f766e] focus:ring-4 focus:ring-[#0f766e]/10 focus:outline-none text-sm transition"
-                                />
-                            </div>
-
-                            <div>
-                                <label class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-2">Phone Number *</label>
-                                <input
-                                    type="tel"
-                                    id="customerPhone"
-                                    name="customer_phone"
-                                    required
-                                    pattern="[6-9][0-9]{9}"
-                                    maxlength="10"
-                                    inputmode="numeric"
-                                    autocomplete="tel-national"
-                                    placeholder="10-digit mobile number"
-                                    class="w-full px-4 py-3.5 rounded-xl bg-white border border-slate-200 focus:border-[#0f766e] focus:ring-4 focus:ring-[#0f766e]/10 focus:outline-none text-sm transition"
-                                />
-                            </div>
+                    <!-- INPUT GRID -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Pet Parent Name *</label>
+                            <input
+                                type="text"
+                                id="customerName"
+                                name="customer_name"
+                                required
+                                maxlength="80"
+                                autocomplete="name"
+                                placeholder="e.g. Rahul Sharma"
+                                class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0f766e] focus:outline-none text-sm transition"
+                            />
                         </div>
 
                         <div>
-                            <label class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-2">Email Address *</label>
+                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Phone Number *</label>
                             <input
-                                type="email"
-                                id="customerEmail"
-                                name="customer_email"
+                                type="tel"
+                                id="customerPhone"
+                                name="customer_phone"
                                 required
-                                autocomplete="email"
-                                placeholder="e.g. rahul@example.com"
-                                class="w-full px-4 py-3.5 rounded-xl bg-white border border-slate-200 focus:border-[#0f766e] focus:ring-4 focus:ring-[#0f766e]/10 focus:outline-none text-sm transition"
+                                pattern="[6-9][0-9]{9}"
+                                maxlength="10"
+                                inputmode="numeric"
+                                autocomplete="tel-national"
+                                placeholder="e.g. 9876543210"
+                                class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0f766e] focus:outline-none text-sm transition"
+                            />
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Pet Name *</label>
+                            <input
+                                type="text"
+                                id="petName"
+                                required
+                                placeholder="e.g. Max (Labrador)"
+                                class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0f766e] focus:outline-none text-sm transition"
                             />
                         </div>
 
                         <div id="standardDateContainer" class="hidden">
-                            <input type="date" id="bookingDate" />
+                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Preferred Date *</label>
+                            <input type="date" id="bookingDate" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0f766e] focus:outline-none text-sm transition" />
                         </div>
                     </div>
 
+                    <!-- EMAIL -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Email Address (Optional for confirmation)</label>
+                        <input
+                            type="email"
+                            id="customerEmail"
+                            name="customer_email"
+                            autocomplete="email"
+                            placeholder="e.g. rahul@example.com"
+                            class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0f766e] focus:outline-none text-sm transition"
+                        />
+                    </div>
+
                     <!-- BOARDING STAY DETAILS -->
-                    <div id="boardingFieldsSection" class="space-y-5 p-5 sm:p-6 rounded-2xl bg-indigo-50/40 border border-indigo-100">
+                    <div id="boardingFieldsSection" class="space-y-4 p-4 rounded-2xl bg-indigo-50/40 border border-indigo-100">
                         <div class="flex items-center justify-between flex-wrap gap-2">
                             <h4 class="text-xs font-extrabold uppercase tracking-wider text-indigo-900">
                                 <i class="fa-solid fa-house-chimney mr-1.5 text-indigo-600"></i> Pet Boarding Stay Details
                             </h4>
-                            <span id="boardingPriceBreakdown" class="text-xs font-bold text-indigo-700 bg-white px-3 py-1 rounded-full border border-indigo-200">
+                            <span id="boardingPriceBreakdown" class="text-xs font-bold text-indigo-700 bg-white px-2.5 py-1 rounded-full border border-indigo-200">
                                 Select dates for total price
                             </span>
                         </div>
 
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                                <label class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-2">From Date *</label>
-                                <input type="date" id="boardingFromDate" class="w-full px-4 py-3.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:ring-4 focus:ring-[#0f766e]/10 focus:outline-none text-sm transition">
+                                <label class="block text-xs font-bold text-slate-600 uppercase mb-1">From Date *</label>
+                                <input type="date" id="boardingFromDate" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:outline-none text-sm">
                             </div>
                             <div>
-                                <label class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-2">To Date *</label>
-                                <input type="date" id="boardingToDate" class="w-full px-4 py-3.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:ring-4 focus:ring-[#0f766e]/10 focus:outline-none text-sm transition">
+                                <label class="block text-xs font-bold text-slate-600 uppercase mb-1">To Date *</label>
+                                <input type="date" id="boardingToDate" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:outline-none text-sm">
                             </div>
                         </div>
 
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <div>
-                                <label class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-2">Pet Type *</label>
-                                <select id="boardingPetType" class="w-full px-4 py-3.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:ring-4 focus:ring-[#0f766e]/10 focus:outline-none text-sm transition">
+                                <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Pet Type *</label>
+                                <select id="boardingPetType" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:outline-none text-sm">
                                     <option value="Dog">Dog</option>
                                     <option value="Cat">Cat</option>
                                 </select>
                             </div>
                             <div>
-                                <label class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-2">Breed Size *</label>
-                                <select id="boardingBreedSize" class="w-full px-4 py-3.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:ring-4 focus:ring-[#0f766e]/10 focus:outline-none text-sm transition">
+                                <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Breed Size *</label>
+                                <select id="boardingBreedSize" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:outline-none text-sm">
                                     <option value="Small Breed">Small Breed</option>
                                     <option value="Large Breed">Large Breed</option>
                                 </select>
                             </div>
                             <div>
-                                <label class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-2">Food Intake (Times / Day) *</label>
-                                <select id="boardingFoodTimes" class="w-full px-4 py-3.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:ring-4 focus:ring-[#0f766e]/10 focus:outline-none text-sm transition">
+                                <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Food Intake (Times / Day) *</label>
+                                <select id="boardingFoodTimes" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:outline-none text-sm">
                                     <option value="2 times/day">2 times / day</option>
                                     <option value="1 time/day">1 time / day</option>
                                     <option value="3 times/day">3 times / day</option>
@@ -311,8 +314,8 @@
                         </div>
 
                         <div>
-                            <label class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-2">Health Concerns / Special Care</label>
-                            <textarea id="boardingHealthConcerns" rows="3" placeholder="Allergies, medications, diet notes, or special care instructions..." class="w-full px-4 py-3.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:ring-4 focus:ring-[#0f766e]/10 focus:outline-none text-sm transition"></textarea>
+                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Health Concerns / Special Care</label>
+                            <textarea id="boardingHealthConcerns" rows="2" placeholder="Allergies, medications, diet notes, or special care instructions..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:outline-none text-sm"></textarea>
                         </div>
                     </div>
 
@@ -323,7 +326,7 @@
                     </div>
 
                     <!-- PAYMENT OPTION -->
-                    <div id="bookingPaymentSection" class="space-y-4 p-5 sm:p-6 rounded-2xl bg-slate-50/80 border border-slate-200/80">
+                    <div id="bookingPaymentSection" class="space-y-3 p-4 rounded-2xl bg-slate-50 border border-slate-200">
                         <div class="flex items-center justify-between flex-wrap gap-2">
                             <h4 class="text-xs font-extrabold uppercase tracking-wider text-[#023047]">
                                 <i class="fa-solid fa-credit-card mr-1.5 text-[#0f766e]"></i> Payment Option (Confirm Stay)
@@ -333,8 +336,8 @@
                             </span>
                         </div>
 
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <label class="flex items-start gap-3 p-4 rounded-xl border-2 border-[#0f766e] bg-white cursor-pointer transition hover:border-[#0f766e]" id="bookingPayFullCard">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <label class="flex items-start gap-3 p-3.5 rounded-xl border-2 border-[#0f766e] bg-white cursor-pointer transition hover:border-[#0f766e]" id="bookingPayFullCard">
                                 <input type="radio" name="bookingPaymentMode" value="full_online" checked class="mt-1 accent-[#0f766e]" />
                                 <div class="flex-1 min-w-0">
                                     <div class="flex items-center justify-between gap-2">

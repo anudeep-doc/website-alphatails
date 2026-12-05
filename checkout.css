@@ -94,18 +94,24 @@ body.checkout-page {
   background: var(--surface-card);
   border: 1px solid var(--border-subtle);
   border-radius: 1rem;
-  padding: 1.125rem;
-  margin-bottom: 0.875rem;
+  padding: 20px;
+  margin-bottom: 24px;
   box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.03), 0 1px 2px -1px rgba(0, 0, 0, 0.03);
   transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+@media (min-width: 640px) {
+  .checkout-card {
+    padding: 32px;
+  }
 }
 
 .checkout-card-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 0.875rem;
-  padding-bottom: 0.625rem;
+  margin-bottom: 20px;
+  padding-bottom: 12px;
   border-bottom: 1px solid #f1f5f9;
 }
 
@@ -253,9 +259,10 @@ body.checkout-page {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
+  gap: 8px;
   width: 100%;
-  padding: 0.75rem 1rem;
+  min-height: 48px;
+  padding: 12px 16px;
   background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
   color: #ffffff;
   font-size: 0.875rem;
@@ -278,12 +285,13 @@ body.checkout-page {
 
 .gps-status-indicator {
   font-size: 0.775rem;
-  padding: 0.5rem 0.75rem;
+  line-height: 1.5;
+  padding: 12px 16px;
   border-radius: 0.5rem;
-  margin-top: 0.625rem;
+  margin-top: 12px;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 8px;
 }
 
 .gps-status-pending {
@@ -310,19 +318,25 @@ body.checkout-page {
   font-size: 0.775rem;
   font-weight: 600;
   color: #334155;
-  margin-bottom: 0.35rem;
+  margin-bottom: 8px;
 }
 
 .form-field-input {
   width: 100%;
-  padding: 0.65rem 0.875rem;
-  font-size: 0.875rem;
+  min-height: 48px;
+  padding: 12px 16px;
+  font-size: 16px;
+  line-height: 1.5;
   border: 1.5px solid #cbd5e1;
   border-radius: 0.625rem;
   background-color: #ffffff;
   color: #0f172a;
   outline: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+textarea.form-field-input {
+  min-height: 104px;
 }
 
 .form-field-input:focus {
@@ -335,15 +349,16 @@ body.checkout-page {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0.45rem 0;
+  padding: 10px 0;
   font-size: 0.875rem;
+  line-height: 1.5;
   color: #475569;
 }
 
 .bill-row.total-row {
   border-top: 1.5px solid #e2e8f0;
-  margin-top: 0.5rem;
-  padding-top: 0.75rem;
+  margin-top: 12px;
+  padding-top: 16px;
   font-size: 1.05rem;
   font-weight: 800;
   color: #0f172a;
@@ -363,11 +378,12 @@ body.checkout-page {
 .payment-card-option {
   display: flex;
   align-items: center;
-  gap: 0.875rem;
-  padding: 0.875rem 1rem;
+  gap: 16px;
+  min-height: 48px;
+  padding: 16px;
   border: 1.5px solid var(--border-subtle);
   border-radius: 0.75rem;
-  margin-bottom: 0.625rem;
+  margin-bottom: 12px;
   cursor: pointer;
   background: #ffffff;
   transition: all 0.15s ease;

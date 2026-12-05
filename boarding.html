@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <title>ALPHATAILS | Pet Boarding &amp; Daycare Booking</title>
+
+    <!-- Tailwind CSS -->
+    <link rel="stylesheet" href="styles/tailwind.css" />
+
+    <!-- FontAwesome -->
+    <link rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet">
+
+    <!-- Supabase JS Client Library -->
+    <script src="vendor/supabase.min.js"></script>
+
+    <!-- EmailJS -->
+    <script src="vendor/email.min.js"></script>
+
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="booking.css" />
+    <link rel="canonical" href="https://alphatails.in/boarding" />
+    <meta property="og:url" content="https://alphatails.in/boarding" />
+</head>
+
+<body data-page="boarding" class="pet-pattern-bg text-slate-800 antialiased min-h-screen flex flex-col justify-between selection:bg-[#0f766e] selection:text-white">
+
+    <!-- HEADER -->
+    <header class="site-header">
+        <div class="container header-inner">
+            <a href="/" class="brand-logo">
+                <div class="logo-icon">·ᴥ·</div>
+                <div class="logo-text">
+                    <span class="brand-title">ALPHATAILS</span>
+                    <span class="brand-subtitle">Pet Care &amp; Accessories</span>
+                </div>
+            </a>
+
+            <nav class="main-nav">
+                <a href="/" class="nav-link">Home</a>
+                <a href="/booking" class="nav-link">Grooming</a>
+                <a href="/boarding" class="nav-link active">Boarding</a>
+                <a href="/consultation" class="nav-link">Consultation</a>
+                <a href="/shop" class="nav-link">Shop</a>
+                <a href="/about" class="nav-link">About Us</a>
+                <a href="/contact" class="nav-link">Contact</a>
+            </nav>
+
+            <div class="header-actions">
+                <button type="button"
+                id="cartNavBtn"
+                class="cart-btn"
+                aria-label="Shopping Cart">
+                    <svg class="cart-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
+                    </svg>
+                    <span id="cartCount" class="cart-badge">0</span>
+                </button>
+
+                <button type="button"
+                id="mobileMenuBtn"
+                class="mobile-menu-btn"
+                aria-label="Toggle Menu">
+                    <svg id="hamburgerIcon" class="menu-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M4 6h16M4 12h16M4 18h16"/>
+                    </svg>
+                    <svg id="closeIcon" class="menu-icon hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+
+                <a href="#bookingFlow" class="btn-primary header-cta">Book Stay</a>
+
+                <!-- Dynamic Header Auth Area -->
+                <div id="headerAuthArea">
+                    <a href="/login" class="profile-nav-btn" id="headerProfileBtn" title="Account / Login" aria-label="Account or Login">
+                        <i class="fa-solid fa-circle-user"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- MOBILE NAVIGATION -->
+    <div id="mobileNav" class="mobile-nav">
+        <a href="/" class="mobile-nav-link">Home</a>
+        <a href="/booking" class="mobile-nav-link">Grooming</a>
+        <a href="/boarding" class="mobile-nav-link active">Boarding</a>
+        <a href="/consultation" class="mobile-nav-link">Consultation</a>
+        <a href="/shop" class="mobile-nav-link">Shop</a>
+        <a href="/about" class="mobile-nav-link">About Us</a>
+        <a href="/contact" class="mobile-nav-link">Contact</a>
+        <div id="mobileAuthArea" class="pt-2 border-t border-slate-100">
+            <a href="/login" class="mobile-nav-link flex items-center gap-2 font-semibold text-[#0f766e]">
+                <i class="fa-solid fa-circle-user"></i> Login / Sign Up
+            </a>
+        </div>
+
+        <div class="mobile-cta">
+            <a href="#bookingFlow" class="btn-primary w-full">
+                Book Stay
+            </a>
+        </div>
+    </div>
+
+    <!-- HERO SECTION -->
+    <section class="bg-[#E0F7FA]/80 backdrop-blur-[2px] py-10 sm:py-14 border-b border-[#ccfbf1] text-center w-full">
+        <div class="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 space-y-3">
+            <span class="inline-flex items-center gap-2 px-4 py-1 rounded-full bg-white text-indigo-700 text-xs font-extrabold uppercase shadow-sm border border-indigo-100">
+                <i class="fa-solid fa-house-chimney text-indigo-600"></i>
+                Safe &amp; Supervised Pet Boarding
+            </span>
+
+            <h1 class="text-3xl sm:text-4xl md:text-5xl font-extrabold text-[#023047]">
+                Book Comfortable Pet Boarding
+            </h1>
+
+            <p class="text-sm sm:text-base text-slate-600 max-w-2xl mx-auto">
+                Climate-controlled stays, scheduled meals, daily walks, and 24/7 vet-backed supervision for dogs and cats.
+            </p>
+        </div>
+    </section>
+
+    <!-- MAIN BOARDING BOOKING -->
+    <main class="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-10 flex-grow w-full" id="bookingFlow">
+        <div class="bg-white rounded-3xl shadow-xl border border-[#ccfbf1] p-6 sm:p-8 space-y-8">
+
+            <!-- STEP INDICATORS -->
+            <div class="grid grid-cols-3 gap-2 border-b border-slate-100 pb-6 text-center">
+                <div class="space-y-1">
+                    <span class="w-8 h-8 mx-auto rounded-full bg-[#0f766e] text-white font-bold flex items-center justify-center text-sm shadow-sm">1</span>
+                    <p class="text-xs font-bold text-[#023047] uppercase tracking-wider">Pet Boarding</p>
+                </div>
+
+                <div class="space-y-1">
+                    <span id="step2Badge" class="w-8 h-8 mx-auto rounded-full bg-[#0f766e] text-white font-bold flex items-center justify-center text-sm shadow-sm">2</span>
+                    <p id="step2Text" class="text-xs font-bold text-[#023047] uppercase tracking-wider">Choose Stay Plan</p>
+                </div>
+
+                <div class="space-y-1">
+                    <span id="step3Badge" class="w-8 h-8 mx-auto rounded-full bg-slate-100 text-slate-500 font-bold flex items-center justify-center text-sm">3</span>
+                    <p id="step3Text" class="text-xs font-bold text-slate-400 uppercase tracking-wider">Stay &amp; Care Details</p>
+                </div>
+            </div>
+
+            <!-- BOARDING PACKAGES -->
+            <div id="packageContainer" class="space-y-4">
+                <div class="flex items-center justify-between flex-wrap gap-2">
+                    <h3 id="packageHeaderTitle" class="text-sm font-extrabold uppercase tracking-wider text-slate-500">
+                        Step 1: Select Boarding Plan
+                    </h3>
+                    <span id="boardingMinPriceLabel" class="text-xs font-bold text-indigo-700 bg-indigo-50 px-3 py-1 rounded-full border border-indigo-100">
+                        From ₹499/day
+                    </span>
+                </div>
+                <div id="packageListGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+            </div>
+
+            <!-- BOARDING STAY FORM -->
+            <div id="appointmentFormSection" class="hidden space-y-4 pt-2 border-t border-slate-100">
+                <h3 class="text-sm font-extrabold uppercase tracking-wider text-slate-500">
+                    Step 2: Boarding Stay &amp; Pet Details
+                </h3>
+
+                <!-- RESUMED BOOKING ALERT -->
+                <div id="bookingResumeAlert" class="hidden p-4 rounded-2xl bg-teal-50 border border-teal-200 text-teal-900 text-xs font-semibold flex items-center justify-between gap-3 shadow-sm">
+                    <div class="flex items-center gap-3">
+                        <i class="fa-solid fa-circle-check text-[#0f766e] text-lg"></i>
+                        <span>Welcome back! Your selected boarding stay is restored and ready to confirm.</span>
+                    </div>
+                    <button type="button" id="clearBookingDraftBtn" class="text-[11px] font-bold text-teal-700 underline hover:text-teal-900">Clear</button>
+                </div>
+
+                <form id="bookingForm" class="space-y-5">
+
+                    <!-- SELECTED SUMMARY -->
+                    <div class="p-4 rounded-2xl bg-[#f0fdfa] border border-[#ccfbf1] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+                        <div>
+                            <span class="text-xs font-bold text-[#0f766e] uppercase">Selected Boarding Plan</span>
+                            <input
+                                type="text"
+                                id="finalSelectedService"
+                                readonly
+                                class="block w-full bg-transparent font-extrabold text-[#023047] text-base focus:outline-none"
+                            />
+                        </div>
+
+                        <div class="text-left sm:text-right">
+                            <span class="text-xs font-bold text-slate-400 uppercase block">Estimated Total</span>
+                            <span id="finalSelectedPrice" class="text-xl font-extrabold text-[#0f766e]">₹0/-</span>
+                        </div>
+                    </div>
+
+                    <!-- INPUT GRID -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Pet Parent Name *</label>
+                            <input
+                                type="text"
+                                id="ownerName"
+                                required
+                                placeholder="e.g. Rahul Sharma"
+                                class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0f766e] focus:outline-none text-sm transition"
+                            />
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Phone Number *</label>
+                            <input
+                                type="tel"
+                                id="ownerPhone"
+                                required
+                                placeholder="e.g. 9876543210"
+                                class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0f766e] focus:outline-none text-sm transition"
+                            />
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Pet Name *</label>
+                            <input
+                                type="text"
+                                id="petName"
+                                required
+                                placeholder="e.g. Max (Labrador)"
+                                class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0f766e] focus:outline-none text-sm transition"
+                            />
+                        </div>
+
+                        <div id="standardDateContainer" class="hidden">
+                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Preferred Date *</label>
+                            <input type="date" id="bookingDate" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0f766e] focus:outline-none text-sm transition" />
+                        </div>
+                    </div>
+
+                    <!-- EMAIL -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Email Address (Optional for confirmation)</label>
+                        <input
+                            type="email"
+                            id="ownerEmail"
+                            placeholder="e.g. rahul@example.com"
+                            class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0f766e] focus:outline-none text-sm transition"
+                        />
+                    </div>
+
+                    <!-- BOARDING STAY DETAILS -->
+                    <div id="boardingFieldsSection" class="space-y-4 p-4 rounded-2xl bg-indigo-50/40 border border-indigo-100">
+                        <div class="flex items-center justify-between flex-wrap gap-2">
+                            <h4 class="text-xs font-extrabold uppercase tracking-wider text-indigo-900">
+                                <i class="fa-solid fa-house-chimney mr-1.5 text-indigo-600"></i> Pet Boarding Stay Details
+                            </h4>
+                            <span id="boardingPriceBreakdown" class="text-xs font-bold text-indigo-700 bg-white px-2.5 py-1 rounded-full border border-indigo-200">
+                                Select dates for total price
+                            </span>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 uppercase mb-1">From Date *</label>
+                                <input type="date" id="boardingFromDate" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:outline-none text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 uppercase mb-1">To Date *</label>
+                                <input type="date" id="boardingToDate" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:outline-none text-sm">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Pet Type *</label>
+                                <select id="boardingPetType" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:outline-none text-sm">
+                                    <option value="Dog">Dog</option>
+                                    <option value="Cat">Cat</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Breed Size *</label>
+                                <select id="boardingBreedSize" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:outline-none text-sm">
+                                    <option value="Small Breed">Small Breed</option>
+                                    <option value="Large Breed">Large Breed</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Food Intake (Times / Day) *</label>
+                                <select id="boardingFoodTimes" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:outline-none text-sm">
+                                    <option value="2 times/day">2 times / day</option>
+                                    <option value="1 time/day">1 time / day</option>
+                                    <option value="3 times/day">3 times / day</option>
+                                    <option value="4 times/day">4 times / day</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Health Concerns / Special Care</label>
+                            <textarea id="boardingHealthConcerns" rows="2" placeholder="Allergies, medications, diet notes, or special care instructions..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-[#0f766e] focus:outline-none text-sm"></textarea>
+                        </div>
+                    </div>
+
+                    <!-- Hidden standard slot containers kept for shared booking.js compatibility -->
+                    <div id="timeSelectionContainer" class="hidden">
+                        <div id="groomingSlotsGrid"></div>
+                        <input type="hidden" id="bookingTime" name="booking_time" />
+                    </div>
+
+                    <!-- PAYMENT OPTION -->
+                    <div id="bookingPaymentSection" class="space-y-3 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                        <div class="flex items-center justify-between flex-wrap gap-2">
+                            <h4 class="text-xs font-extrabold uppercase tracking-wider text-[#023047]">
+                                <i class="fa-solid fa-credit-card mr-1.5 text-[#0f766e]"></i> Payment Option (Confirm Stay)
+                            </h4>
+                            <span class="text-[11px] font-bold text-[#0f766e] bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-200">
+                                Cashfree PG
+                            </span>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <label class="flex items-start gap-3 p-3.5 rounded-xl border-2 border-[#0f766e] bg-white cursor-pointer transition hover:border-[#0f766e]" id="bookingPayFullCard">
+                                <input type="radio" name="bookingPaymentMode" value="full_online" checked class="mt-1 accent-[#0f766e]" />
+                                <div class="flex-1 min-w-0">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-xs font-extrabold text-[#023047]">Pay Full Online</span>
+                                        <span id="bookingFullPriceBadge" class="text-xs font-extrabold text-[#0f766e]">₹0/-</span>
+                                    </div>
+                                    <p class="text-[11px] text-slate-500 mt-0.5">UPI, Cards, NetBanking via Cashfree</p>
+                                </div>
+                            </label>
+
+                            <label class="flex items-start gap-3 p-3.5 rounded-xl border-2 border-slate-200 bg-white cursor-pointer transition hover:border-[#0f766e]" id="bookingPayClinicCard">
+                                <input type="radio" name="bookingPaymentMode" value="clinic_advance" class="mt-1 accent-[#0f766e]" />
+                                <div class="flex-1 min-w-0">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-xs font-extrabold text-[#023047]">Pay at Clinic</span>
+                                        <span class="text-xs font-extrabold text-amber-700">₹100 Advance</span>
+                                    </div>
+                                    <p class="text-[11px] text-slate-500 mt-0.5">Pay ₹100 advance online to lock stay; balance at clinic</p>
+                                </div>
+                            </label>
+                        </div>
+
+                        <p id="bookingPayableSummary" class="text-xs font-bold text-[#0f766e] bg-teal-50/70 px-3 py-2 rounded-lg border border-teal-100">
+                            Payable Now: ₹0/-
+                        </p>
+                    </div>
+
+                    <!-- SUBMIT -->
+                    <button
+                        type="submit"
+                        id="bookingSubmitBtn"
+                        class="w-full py-4 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-bold text-sm shadow-md transition"
+                    >
+                        Confirm &amp; Book Boarding Stay
+                    </button>
+
+                    <!-- BOOKING STATUS -->
+                    <p
+                        id="bookingStatus"
+                        class="text-sm text-center font-semibold"
+                        role="status"
+                        aria-live="polite"
+                    ></p>
+                </form>
+            </div>
+        </div>
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="site-footer">
+        <div class="container footer-grid">
+            <div class="footer-col">
+                <div class="footer-brand">
+                    <div class="logo-icon small">·ᴥ·</div>
+                    <span>ALPHATAILS</span>
+                </div>
+                <p class="footer-desc">
+                    Your trusted destination for premium pet accessories, grooming essentials, interactive toys, and dedicated pet care.
+                </p>
+            </div>
+
+            <div class="footer-col">
+                <h3>Quick Links</h3>
+                <ul>
+                    <li><a href="/">Home</a></li>
+                    <li><a href="/booking">Grooming &amp; Clinic</a></li>
+                    <li><a href="/boarding">Pet Boarding</a></li>
+                    <li><a href="/shop">Shop</a></li>
+                    <li><a href="/about">About Us</a></li>
+                </ul>
+            </div>
+
+            <div class="footer-col">
+                <h3>Shop Categories</h3>
+                <ul>
+                    <li><a href="/shop">Tactical &amp; Padded Harnesses</a></li>
+                    <li><a href="/shop">Grooming &amp; Tick Shampoos</a></li>
+                    <li><a href="/shop">Stainless Steel Feeders</a></li>
+                    <li><a href="/shop">Chew Toys &amp; Cat Scratchers</a></li>
+                </ul>
+            </div>
+
+            <div class="footer-col">
+                <h3>Get In Touch</h3>
+                <p>📍 Tirupati</p>
+                <p>
+                    📞 <a href="tel:+918639215804" class="hover:text-[#2dd4bf] transition underline">
+                        +91 863921 5804
+                    </a>
+                </p>
+                <p>✉️ alphatails.clinic@gmail.com</p>
+                <p>🕒 Mon – Sat: 9:00 AM – 8:30 PM</p>
+            </div>
+        </div>
+
+        <div class="layout-container footer-bottom">
+            <p>© 2026 Sow-Ra-V Digital Solutions. All rights reserved.</p>
+            <p>Built for Happy Pets &amp; Pet Parents</p>
+        </div>
+    </footer>
+
+    <!-- TOAST NOTIFICATION -->
+    <div
+        id="toastNotification"
+        class="hidden fixed bottom-6 right-6 z-50 bg-[#023047] text-white px-5 py-3.5 rounded-2xl shadow-xl flex items-center gap-3 border border-[#0f766e]"
+        role="status"
+        aria-live="polite"
+    >
+        <i class="fa-solid fa-circle-check text-[#2dd4bf] text-lg"></i>
+        <span id="toastMessage" class="text-sm font-semibold">
+            Notification
+        </span>
+    </div>
+
+    <!-- CASHFREE SDK & BOOKING JAVASCRIPT -->
+    <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
+    <script src="auth.js?v=20261205a"></script>
+    <script src="booking.js?v=20261205b"></script>
+</body>
+</html>

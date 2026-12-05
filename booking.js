@@ -88,7 +88,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // 7. Hydrate Clinic & Grooming Prices from Supabase (Live Sync from Admin Panel)
-    syncServicePricesFromSupabase();
+    await syncServicePricesFromSupabase();
+
+    // 7b. Dedicated /boarding page auto-selects Boarding category (or ?category= param on /booking)
+    const isBoardingPage = document.body?.dataset?.page === 'boarding' || window.location.pathname.includes('boarding');
+    const urlCat = new URLSearchParams(window.location.search).get('category');
+    if (isBoardingPage) {
+        selectCategory('Boarding');
+    } else if (urlCat && urlCat.toLowerCase() === 'boarding') {
+        window.location.replace('/boarding');
+        return;
+    } else if (urlCat && packageData[urlCat]) {
+        selectCategory(urlCat);
+    }
 
     // 8. Restore Booking Draft & Pre-fill Authenticated Customer Info
     restoreBookingDraft();
@@ -124,7 +136,7 @@ const packageData = {
                 { name: 'Anti-Tick Bath & Spot-On (Large)', price: 650 }
             ],
             'Cat Tick Treatment': [
-                { name: 'Anti-Tick Safe Bath & Spray', price: 350 }
+                { name: 'Anti-Tick Safe Bath & Spot-On', price: 350 }
             ]
         }
     },
@@ -135,6 +147,7 @@ const packageData = {
                 { name: 'Anti-Rabies (ARV)', price: 499 },
                 { name: '7-in-1 (Dog Essential)', price: 1299 },
                 { name: '9-in-1 (Advanced Dog)', price: 1499 },
+                { name: 'DHPPi + RL (Combined Vaccine)', price: 1499 },
                 { name: 'Kennel Cough Vaccine', price: 899 }
             ],
             'Cat Vaccination': [
@@ -206,6 +219,15 @@ const packageData = {
         { name: 'Dog Boarding - Small Breed (Per Day)', price: 599, pet: 'Dog', size: 'Small Breed' },
         { name: 'Dog Boarding - Large Breed (Per Day)', price: 799, pet: 'Dog', size: 'Large Breed' },
         { name: 'Cat Boarding (Per Day)', price: 499, pet: 'Cat', size: 'Small Breed' }
+    ],
+    'Diagnostics': [
+        { name: 'CBC', price: 499 },
+        { name: 'LFT', price: 699 },
+        { name: 'KFT', price: 699 },
+        { name: 'LP', price: 599 },
+        { name: 'Total Profile', price: 1499 },
+        { name: 'Ultrasonography', price: 1299 },
+        { name: 'X-Ray', price: 799 }
     ]
 };
 
@@ -263,6 +285,9 @@ async function syncServicePricesFromSupabase() {
                 }
                 if (srvName.includes('7-in-1') || srvName.includes('9-in-1') || srvName.includes('booster')) {
                     packageData['Vaccination'].subCategories['Dog Vaccination']?.forEach(p => { if (p.name.includes('7-in-1')) p.price = price; });
+                }
+                if (srvName.includes('dhppi')) {
+                    packageData['Vaccination'].subCategories['Dog Vaccination']?.forEach(p => { if (p.name.toLowerCase().includes('dhppi')) p.price = price; });
                 }
             }
 
@@ -331,6 +356,15 @@ async function syncServicePricesFromSupabase() {
                     minLabel.textContent = `From ₹${minBoarding}/day`;
                 }
             }
+
+            // 9. Diagnostics
+            if (srvCat === 'diagnostics' && Array.isArray(packageData['Diagnostics'])) {
+                packageData['Diagnostics'].forEach(p => {
+                    if (srvName === p.name.toLowerCase() || srvName.includes(p.name.toLowerCase())) {
+                        p.price = price;
+                    }
+                });
+            }
         });
         console.log('✅ Synchronized service package pricing from Supabase live database.');
     } catch (err) {
@@ -359,7 +393,8 @@ function selectCategory(category) {
         'Bathing & Drying': 'fa-shower text-teal-600',
         'Premium & Medicated Bathing': 'fa-pump-soap text-teal-700',
         'Spa': 'fa-spa text-purple-600',
-        'Boarding': 'fa-house-chimney text-indigo-600'
+        'Boarding': 'fa-house-chimney text-indigo-600',
+        'Diagnostics': 'fa-microscope text-blue-600'
     };
     const parentIcon = categoryIconMap[category] || 'fa-paw text-teal-600';
 

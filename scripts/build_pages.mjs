@@ -20,6 +20,7 @@ const ALLOWLIST_FILES = [
   "admin.html",
   "admin.js",
   "auth.js",
+  "boarding.html",
   "booking.css",
   "booking.html",
   "booking.js",
@@ -70,7 +71,7 @@ for (const relPath of ALLOWLIST_FILES) {
 }
 
 // Verify every local src/href in dist/*.html resolves inside dist/
-const CLEAN_ROUTES = new Set(["/", "/home", "/shop", "/product", "/booking", "/consultation", "/about", "/contact", "/login", "/profile", "/admin", "/checkout", "/security"]);
+const CLEAN_ROUTES = new Set(["/", "/home", "/shop", "/product", "/booking", "/boarding", "/consultation", "/about", "/contact", "/login", "/profile", "/admin", "/checkout", "/security"]);
 for (const relPath of ALLOWLIST_FILES) {
   if (!relPath.endsWith(".html")) continue;
   const html = fs.readFileSync(path.join(DIST, relPath), "utf8");

@@ -316,7 +316,10 @@ async function syncServicePricesFromSupabase() {
                     const low = item.name.toLowerCase();
                     if (low.includes('cat') || low.includes('tricat') || low.includes('fvrcp')) {
                         catVacc.push({ name: item.name, price: item.price });
-                    } else if (low.includes('dog') || low.includes('7-in-1') || low.includes('9-in-1') || low.includes('kennel')) {
+                    } else if (low.includes('rabies')) {
+                        dogVacc.push({ name: item.name, price: item.price });
+                        catVacc.push({ name: item.name, price: item.price });
+                    } else {
                         dogVacc.push({ name: item.name, price: item.price });
                     }
                 }
@@ -328,15 +331,34 @@ async function syncServicePricesFromSupabase() {
         // 4. Grooming (Small Breed, Medium Breed, Large Breed)
         if (byCat['grooming'] && packageData['Grooming']) {
             const sizeGroups = { 'Small Breed': [], 'Medium Breed': [], 'Large Breed': [] };
+            const fallbackItems = [];
             byCat['grooming'].forEach(item => {
+                let matched = false;
                 for (const sz of Object.keys(sizeGroups)) {
                     const afterSize = splitPrefix(item.name, sz);
                     if (afterSize) {
                         sizeGroups[sz].push({ name: afterSize, price: item.price });
-                        return;
+                        matched = true;
+                        break;
                     }
                 }
+                if (!matched) {
+                    const low = item.name.toLowerCase();
+                    if (low.includes('small')) sizeGroups['Small Breed'].push({ name: item.name, price: item.price });
+                    else if (low.includes('medium')) sizeGroups['Medium Breed'].push({ name: item.name, price: item.price });
+                    else if (low.includes('large')) sizeGroups['Large Breed'].push({ name: item.name, price: item.price });
+                    else fallbackItems.push(item);
+                }
             });
+            if (fallbackItems.length > 0) {
+                Object.keys(sizeGroups).forEach(sz => {
+                    if (sizeGroups[sz].length === 0) {
+                        fallbackItems.forEach(fi => sizeGroups[sz].push({ name: fi.name, price: fi.price }));
+                    } else {
+                        fallbackItems.forEach(fi => sizeGroups[sz].push({ name: fi.name, price: fi.price }));
+                    }
+                });
+            }
             Object.entries(sizeGroups).forEach(([sz, list]) => {
                 if (list.length > 0) packageData['Grooming'].sizes[sz] = list;
             });
@@ -356,6 +378,11 @@ async function syncServicePricesFromSupabase() {
                 const afterMed = splitPrefix(item.name, 'Medicated Bathing');
                 if (afterPrem) prem.push({ name: afterPrem, price: item.price });
                 else if (afterMed) med.push({ name: afterMed, price: item.price });
+                else {
+                    const low = item.name.toLowerCase();
+                    if (low.includes('medicated') || low.includes('fungal')) med.push({ name: item.name, price: item.price });
+                    else prem.push({ name: item.name, price: item.price });
+                }
             });
             if (prem.length > 0) packageData['Premium & Medicated Bathing'].subCategories['Premium Bathing'] = prem;
             if (med.length > 0) packageData['Premium & Medicated Bathing'].subCategories['Medicated Bathing'] = med;

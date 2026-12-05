@@ -49,8 +49,8 @@ export async function onRequestPost(context) {
   // Batch update support: { updates: [{ id, name?, price }, ...] }
   if (Array.isArray(body?.updates)) {
     const updates = body.updates;
-    if (updates.length === 0 || updates.length > 100) {
-      return jsonResponse({ ok: false, error: "INVALID_BATCH_PAYLOAD", message: "updates must contain 1 to 100 items." }, 400);
+    if (updates.length === 0 || updates.length > 250) {
+      return jsonResponse({ ok: false, error: "INVALID_BATCH_PAYLOAD", message: "updates must contain 1 to 250 items." }, 400);
     }
 
     const normalized = [];

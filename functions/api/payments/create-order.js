@@ -225,6 +225,69 @@ async function computeAuthoritativeOrderAmount(body, env, authUserId = null) {
             (svcName.includes("large") ? n.includes("large") : n.includes("small"));
         }
         return svcName && (svcName.includes(n) || n.includes(svcName));
+      }) ||
+      [
+        { category: "Diagnostics", name: "CBC", price: 350 },
+        { category: "Diagnostics", name: "LFT", price: 500 },
+        { category: "Diagnostics", name: "KFT", price: 500 },
+        { category: "Diagnostics", name: "LP", price: 500 },
+        { category: "Diagnostics", name: "TOTAL PROFILE", price: 1500 },
+        { category: "Diagnostics", name: "ULTRA SONOGRAPHY", price: 1200 },
+        { category: "Diagnostics", name: "X-RAY", price: 800 },
+        { category: "Deworming", name: "Dog Deworming - Puppy Deworming", price: 149 },
+        { category: "Deworming", name: "Dog Deworming - Adult Dog Deworming", price: 199 },
+        { category: "Deworming", name: "Cat Deworming - Kitten Deworming", price: 149 },
+        { category: "Deworming", name: "Cat Deworming - Adult Cat Deworming", price: 199 },
+        { category: "Vaccination", name: "Dog Vaccination - Anti-Rabies (ARV)", price: 499 },
+        { category: "Vaccination", name: "Dog Vaccination - 7-in-1 (Dog Essential)", price: 1299 },
+        { category: "Vaccination", name: "Dog Vaccination - 9-in-1 (Advanced Dog)", price: 1499 },
+        { category: "Vaccination", name: "Dog Vaccination - DHPPI+RL(Combined Vaccine)", price: 1499 },
+        { category: "Vaccination", name: "Dog Vaccination - Kennel Cough Vaccine", price: 899 },
+        { category: "Vaccination", name: "Cat Vaccination - Anti-Rabies (ARV)", price: 499 },
+        { category: "Vaccination", name: "Cat Vaccination - Tricat / FVRCP (Cat)", price: 1199 },
+        { category: "Grooming", name: "Small Breed - Zero cut + bathing", price: 2000 },
+        { category: "Grooming", name: "Small Breed - Only haircut", price: 1500 },
+        { category: "Grooming", name: "Small Breed - Premium cut & Bathing", price: 2500 },
+        { category: "Grooming", name: "Small Breed - Puppy haircut (4MM) + Bathing", price: 1500 },
+        { category: "Grooming", name: "Small Breed - Summer haircut + Bathing", price: 2000 },
+        { category: "Grooming", name: "Small Breed - Teddy Bear haircut + Bathing", price: 2500 },
+        { category: "Grooming", name: "Medium Breed - Zero cut + bathing", price: 2200 },
+        { category: "Grooming", name: "Medium Breed - Only haircut", price: 1700 },
+        { category: "Grooming", name: "Medium Breed - Premium cut & Bathing", price: 2700 },
+        { category: "Grooming", name: "Medium Breed - Puppy haircut (4MM) + Bathing", price: 1700 },
+        { category: "Grooming", name: "Medium Breed - Summer haircut + Bathing", price: 2200 },
+        { category: "Grooming", name: "Medium Breed - Teddy Bear haircut + Bathing", price: 2700 },
+        { category: "Grooming", name: "Large Breed - Zero cut + bathing", price: 2300 },
+        { category: "Grooming", name: "Large Breed - Only haircut", price: 1800 },
+        { category: "Grooming", name: "Large Breed - Premium cut & Bathing", price: 2800 },
+        { category: "Grooming", name: "Large Breed - Puppy haircut (4MM) + Bathing", price: 1800 },
+        { category: "Grooming", name: "Large Breed - Summer haircut + Bathing", price: 2300 },
+        { category: "Grooming", name: "Large Breed - Teddy Bear haircut + Bathing", price: 2800 },
+        { category: "Bathing & Drying", name: "Small (>10 kg)", price: 499 },
+        { category: "Bathing & Drying", name: "Medium (10-20 kg)", price: 599 },
+        { category: "Bathing & Drying", name: "Large (20-40 kg)", price: 699 },
+        { category: "Bathing & Drying", name: "Xtra Large (>40 kg)", price: 799 },
+        { category: "Premium & Medicated Bathing", name: "Premium Bathing - Small", price: 699 },
+        { category: "Premium & Medicated Bathing", name: "Premium Bathing - Medium", price: 799 },
+        { category: "Premium & Medicated Bathing", name: "Premium Bathing - Large", price: 899 },
+        { category: "Premium & Medicated Bathing", name: "Premium Bathing - Extra Large", price: 999 },
+        { category: "Premium & Medicated Bathing", name: "Medicated Bathing - Small", price: 699 },
+        { category: "Premium & Medicated Bathing", name: "Medicated Bathing - Medium", price: 799 },
+        { category: "Premium & Medicated Bathing", name: "Medicated Bathing - Large", price: 899 },
+        { category: "Premium & Medicated Bathing", name: "Medicated Bathing - Extra Large", price: 999 },
+        { category: "Spa", name: "Nail cutting & Filling", price: 300 },
+        { category: "Spa", name: "Ear Cleaning", price: 200 },
+        { category: "Spa", name: "Sanitary Cuts", price: 300 },
+        { category: "Spa", name: "Sanitary cut & Face cut", price: 500 },
+        { category: "Spa", name: "Anal Gland Expression (Standard)", price: 300 },
+        { category: "Boarding", name: "Dog Boarding - Small Breed (Per Day)", price: 599 },
+        { category: "Boarding", name: "Dog Boarding - Large Breed (Per Day)", price: 799 },
+        { category: "Boarding", name: "Cat Boarding (Per Day)", price: 499 },
+        { category: "Vet at Home", name: "Vet at Home Visit", price: 399 }
+      ].find((s) => {
+        const nNorm = normSvc(s.name);
+        const catNorm = normSvc(s.category);
+        return svcNorm && (svcNorm === nNorm || svcNorm === `${catNorm} ${nNorm}`.trim());
       });
 
     if (!matched) {

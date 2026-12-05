@@ -50,3 +50,4 @@ All migrations in `supabase/migrations/` use unique 14-digit `YYYYMMDDHHMMSS` ti
 26. `20261205000800_lock_customer_profiles_phone.sql` — Enforce `UNIQUE(phone)` on `customer_profiles` + `SECURITY INVOKER` `prevent_customer_contact_tampering()` trigger (phone updates via `/api/profile/update-phone`).
 27. `20261205000900_lock_admin_tables_rls.sql` — Revoke direct `anon`/`authenticated` writes on `products`, `services`, `clinic_settings`, `grooming_slots`, `slot_blocks`.
 28. `20261205001000_lock_doctor_consultations_rls.sql` — Dynamically drop all legacy policies on `doctor_consultations` and restrict inserts/updates to `service_role` (`/api/consultations`).
+29. `20261205001100_seed_vet_at_home_service.sql` — Seed `Vet at Home Visit` into `public.services` for Admin pricing sync and server-side checkout.

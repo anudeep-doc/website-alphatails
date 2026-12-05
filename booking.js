@@ -88,7 +88,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // 7. Hydrate Clinic & Grooming Prices from Supabase (Live Sync from Admin Panel)
-    syncServicePricesFromSupabase();
+    await syncServicePricesFromSupabase();
+
+    // 7b. Auto-select category from ?category= URL query parameter (e.g. Vet at Home, Boarding, Grooming)
+    const urlCat = new URLSearchParams(window.location.search).get('category');
+    if (urlCat && packageData[urlCat]) {
+        selectCategory(urlCat);
+        if (urlCat === 'Vet at Home' && Array.isArray(packageData['Vet at Home']) && packageData['Vet at Home'][0]) {
+            const item = packageData['Vet at Home'][0];
+            selectPackage(`${urlCat} - ${item.name}`, item.price);
+        }
+    }
 
     // 8. Restore Booking Draft & Pre-fill Authenticated Customer Info
     restoreBookingDraft();
@@ -206,6 +216,9 @@ const packageData = {
         { name: 'Dog Boarding - Small Breed (Per Day)', price: 599, pet: 'Dog', size: 'Small Breed' },
         { name: 'Dog Boarding - Large Breed (Per Day)', price: 799, pet: 'Dog', size: 'Large Breed' },
         { name: 'Cat Boarding (Per Day)', price: 499, pet: 'Cat', size: 'Small Breed' }
+    ],
+    'Vet at Home': [
+        { name: 'Vet at Home Visit', price: 399 }
     ]
 };
 
@@ -331,6 +344,13 @@ async function syncServicePricesFromSupabase() {
                     minLabel.textContent = `From ₹${minBoarding}/day`;
                 }
             }
+
+            // 9. Vet at Home (synced from Admin services table)
+            if ((srvCat === 'vet at home' || srvCat === 'consultation' || srvName.includes('vet at home') || srvName.includes('home visit')) && Array.isArray(packageData['Vet at Home'])) {
+                packageData['Vet at Home'].forEach(p => {
+                    p.price = price;
+                });
+            }
         });
         console.log('✅ Synchronized service package pricing from Supabase live database.');
     } catch (err) {
@@ -359,7 +379,8 @@ function selectCategory(category) {
         'Bathing & Drying': 'fa-shower text-teal-600',
         'Premium & Medicated Bathing': 'fa-pump-soap text-teal-700',
         'Spa': 'fa-spa text-purple-600',
-        'Boarding': 'fa-house-chimney text-indigo-600'
+        'Boarding': 'fa-house-chimney text-indigo-600',
+        'Vet at Home': 'fa-house-medical text-amber-600'
     };
     const parentIcon = categoryIconMap[category] || 'fa-paw text-teal-600';
 

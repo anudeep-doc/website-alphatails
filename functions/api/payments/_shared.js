@@ -78,7 +78,7 @@ export async function updateSupabaseOrderStatus(env, orderRef, paymentStatus = "
           apikey: serviceKey,
           Authorization: `Bearer ${serviceKey}`,
           "Content-Type": "application/json",
-          Prefer: "return=minimal"
+          Prefer: paymentStatus === "Paid" ? "return=representation" : "return=minimal"
         },
         body: JSON.stringify({
           payment_status: paymentStatus,
@@ -94,10 +94,74 @@ export async function updateSupabaseOrderStatus(env, orderRef, paymentStatus = "
       return { ok: false, reason: `HTTP_${patchRes.status}` };
     }
 
+    if (paymentStatus === "Paid") {
+      const updatedRows = await patchRes.json().catch(() => []);
+      if (Array.isArray(updatedRows) && updatedRows.length > 0) {
+        await decrementProductStockForOrder(supabaseUrl, serviceKey, updatedRows[0]).catch((err) => {
+          console.error(`[STOCK_SYNC_ERROR] Order ${orderRef}:`, err?.message || err);
+        });
+      }
+    }
+
     return { ok: true };
   } catch (err) {
     console.error(`[SUPABASE_SYNC_ERROR] Could not sync order ${orderRef}:`, err.message);
     return { ok: false, reason: err.message };
+  }
+}
+
+export async function decrementProductStockForOrder(supabaseUrl, serviceKey, orderRow) {
+  const rawItems = Array.isArray(orderRow?.items)
+    ? orderRow.items
+    : (Array.isArray(orderRow?.raw_items_snapshot?.items) ? orderRow.raw_items_snapshot.items : []);
+
+  if (rawItems.length === 0) return;
+
+  const qtyById = new Map();
+  for (const item of rawItems) {
+    const id = String(item?.id || "").trim();
+    const qty = Math.max(0, parseInt(item?.qty, 10) || 1);
+    if (!id || qty <= 0) continue;
+    qtyById.set(id, (qtyById.get(id) || 0) + qty);
+  }
+
+  for (const [productId, qty] of qtyById.entries()) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const getRes = await fetch(
+        `${supabaseUrl}/rest/v1/products?id=eq.${encodeURIComponent(productId)}&select=id,stock&limit=1`,
+        {
+          headers: {
+            apikey: serviceKey,
+            Authorization: `Bearer ${serviceKey}`
+          }
+        }
+      );
+      if (!getRes.ok) break;
+      const rows = await getRes.json().catch(() => []);
+      const prod = Array.isArray(rows) ? rows[0] : null;
+      if (!prod || prod.stock === null || prod.stock === undefined) break;
+
+      const currentStock = Number(prod.stock);
+      if (!Number.isFinite(currentStock)) break;
+      const nextStock = Math.max(0, currentStock - qty);
+
+      const updRes = await fetch(
+        `${supabaseUrl}/rest/v1/products?id=eq.${encodeURIComponent(productId)}&stock=eq.${currentStock}`,
+        {
+          method: "PATCH",
+          headers: {
+            apikey: serviceKey,
+            Authorization: `Bearer ${serviceKey}`,
+            "Content-Type": "application/json",
+            Prefer: "return=representation"
+          },
+          body: JSON.stringify({ stock: nextStock })
+        }
+      );
+      if (!updRes.ok) break;
+      const patched = await updRes.json().catch(() => []);
+      if (Array.isArray(patched) && patched.length > 0) break;
+    }
   }
 }
 

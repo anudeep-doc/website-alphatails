@@ -11,7 +11,7 @@
   <script src="vendor/supabase.min.js"></script>
   <script src="auth.js?v=20261202c"></script>
 </head>
-<body class="bg-slate-50 text-[#023047] font-['Inter',sans-serif] min-h-screen flex flex-col overflow-x-hidden">
+<body class="pet-pattern-bg bg-slate-50 text-[#023047] font-['Inter',sans-serif] min-h-screen flex flex-col overflow-x-hidden w-full">
 
   <!-- Full Site Header (Matches AlphaTails Shop & Home) -->
   <header class="site-header">
@@ -127,9 +127,9 @@
               <span id="pdDiscount" class="text-xs font-extrabold text-[#D81B60] bg-pink-50 px-2 py-0.5 rounded-md hidden">0% OFF</span>
             </div>
 
-            <div class="bg-slate-50/80 border border-slate-100 rounded-2xl p-4">
-              <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-1.5">Product Description</h2>
-              <p id="pdDescription" class="text-sm text-slate-700 leading-relaxed whitespace-pre-line"></p>
+            <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-4">
+              <h2 class="text-xs font-extrabold uppercase tracking-wider text-[#023047] mb-1.5">Product Description</h2>
+              <p id="pdDescription" class="text-sm text-slate-700 leading-relaxed whitespace-pre-line">Loading description...</p>
             </div>
 
             <!-- Specs Grid: SKU, Weight, MFD, EXP, Pet Type, Stock -->
@@ -163,10 +163,10 @@
 
           <!-- Actions -->
           <div class="pt-4 border-t border-slate-100 flex flex-col sm:flex-row gap-3">
-            <button type="button" id="pdAddToCartBtn" class="flex-1 py-3.5 px-6 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-bold text-sm shadow-sm transition flex items-center justify-center gap-2">
+            <button type="button" id="pdAddToCartBtn" class="cursor-pointer flex-1 py-3.5 px-6 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-bold text-sm shadow-sm transition flex items-center justify-center gap-2">
               <i class="fa-solid fa-cart-plus"></i> Add to Cart
             </button>
-            <button type="button" id="pdBuyNowBtn" class="py-3.5 px-6 rounded-xl bg-[#023047] hover:bg-slate-800 text-white font-bold text-sm shadow-sm transition flex items-center justify-center gap-2">
+            <button type="button" id="pdBuyNowBtn" class="cursor-pointer py-3.5 px-6 rounded-xl bg-[#023047] hover:bg-slate-800 text-white font-bold text-sm shadow-sm transition flex items-center justify-center gap-2">
               <i class="fa-solid fa-bolt"></i> Buy Now
             </button>
           </div>
@@ -186,7 +186,7 @@
             id="recSlideLeftBtn"
             type="button"
             aria-label="Scroll recommended products left"
-            class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-slate-200 text-[#023047] hover:bg-slate-50 hover:border-[#023047]/30 shadow-sm flex items-center justify-center transition-colors"
+            class="cursor-pointer w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-slate-200 text-[#023047] hover:bg-slate-50 hover:border-[#023047]/30 shadow-sm flex items-center justify-center transition-colors"
           >
             <span class="text-lg font-extrabold leading-none">&lsaquo;</span>
           </button>
@@ -194,7 +194,7 @@
             id="recSlideRightBtn"
             type="button"
             aria-label="Scroll recommended products right"
-            class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-slate-200 text-[#023047] hover:bg-slate-50 hover:border-[#023047]/30 shadow-sm flex items-center justify-center transition-colors"
+            class="cursor-pointer w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-slate-200 text-[#023047] hover:bg-slate-50 hover:border-[#023047]/30 shadow-sm flex items-center justify-center transition-colors"
           >
             <span class="text-lg font-extrabold leading-none">&rsaquo;</span>
           </button>
@@ -203,11 +203,11 @@
 
       <div
         id="recommendedProductsTrack"
-        class="flex gap-3 sm:gap-4 w-full max-w-full overflow-x-auto scroll-smooth snap-x snap-mandatory pb-3"
+        class="grid grid-rows-2 grid-flow-col auto-cols-[155px] sm:auto-cols-[175px] gap-2.5 sm:gap-3 w-full max-w-full overflow-x-auto scroll-smooth snap-x snap-mandatory pb-3"
       ></div>
     </section>
   </main>
 
-  <script src="product.js?v=20261202c"></script>
+  <script src="product.js?v=20261206a"></script>
 </body>
 </html>

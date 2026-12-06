@@ -142,8 +142,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       mrpEl.classList.add("hidden");
     }
 
+    const descText = String(data.description || "").trim();
     document.getElementById("pdDescription").textContent =
-      data.description || "Premium quality pet care essential curated by AlphaTails Tirupati.";
+      descText || "Premium quality pet care essential curated by AlphaTails Tirupati.";
     document.getElementById("pdSku").textContent = data.sku || "N/A";
     document.getElementById("pdWeight").textContent = data.weight || "Standard";
     document.getElementById("pdMfd").textContent = formatDateDisplay(data.mfd_date);
@@ -230,7 +231,7 @@ async function loadRecommendedProducts(sb, current) {
       return matchesPet(item) ? 1 : 2;
     };
 
-    const sorted = [...rows].sort((a, b) => getRank(a) - getRank(b)).slice(0, 12);
+    const sorted = [...rows].sort((a, b) => getRank(a) - getRank(b)).slice(0, 24);
 
     if (subtitleEl && isFoodProduct) {
       subtitleEl.textContent = "Pair this meal with tasty treats & essentials";
@@ -247,19 +248,19 @@ async function loadRecommendedProducts(sb, current) {
         const discountPct = mrp > price && mrp > 0 ? Math.round(((mrp - price) / mrp) * 100) : 0;
 
         return `
-          <a href="/product?id=${safeId}" class="w-[175px] sm:w-[215px] shrink-0 snap-start bg-white rounded-2xl border border-slate-100 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all overflow-hidden flex flex-col">
-            <div class="h-36 sm:h-40 bg-slate-50 relative overflow-hidden p-3 flex items-center justify-center">
+          <a href="/product?id=${safeId}" class="cursor-pointer w-full snap-start bg-white rounded-xl border border-slate-200/80 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all overflow-hidden flex flex-col">
+            <div class="h-24 sm:h-28 bg-slate-50 relative overflow-hidden p-2 flex items-center justify-center">
               <img src="${safeImg}" alt="${safeName}" loading="lazy" class="w-full h-full object-contain" />
-              ${discountPct > 0 ? `<span class="absolute top-2.5 left-2.5 bg-[#D81B60] text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full">${discountPct}% OFF</span>` : ""}
+              ${discountPct > 0 ? `<span class="absolute top-1.5 left-1.5 bg-[#D81B60] text-white text-[9px] font-extrabold px-1.5 py-0.5 rounded-full">${discountPct}% OFF</span>` : ""}
             </div>
-            <div class="p-3 sm:p-3.5 flex-1 flex flex-col justify-between gap-2">
+            <div class="p-2.5 flex-1 flex flex-col justify-between gap-1.5">
               <div>
-                <span class="inline-block text-[10px] font-extrabold uppercase tracking-wider text-[#0f766e] bg-[#0f766e]/10 px-2 py-0.5 rounded-full mb-1">${safeCat}</span>
-                <h3 class="text-xs sm:text-sm font-extrabold text-[#023047] leading-snug line-clamp-2">${safeName}</h3>
+                <span class="inline-block text-[9px] font-extrabold uppercase tracking-wider text-[#0f766e] bg-[#0f766e]/10 px-1.5 py-0.5 rounded-full mb-1">${safeCat}</span>
+                <h3 class="text-xs font-extrabold text-[#023047] leading-snug line-clamp-2">${safeName}</h3>
               </div>
-              <div class="flex items-baseline gap-2 pt-1">
-                <span class="text-sm sm:text-base font-extrabold text-[#0f766e]">&#8377;${price.toLocaleString("en-IN")}</span>
-                ${mrp > price ? `<span class="text-xs text-slate-400 line-through">&#8377;${mrp.toLocaleString("en-IN")}</span>` : ""}
+              <div class="flex items-baseline gap-1.5 pt-0.5">
+                <span class="text-sm font-extrabold text-[#0f766e]">&#8377;${price.toLocaleString("en-IN")}</span>
+                ${mrp > price ? `<span class="text-[10px] text-slate-400 line-through">&#8377;${mrp.toLocaleString("en-IN")}</span>` : ""}
               </div>
             </div>
           </a>

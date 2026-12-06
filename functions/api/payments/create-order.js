@@ -129,7 +129,12 @@ async function computeAuthoritativeOrderAmount(body, env, authUserId = null) {
       { method: "GET", headers: sbHeaders }
     );
     if (!prodRes.ok) {
-      return { ok: false, status: 502, error: "PRICING_LOOKUP_FAILED", message: "Unable to verify product prices." };
+      return {
+        ok: false,
+        status: prodRes.status === 400 ? 400 : 502,
+        error: "PRICING_LOOKUP_FAILED",
+        message: "One or more items in your cart could not be verified. Please refresh the shop and re-add them."
+      };
     }
     const products = await prodRes.json().catch(() => []);
     const productMap = new Map(

@@ -141,6 +141,11 @@ function attachAdminEventListeners() {
     if (cpnForm) cpnForm.addEventListener('submit', saveAdminCoupon);
     if (cpnTableBody) {
         cpnTableBody.addEventListener('click', (e) => {
+            const editBtn = e.target.closest('[data-coupon-edit]');
+            if (editBtn) {
+                editAdminCoupon(editBtn.getAttribute('data-coupon-edit'));
+                return;
+            }
             const toggleBtn = e.target.closest('[data-coupon-toggle]');
             if (toggleBtn) {
                 mutateAdminCoupon({ action: 'toggle', id: toggleBtn.getAttribute('data-coupon-toggle') });
@@ -4692,6 +4697,7 @@ async function loadAdminCoupons() {
 }
 
 function renderAdminCoupons(coupons) {
+    window.__adminCouponsCache = Array.isArray(coupons) ? coupons : [];
     const tbody = document.getElementById('coupons-table-body');
     if (!tbody) return;
     if (!Array.isArray(coupons) || coupons.length === 0) {
@@ -4727,6 +4733,9 @@ function renderAdminCoupons(coupons) {
                     </span>
                 </td>
                 <td style="padding: 10px 6px; text-align: right; white-space: nowrap;">
+                    <button type="button" data-coupon-edit="${escapeHtml(c.id)}" style="padding: 4px 8px; border-radius: 6px; border: 1px solid #bae6fd; background: #e0f2fe; color: #0369a1; font-size: 0.75rem; font-weight: 700; cursor: pointer; margin-right: 4px;">
+                        Edit
+                    </button>
                     <button type="button" data-coupon-toggle="${escapeHtml(c.id)}" style="padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border); background: #fff; font-size: 0.75rem; font-weight: 700; cursor: pointer; margin-right: 4px;">
                         ${active ? 'Pause' : 'Enable'}
                     </button>
@@ -4737,6 +4746,28 @@ function renderAdminCoupons(coupons) {
             </tr>
         `;
     }).join('');
+}
+
+function editAdminCoupon(couponId) {
+    const list = Array.isArray(window.__adminCouponsCache) ? window.__adminCouponsCache : [];
+    const c = list.find((item) => String(item.id) === String(couponId));
+    if (!c) return;
+    const codeEl = document.getElementById('cpnCode');
+    const typeEl = document.getElementById('cpnDiscountType');
+    const valEl = document.getElementById('cpnDiscountValue');
+    const sampleEl = document.getElementById('cpnFreeSampleName');
+    const condEl = document.getElementById('cpnConditionType');
+    const minPriceEl = document.getElementById('cpnMinPrice');
+    const minItemsEl = document.getElementById('cpnMinItems');
+    if (codeEl) codeEl.value = c.code || '';
+    if (typeEl) typeEl.value = c.discount_type || 'percent';
+    if (valEl) valEl.value = c.discount_value || '';
+    if (sampleEl) sampleEl.value = c.free_sample_name || '';
+    if (condEl) condEl.value = c.condition_type || 'none';
+    if (minPriceEl) minPriceEl.value = c.min_order_amount || 0;
+    if (minItemsEl) minItemsEl.value = c.min_item_count || 1;
+    syncCouponFormFields();
+    codeEl?.focus();
 }
 
 async function saveAdminCoupon(e) {

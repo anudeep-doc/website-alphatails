@@ -100,7 +100,7 @@ export async function onRequestGet(context) {
       .filter((b) => {
         const cat = String(b.service_category || "").toLowerCase();
         const svc = String(b.service_type || "").toLowerCase();
-        return cat === "vaccination" || svc.includes("vaccination");
+        return cat === "vaccination" || cat === "deworming" || svc.includes("vaccination") || svc.includes("deworming");
       })
       .map((b) => String(b.appointment_time || "").trim())
       .filter(Boolean);

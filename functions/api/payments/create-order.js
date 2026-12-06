@@ -340,7 +340,9 @@ async function computeAuthoritativeOrderAmount(body, env, authUserId = null) {
       if (!appointmentTime) {
         return { ok: false, status: 400, error: "INVALID_APPOINTMENT_SLOT", message: "Appointment time slot is required." };
       }
-      if (serviceCategory.toLowerCase() === "vaccination") {
+      const isVaccSlotFormat = serviceCategory.toLowerCase() === "vaccination" ||
+        (serviceCategory.toLowerCase() === "deworming" && /-/.test(appointmentTime));
+      if (isVaccSlotFormat) {
         let vaccSlots = [
           { slot_time: "10:00-12:00", slot_label: "10:00 AM - 12:00 PM", is_active: true },
           { slot_time: "16:00-18:00", slot_label: "04:00 PM - 06:00 PM", is_active: true }

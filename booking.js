@@ -4,7 +4,7 @@ let toastTimeout;
 if (typeof emailjs !== 'undefined') {
     try {
         emailjs.init({ publicKey: "_tlvikFq2NM_veQBy" });
-    } catch(e) {}
+    } catch (e) { }
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -434,7 +434,7 @@ function selectCategory(category) {
     const container = document.getElementById('packageContainer');
     const grid = document.getElementById('packageListGrid');
     const header = document.getElementById('packageHeaderTitle');
-    
+
     grid.innerHTML = '';
     container.classList.remove('hidden');
     document.getElementById('appointmentFormSection').classList.add('hidden');
@@ -459,7 +459,7 @@ function selectCategory(category) {
         header.innerText = `Step 2: Select Breed Size for Grooming`;
         const sizes = Object.keys(packageData['Grooming'].sizes);
         const breedIcons = { 'Small Breed': 'fa-dog text-pink-500', 'Medium Breed': 'fa-shield-dog text-pink-600', 'Large Breed': 'fa-paw text-pink-700' };
-        
+
         sizes.forEach(size => {
             const btn = document.createElement('div');
             btn.className = "sub-item p-4 rounded-xl border border-slate-200 hover:border-[#0f766e] hover:bg-slate-50 cursor-pointer flex items-center justify-between transition bg-pink-50/40";
@@ -494,7 +494,7 @@ function selectCategory(category) {
 function showGroomingPackages(breedSize) {
     const grid = document.getElementById('packageListGrid');
     const header = document.getElementById('packageHeaderTitle');
-    
+
     grid.innerHTML = '';
     header.innerText = `Step 2: Grooming Packages (${breedSize})`;
 
@@ -516,7 +516,7 @@ function showGroomingPackages(breedSize) {
 function showSubCategoryPackages(category, subCat, parentIcon = 'fa-paw text-teal-600') {
     const grid = document.getElementById('packageListGrid');
     const header = document.getElementById('packageHeaderTitle');
-    
+
     grid.innerHTML = '';
     header.innerText = `Step 2: ${subCat} Packages`;
 
@@ -703,11 +703,11 @@ async function syncHomeVisitAdvanceFromServer() {
             const adv = Number(payload.homeVisitAdvance);
             if (Number.isFinite(adv) && adv >= 0) {
                 window.__homeVisitAdvanceFee = adv;
-                try { localStorage.setItem('alphatails_home_visit_advance', String(adv)); } catch (_) {}
+                try { localStorage.setItem('alphatails_home_visit_advance', String(adv)); } catch (_) { }
                 return;
             }
         }
-    } catch (_) {}
+    } catch (_) { }
     if (typeof supabaseClient !== 'undefined') {
         try {
             const { data } = await supabaseClient
@@ -720,7 +720,7 @@ async function syncHomeVisitAdvanceFromServer() {
                 window.__homeVisitAdvanceFee = adv;
                 return;
             }
-        } catch (_) {}
+        } catch (_) { }
     }
     const saved = Number(localStorage.getItem('alphatails_home_visit_advance'));
     if (Number.isFinite(saved) && saved >= 0) window.__homeVisitAdvanceFee = saved;
@@ -1000,7 +1000,7 @@ async function handleFinalBooking(event) {
 
     const submitBtn = document.getElementById('bookingSubmitBtn');
     const statusEl = document.getElementById('bookingStatus');
-    
+
     const customerName = document.getElementById('customerName').value.trim();
     const phone = document.getElementById('customerPhone').value.trim();
     const email = document.getElementById('customerEmail').value.trim();
@@ -1082,7 +1082,7 @@ async function handleFinalBooking(event) {
             if (slotRes.ok && slotData.ok) {
                 const activeBlocks = slotData.blocks || [];
                 const activeCat = window.__activeBookingCategory || '';
-                const existingBooked = activeCat === 'Vaccination'
+                const existingBooked = (activeCat === 'Vaccination' || activeCat === 'Deworming')
                     ? (slotData.bookedVaccinationTimes || [])
                     : (activeCat === 'Grooming' && Array.isArray(slotData.bookedGroomingTimes)
                         ? slotData.bookedGroomingTimes
@@ -1255,7 +1255,7 @@ async function handleFinalBooking(event) {
             }
         }
 
-        // 4. Trigger Backend Twilio SMS
+        // 4. Trigger Backend WhatsApp Notification
         let smsSuccess = false;
         try {
             smsSuccess = await sendBookingConfirmation(bookingPayload);
@@ -1289,7 +1289,7 @@ async function handleFinalBooking(event) {
         statusEl.innerHTML = smsSuccess
             ? `<i class="fa-solid fa-circle-check mr-1.5 text-teal-600"></i> Appointment booked successfully! Ref: <span class="font-mono font-bold">${bookingPayload.id}</span>. We've sent a confirmation message to ${phone}. We look forward to welcoming you and your pet!`
             : `<i class="fa-solid fa-circle-check mr-1.5 text-teal-600"></i> Appointment booked successfully! Ref: <span class="font-mono font-bold">${bookingPayload.id}</span>. We look forward to welcoming you and your pet!`;
-        
+
         document.getElementById('bookingForm').reset();
     } catch (error) {
         console.error('Booking submission error:', error);
@@ -1307,423 +1307,423 @@ async function handleFinalBooking(event) {
 // ==============================================================================
 const BOOKING_DRAFT_KEY = 'alphatails_booking_draft';
 
-function saveBookingDraft() {
-    const service = document.getElementById('finalSelectedService')?.value?.trim() || '';
-    const price = document.getElementById('finalSelectedPrice')?.innerText?.trim() || '';
-    const name = document.getElementById('customerName')?.value?.trim() || '';
-    const phone = document.getElementById('customerPhone')?.value?.trim() || '';
-    const email = document.getElementById('customerEmail')?.value?.trim() || '';
-    const date = document.getElementById('bookingDate')?.value || '';
-    const time = document.getElementById('bookingTime')?.value || '';
-    const petNameEl = document.getElementById('petName');
-    const notesEl = document.getElementById('bookingNotes');
-    const petName = petNameEl ? petNameEl.value.trim() : '';
-    const notes = notesEl ? notesEl.value.trim() : '';
+            function saveBookingDraft() {
+                const service = document.getElementById('finalSelectedService')?.value?.trim() || '';
+                const price = document.getElementById('finalSelectedPrice')?.innerText?.trim() || '';
+                const name = document.getElementById('customerName')?.value?.trim() || '';
+                const phone = document.getElementById('customerPhone')?.value?.trim() || '';
+                const email = document.getElementById('customerEmail')?.value?.trim() || '';
+                const date = document.getElementById('bookingDate')?.value || '';
+                const time = document.getElementById('bookingTime')?.value || '';
+                const petNameEl = document.getElementById('petName');
+                const notesEl = document.getElementById('bookingNotes');
+                const petName = petNameEl ? petNameEl.value.trim() : '';
+                const notes = notesEl ? notesEl.value.trim() : '';
 
-    if (service || name || phone || email || date || time) {
-        const draft = {
-            service,
-            price,
-            name,
-            phone,
-            email,
-            date,
-            time,
-            petName,
-            notes,
-            timestamp: Date.now()
-        };
-        try {
-            sessionStorage.setItem(BOOKING_DRAFT_KEY, JSON.stringify(draft));
-            localStorage.setItem(BOOKING_DRAFT_KEY, JSON.stringify(draft));
-        } catch (e) {
-            console.warn('Booking draft save notice:', e);
-        }
-    }
-}
-window.saveBookingDraft = saveBookingDraft;
-
-function clearBookingDraft() {
-    try {
-        sessionStorage.removeItem(BOOKING_DRAFT_KEY);
-        localStorage.removeItem(BOOKING_DRAFT_KEY);
-    } catch (e) {}
-}
-
-function restoreBookingDraft() {
-    try {
-        const draftRaw = sessionStorage.getItem(BOOKING_DRAFT_KEY) || localStorage.getItem(BOOKING_DRAFT_KEY);
-        if (!draftRaw) return false;
-
-        const draft = JSON.parse(draftRaw);
-        // Expire draft after 24 hours
-        if (Date.now() - draft.timestamp > 24 * 60 * 60 * 1000) {
-            clearBookingDraft();
-            return false;
-        }
-
-        let hasData = false;
-
-        if (draft.service) {
-            const serviceInput = document.getElementById('finalSelectedService');
-            const priceTag = document.getElementById('finalSelectedPrice');
-            const formSection = document.getElementById('appointmentFormSection');
-            const step3Badge = document.getElementById('step3Badge');
-            const step3Text = document.getElementById('step3Text');
-
-            if (serviceInput) serviceInput.value = draft.service;
-            if (priceTag && draft.price) priceTag.innerText = draft.price;
-
-            if (formSection) formSection.classList.remove('hidden');
-            if (step3Badge) step3Badge.className = "w-8 h-8 mx-auto rounded-full bg-[#0f766e] text-white font-bold flex items-center justify-center text-sm shadow-sm";
-            if (step3Text) step3Text.className = "text-xs font-bold text-[#023047] uppercase tracking-wider";
-            hasData = true;
-        }
-
-        if (draft.name) {
-            const el = document.getElementById('customerName');
-            if (el) { el.value = draft.name; hasData = true; }
-        }
-        if (draft.phone) {
-            const el = document.getElementById('customerPhone');
-            if (el) { el.value = draft.phone; hasData = true; }
-        }
-        if (draft.email) {
-            const el = document.getElementById('customerEmail');
-            if (el) { el.value = draft.email; hasData = true; }
-        }
-        if (draft.date) {
-            const el = document.getElementById('bookingDate');
-            if (el) { 
-                el.value = draft.date; 
-                hasData = true; 
-                loadAndRenderGroomingSlots(draft.date, draft.time);
-            }
-        }
-        if (draft.time) {
-            const el = document.getElementById('bookingTime');
-            if (el) { el.value = draft.time; hasData = true; }
-        }
-        if (draft.petName && document.getElementById('petName')) {
-            document.getElementById('petName').value = draft.petName;
-        }
-        if (draft.notes && document.getElementById('bookingNotes')) {
-            document.getElementById('bookingNotes').value = draft.notes;
-        }
-
-        if (hasData) {
-            const urlParams = new URLSearchParams(window.location.search);
-            const isResumed = urlParams.get('resumed') === '1' || sessionStorage.getItem(BOOKING_DRAFT_KEY);
-            const resumeAlert = document.getElementById('bookingResumeAlert');
-
-            if (resumeAlert) {
-                resumeAlert.classList.remove('hidden');
-            }
-
-            if (isResumed && document.getElementById('appointmentFormSection')) {
-                setTimeout(() => {
-                    document.getElementById('appointmentFormSection').scrollIntoView({ behavior: 'smooth' });
-                }, 300);
-            }
-        }
-
-        return hasData;
-    } catch (e) {
-        console.warn('Booking draft restore notice:', e);
-        return false;
-    }
-}
-
-function clearBookingDraftAndReset() {
-    clearBookingDraft();
-    const resumeAlert = document.getElementById('bookingResumeAlert');
-    if (resumeAlert) resumeAlert.classList.add('hidden');
-    const form = document.getElementById('bookingForm');
-    if (form) form.reset();
-    const serviceInput = document.getElementById('finalSelectedService');
-    const priceTag = document.getElementById('finalSelectedPrice');
-    if (serviceInput) serviceInput.value = '';
-    if (priceTag) priceTag.innerText = '₹0/-';
-
-    const formSection = document.getElementById('appointmentFormSection');
-    if (formSection) formSection.classList.add('hidden');
-
-    const step3Badge = document.getElementById('step3Badge');
-    const step3Text = document.getElementById('step3Text');
-    if (step3Badge) step3Badge.className = "w-8 h-8 mx-auto rounded-full bg-slate-100 text-slate-500 font-bold flex items-center justify-center text-sm";
-    if (step3Text) step3Text.className = "text-xs font-bold text-slate-400 uppercase tracking-wider";
-}
-
-async function autoFillFromSession() {
-    const sb = typeof supabaseClient !== 'undefined' ? supabaseClient : null;
-    if (!sb) return;
-    try {
-        const { data: { session } } = await sb.auth.getSession();
-        if (session && session.user) {
-            const user = session.user;
-            const nameEl = document.getElementById('customerName');
-            const emailEl = document.getElementById('customerEmail');
-            const phoneEl = document.getElementById('customerPhone');
-
-            if (emailEl && !emailEl.value) {
-                emailEl.value = user.email || '';
-            }
-            if (nameEl && !nameEl.value && user.user_metadata?.full_name) {
-                nameEl.value = user.user_metadata.full_name;
-            }
-
-            // Fetch profile for phone and latest info if available
-            const { data: profile } = await sb
-                .from('customer_profiles')
-                .select('phone, full_name')
-                .eq('id', user.id)
-                .maybeSingle();
-
-            if (profile) {
-                if (nameEl && !nameEl.value && profile.full_name) {
-                    nameEl.value = profile.full_name;
-                }
-                if (phoneEl && !phoneEl.value && profile.phone) {
-                    phoneEl.value = profile.phone;
+                if (service || name || phone || email || date || time) {
+                    const draft = {
+                        service,
+                        price,
+                        name,
+                        phone,
+                        email,
+                        date,
+                        time,
+                        petName,
+                        notes,
+                        timestamp: Date.now()
+                    };
+                    try {
+                        sessionStorage.setItem(BOOKING_DRAFT_KEY, JSON.stringify(draft));
+                        localStorage.setItem(BOOKING_DRAFT_KEY, JSON.stringify(draft));
+                    } catch (e) {
+                        console.warn('Booking draft save notice:', e);
+                    }
                 }
             }
-        }
-    } catch (e) {
-        console.warn('Profile auto-fill notice:', e);
-    }
-}
+            window.saveBookingDraft = saveBookingDraft;
 
-function attachBookingDraftListeners() {
-    const form = document.getElementById('bookingForm');
-    if (!form) return;
-    form.addEventListener('input', () => saveBookingDraft());
-    form.addEventListener('change', () => saveBookingDraft());
-}
+            function clearBookingDraft() {
+                try {
+                    sessionStorage.removeItem(BOOKING_DRAFT_KEY);
+                    localStorage.removeItem(BOOKING_DRAFT_KEY);
+                } catch (e) { }
+            }
 
-// ==============================================================================
-// 4 GROOMING DAILY TIME SLOTS (09:00 AM, 11:00 AM, 03:00 PM, 05:00 PM)
-// Real-time slot availability, booking conflict detection & emergency block check
-// ==============================================================================
+            function restoreBookingDraft() {
+                try {
+                    const draftRaw = sessionStorage.getItem(BOOKING_DRAFT_KEY) || localStorage.getItem(BOOKING_DRAFT_KEY);
+                    if (!draftRaw) return false;
 
-const CLIENT_DEFAULT_GROOMING_SLOTS = [
-    { slot_time: '09:00', slot_label: '09:00 AM' },
-    { slot_time: '11:00', slot_label: '11:00 AM' },
-    { slot_time: '15:00', slot_label: '03:00 PM' },
-    { slot_time: '17:00', slot_label: '05:00 PM' }
-];
+                    const draft = JSON.parse(draftRaw);
+                    // Expire draft after 24 hours
+                    if (Date.now() - draft.timestamp > 24 * 60 * 60 * 1000) {
+                        clearBookingDraft();
+                        return false;
+                    }
 
-let availableGroomingSlots = [...CLIENT_DEFAULT_GROOMING_SLOTS];
+                    let hasData = false;
 
-function normalizeSlotKey(val) {
-    return String(val || '').trim().toUpperCase().replace(/\s+/g, ' ');
-}
+                    if (draft.service) {
+                        const serviceInput = document.getElementById('finalSelectedService');
+                        const priceTag = document.getElementById('finalSelectedPrice');
+                        const formSection = document.getElementById('appointmentFormSection');
+                        const step3Badge = document.getElementById('step3Badge');
+                        const step3Text = document.getElementById('step3Text');
 
-function getISTNowParts() {
-    const now = new Date();
-    const istStr = now.toLocaleString('en-CA', {
-        timeZone: 'Asia/Kolkata',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false
-    });
-    const [datePart, timePart] = istStr.split(', ');
-    const [hh, mm] = (timePart || '00:00').split(':').map(Number);
-    return {
-        dateStr: datePart,
-        minutesSinceMidnight: (hh * 60) + (mm || 0)
-    };
-}
+                        if (serviceInput) serviceInput.value = draft.service;
+                        if (priceTag && draft.price) priceTag.innerText = draft.price;
 
-function parseSlotTimeMinutes(slotTime) {
-    const str = normalizeSlotKey(slotTime);
-    const match12 = str.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/);
-    if (match12) {
-        let h = parseInt(match12[1], 10);
-        const m = parseInt(match12[2], 10);
-        const ampm = match12[3];
-        if (ampm === 'PM' && h < 12) h += 12;
-        if (ampm === 'AM' && h === 12) h = 0;
-        return h * 60 + m;
-    }
-    const match24 = str.match(/^(\d{1,2}):(\d{2})$/);
-    if (match24) {
-        return parseInt(match24[1], 10) * 60 + parseInt(match24[2], 10);
-    }
-    return null;
-}
+                        if (formSection) formSection.classList.remove('hidden');
+                        if (step3Badge) step3Badge.className = "w-8 h-8 mx-auto rounded-full bg-[#0f766e] text-white font-bold flex items-center justify-center text-sm shadow-sm";
+                        if (step3Text) step3Text.className = "text-xs font-bold text-[#023047] uppercase tracking-wider";
+                        hasData = true;
+                    }
 
-function isSlotTimePassedIST(dateStr, slotTime) {
-    if (!dateStr) return false;
-    const ist = getISTNowParts();
-    if (dateStr < ist.dateStr) return true;
-    if (dateStr > ist.dateStr) return false;
-    const slotMinutes = parseSlotTimeMinutes(slotTime);
-    if (slotMinutes === null) return false;
-    return slotMinutes <= ist.minutesSinceMidnight;
-}
+                    if (draft.name) {
+                        const el = document.getElementById('customerName');
+                        if (el) { el.value = draft.name; hasData = true; }
+                    }
+                    if (draft.phone) {
+                        const el = document.getElementById('customerPhone');
+                        if (el) { el.value = draft.phone; hasData = true; }
+                    }
+                    if (draft.email) {
+                        const el = document.getElementById('customerEmail');
+                        if (el) { el.value = draft.email; hasData = true; }
+                    }
+                    if (draft.date) {
+                        const el = document.getElementById('bookingDate');
+                        if (el) {
+                            el.value = draft.date;
+                            hasData = true;
+                            loadAndRenderGroomingSlots(draft.date, draft.time);
+                        }
+                    }
+                    if (draft.time) {
+                        const el = document.getElementById('bookingTime');
+                        if (el) { el.value = draft.time; hasData = true; }
+                    }
+                    if (draft.petName && document.getElementById('petName')) {
+                        document.getElementById('petName').value = draft.petName;
+                    }
+                    if (draft.notes && document.getElementById('bookingNotes')) {
+                        document.getElementById('bookingNotes').value = draft.notes;
+                    }
 
-let bookingRealtimeChannel = null;
-let bookingSlotTicker = null;
+                    if (hasData) {
+                        const urlParams = new URLSearchParams(window.location.search);
+                        const isResumed = urlParams.get('resumed') === '1' || sessionStorage.getItem(BOOKING_DRAFT_KEY);
+                        const resumeAlert = document.getElementById('bookingResumeAlert');
 
-function initBookingRealtimeSync() {
-    if (typeof supabaseClient !== 'undefined' && !bookingRealtimeChannel && typeof supabaseClient.channel === 'function') {
-        try {
-            bookingRealtimeChannel = supabaseClient
-                .channel('public-booking-slots-sync')
-                .on('postgres_changes', { event: '*', schema: 'public', table: 'slot_blocks' }, () => {
-                    const currentDate = document.getElementById('bookingDate')?.value;
-                    if (currentDate) loadAndRenderGroomingSlots(currentDate);
-                })
-                .on('postgres_changes', { event: '*', schema: 'public', table: 'grooming_slots' }, () => {
-                    const currentDate = document.getElementById('bookingDate')?.value;
-                    if (currentDate) loadAndRenderGroomingSlots(currentDate);
-                })
-                .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => {
-                    const currentDate = document.getElementById('bookingDate')?.value;
-                    if (currentDate) loadAndRenderGroomingSlots(currentDate);
-                })
-                .subscribe();
-        } catch (err) {
-            console.warn('Realtime slot sync notice:', err);
-        }
-    }
+                        if (resumeAlert) {
+                            resumeAlert.classList.remove('hidden');
+                        }
 
-    if (!bookingSlotTicker) {
-        bookingSlotTicker = setInterval(() => {
-            const currentDate = document.getElementById('bookingDate')?.value;
-            if (currentDate) loadAndRenderGroomingSlots(currentDate);
-        }, 30000);
-    }
-}
+                        if (isResumed && document.getElementById('appointmentFormSection')) {
+                            setTimeout(() => {
+                                document.getElementById('appointmentFormSection').scrollIntoView({ behavior: 'smooth' });
+                            }, 300);
+                        }
+                    }
 
-function handleBookingDateChange(dateStr) {
-    saveBookingDraft();
-    loadAndRenderGroomingSlots(dateStr);
-}
+                    return hasData;
+                } catch (e) {
+                    console.warn('Booking draft restore notice:', e);
+                    return false;
+                }
+            }
 
-async function loadAndRenderGroomingSlots(dateStr, preSelectedTime = '') {
-    const grid = document.getElementById('groomingSlotsGrid');
-    const indicator = document.getElementById('slotStatusIndicator');
-    const timeInput = document.getElementById('bookingTime');
+            function clearBookingDraftAndReset() {
+                clearBookingDraft();
+                const resumeAlert = document.getElementById('bookingResumeAlert');
+                if (resumeAlert) resumeAlert.classList.add('hidden');
+                const form = document.getElementById('bookingForm');
+                if (form) form.reset();
+                const serviceInput = document.getElementById('finalSelectedService');
+                const priceTag = document.getElementById('finalSelectedPrice');
+                if (serviceInput) serviceInput.value = '';
+                if (priceTag) priceTag.innerText = '₹0/-';
 
-    if (!grid) return;
+                const formSection = document.getElementById('appointmentFormSection');
+                if (formSection) formSection.classList.add('hidden');
 
-    if (!dateStr) {
-        grid.innerHTML = `
+                const step3Badge = document.getElementById('step3Badge');
+                const step3Text = document.getElementById('step3Text');
+                if (step3Badge) step3Badge.className = "w-8 h-8 mx-auto rounded-full bg-slate-100 text-slate-500 font-bold flex items-center justify-center text-sm";
+                if (step3Text) step3Text.className = "text-xs font-bold text-slate-400 uppercase tracking-wider";
+            }
+
+            async function autoFillFromSession() {
+                const sb = typeof supabaseClient !== 'undefined' ? supabaseClient : null;
+                if (!sb) return;
+                try {
+                    const { data: { session } } = await sb.auth.getSession();
+                    if (session && session.user) {
+                        const user = session.user;
+                        const nameEl = document.getElementById('customerName');
+                        const emailEl = document.getElementById('customerEmail');
+                        const phoneEl = document.getElementById('customerPhone');
+
+                        if (emailEl && !emailEl.value) {
+                            emailEl.value = user.email || '';
+                        }
+                        if (nameEl && !nameEl.value && user.user_metadata?.full_name) {
+                            nameEl.value = user.user_metadata.full_name;
+                        }
+
+                        // Fetch profile for phone and latest info if available
+                        const { data: profile } = await sb
+                            .from('customer_profiles')
+                            .select('phone, full_name')
+                            .eq('id', user.id)
+                            .maybeSingle();
+
+                        if (profile) {
+                            if (nameEl && !nameEl.value && profile.full_name) {
+                                nameEl.value = profile.full_name;
+                            }
+                            if (phoneEl && !phoneEl.value && profile.phone) {
+                                phoneEl.value = profile.phone;
+                            }
+                        }
+                    }
+                } catch (e) {
+                    console.warn('Profile auto-fill notice:', e);
+                }
+            }
+
+            function attachBookingDraftListeners() {
+                const form = document.getElementById('bookingForm');
+                if (!form) return;
+                form.addEventListener('input', () => saveBookingDraft());
+                form.addEventListener('change', () => saveBookingDraft());
+            }
+
+            // ==============================================================================
+            // 4 GROOMING DAILY TIME SLOTS (09:00 AM, 11:00 AM, 03:00 PM, 05:00 PM)
+            // Real-time slot availability, booking conflict detection & emergency block check
+            // ==============================================================================
+
+            const CLIENT_DEFAULT_GROOMING_SLOTS = [
+                { slot_time: '09:00', slot_label: '09:00 AM' },
+                { slot_time: '11:00', slot_label: '11:00 AM' },
+                { slot_time: '15:00', slot_label: '03:00 PM' },
+                { slot_time: '17:00', slot_label: '05:00 PM' }
+            ];
+
+            let availableGroomingSlots = [...CLIENT_DEFAULT_GROOMING_SLOTS];
+
+            function normalizeSlotKey(val) {
+                return String(val || '').trim().toUpperCase().replace(/\s+/g, ' ');
+            }
+
+            function getISTNowParts() {
+                const now = new Date();
+                const istStr = now.toLocaleString('en-CA', {
+                    timeZone: 'Asia/Kolkata',
+                    year: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: false
+                });
+                const [datePart, timePart] = istStr.split(', ');
+                const [hh, mm] = (timePart || '00:00').split(':').map(Number);
+                return {
+                    dateStr: datePart,
+                    minutesSinceMidnight: (hh * 60) + (mm || 0)
+                };
+            }
+
+            function parseSlotTimeMinutes(slotTime) {
+                const str = normalizeSlotKey(slotTime);
+                const match12 = str.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/);
+                if (match12) {
+                    let h = parseInt(match12[1], 10);
+                    const m = parseInt(match12[2], 10);
+                    const ampm = match12[3];
+                    if (ampm === 'PM' && h < 12) h += 12;
+                    if (ampm === 'AM' && h === 12) h = 0;
+                    return h * 60 + m;
+                }
+                const match24 = str.match(/^(\d{1,2}):(\d{2})$/);
+                if (match24) {
+                    return parseInt(match24[1], 10) * 60 + parseInt(match24[2], 10);
+                }
+                return null;
+            }
+
+            function isSlotTimePassedIST(dateStr, slotTime) {
+                if (!dateStr) return false;
+                const ist = getISTNowParts();
+                if (dateStr < ist.dateStr) return true;
+                if (dateStr > ist.dateStr) return false;
+                const slotMinutes = parseSlotTimeMinutes(slotTime);
+                if (slotMinutes === null) return false;
+                return slotMinutes <= ist.minutesSinceMidnight;
+            }
+
+            let bookingRealtimeChannel = null;
+            let bookingSlotTicker = null;
+
+            function initBookingRealtimeSync() {
+                if (typeof supabaseClient !== 'undefined' && !bookingRealtimeChannel && typeof supabaseClient.channel === 'function') {
+                    try {
+                        bookingRealtimeChannel = supabaseClient
+                            .channel('public-booking-slots-sync')
+                            .on('postgres_changes', { event: '*', schema: 'public', table: 'slot_blocks' }, () => {
+                                const currentDate = document.getElementById('bookingDate')?.value;
+                                if (currentDate) loadAndRenderGroomingSlots(currentDate);
+                            })
+                            .on('postgres_changes', { event: '*', schema: 'public', table: 'grooming_slots' }, () => {
+                                const currentDate = document.getElementById('bookingDate')?.value;
+                                if (currentDate) loadAndRenderGroomingSlots(currentDate);
+                            })
+                            .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => {
+                                const currentDate = document.getElementById('bookingDate')?.value;
+                                if (currentDate) loadAndRenderGroomingSlots(currentDate);
+                            })
+                            .subscribe();
+                    } catch (err) {
+                        console.warn('Realtime slot sync notice:', err);
+                    }
+                }
+
+                if (!bookingSlotTicker) {
+                    bookingSlotTicker = setInterval(() => {
+                        const currentDate = document.getElementById('bookingDate')?.value;
+                        if (currentDate) loadAndRenderGroomingSlots(currentDate);
+                    }, 30000);
+                }
+            }
+
+            function handleBookingDateChange(dateStr) {
+                saveBookingDraft();
+                loadAndRenderGroomingSlots(dateStr);
+            }
+
+            async function loadAndRenderGroomingSlots(dateStr, preSelectedTime = '') {
+                const grid = document.getElementById('groomingSlotsGrid');
+                const indicator = document.getElementById('slotStatusIndicator');
+                const timeInput = document.getElementById('bookingTime');
+
+                if (!grid) return;
+
+                if (!dateStr) {
+                    grid.innerHTML = `
             <div class="col-span-full py-4 px-4 rounded-2xl bg-slate-50 border border-slate-200 text-center text-xs text-slate-500 font-medium">
                 <i class="fa-solid fa-calendar-days mr-1.5 text-[#0f766e]"></i> Please pick an appointment date above to check available grooming slots.
             </div>
         `;
-        if (indicator) {
-            indicator.className = "text-[11px] font-semibold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200";
-            indicator.textContent = "Select date above";
-        }
-        return;
-    }
+                    if (indicator) {
+                        indicator.className = "text-[11px] font-semibold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200";
+                        indicator.textContent = "Select date above";
+                    }
+                    return;
+                }
 
-    grid.innerHTML = `
+                grid.innerHTML = `
         <div class="col-span-full py-4 px-4 rounded-2xl bg-teal-50/50 border border-teal-100 text-center text-xs text-teal-800 font-medium flex items-center justify-center gap-2">
             <i class="fa-solid fa-spinner fa-spin text-[#0f766e]"></i> Checking slot availability for ${dateStr}...
         </div>
     `;
 
-    // 1, 2, 3. Fetch live slots, admin blocks, and active bookings from /api/slots (service-role backed)
-    const isVaccination = (window.__activeBookingCategory === 'Vaccination');
-    const CLIENT_DEFAULT_VACCINATION_SLOTS = [
-        { from_time: '10:00', to_time: '12:00', slot_time: '10:00-12:00', slot_label: '10:00 AM - 12:00 PM', is_active: true },
-        { from_time: '16:00', to_time: '18:00', slot_time: '16:00-18:00', slot_label: '04:00 PM - 06:00 PM', is_active: true }
-    ];
-    let slots = null;
-    let dateBlocks = null;
-    let bookedTimes = [];
+                // 1, 2, 3. Fetch live slots, admin blocks, and active bookings from /api/slots (service-role backed)
+                const activeCat = window.__activeBookingCategory || '';
+                const isVaccination = (activeCat === 'Vaccination' || activeCat === 'Deworming');
+                const CLIENT_DEFAULT_VACCINATION_SLOTS = [
+                    { from_time: '10:00', to_time: '12:00', slot_time: '10:00-12:00', slot_label: '10:00 AM - 12:00 PM', is_active: true },
+                    { from_time: '16:00', to_time: '18:00', slot_time: '16:00-18:00', slot_label: '04:00 PM - 06:00 PM', is_active: true }
+                ];
+                let slots = null;
+                let dateBlocks = null;
+                let bookedTimes = [];
 
-    try {
-        const res = await fetch(`/api/slots?date=${encodeURIComponent(dateStr)}`, { cache: 'no-store' });
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data.ok) {
-            if (isVaccination) {
-                if (Array.isArray(data.vaccinationSlots) && data.vaccinationSlots.length > 0) {
-                    slots = data.vaccinationSlots.filter(s => s.is_active !== false);
-                    try { localStorage.setItem('alphatails_vaccination_slots', JSON.stringify(data.vaccinationSlots)); } catch (_) {}
+                try {
+                    const res = await fetch(`/api/slots?date=${encodeURIComponent(dateStr)}`, { cache: 'no-store' });
+                    const data = await res.json().catch(() => ({}));
+                    if (res.ok && data.ok) {
+                        if (isVaccination) {
+                            if (Array.isArray(data.vaccinationSlots) && data.vaccinationSlots.length > 0) {
+                                slots = data.vaccinationSlots.filter(s => s.is_active !== false);
+                                try { localStorage.setItem('alphatails_vaccination_slots', JSON.stringify(data.vaccinationSlots)); } catch (_) { }
+                            }
+                            if (Array.isArray(data.bookedVaccinationTimes)) {
+                                bookedTimes = data.bookedVaccinationTimes.map(t => normalizeSlotKey(t));
+                            }
+                        } else {
+                            if (Array.isArray(data.slots) && data.slots.length > 0) {
+                                slots = data.slots.filter(s => s.is_active !== false);
+                                try { localStorage.setItem('alphatails_grooming_slots', JSON.stringify(data.slots)); } catch (_) { }
+                            }
+                            if (Array.isArray(data.bookedGroomingTimes) && window.__activeBookingCategory === 'Grooming') {
+                                bookedTimes = data.bookedGroomingTimes.map(t => normalizeSlotKey(t));
+                            } else if (Array.isArray(data.bookedTimes)) {
+                                bookedTimes = data.bookedTimes.map(t => normalizeSlotKey(t));
+                            }
+                        }
+                        if (Array.isArray(data.blocks)) {
+                            dateBlocks = data.blocks;
+                        }
+                    }
+                } catch (e) {
+                    console.warn('/api/slots fetch warning:', e);
                 }
-                if (Array.isArray(data.bookedVaccinationTimes)) {
-                    bookedTimes = data.bookedVaccinationTimes.map(t => normalizeSlotKey(t));
+
+                if (!slots && !isVaccination && typeof supabaseClient !== 'undefined') {
+                    try {
+                        const { data, error } = await supabaseClient
+                            .from('grooming_slots')
+                            .select('*')
+                            .eq('is_active', true)
+                            .order('sort_order', { ascending: true });
+                        if (!error && Array.isArray(data)) slots = data;
+                    } catch (_) { }
                 }
-            } else {
-                if (Array.isArray(data.slots) && data.slots.length > 0) {
-                    slots = data.slots.filter(s => s.is_active !== false);
-                    try { localStorage.setItem('alphatails_grooming_slots', JSON.stringify(data.slots)); } catch (_) {}
+                if (!slots) {
+                    const storageKey = isVaccination ? 'alphatails_vaccination_slots' : 'alphatails_grooming_slots';
+                    const local = localStorage.getItem(storageKey);
+                    if (local) {
+                        try {
+                            const parsed = JSON.parse(local);
+                            if (Array.isArray(parsed) && parsed.length > 0) slots = parsed.filter(s => s.is_active !== false);
+                        } catch (_) { }
+                    }
                 }
-                if (Array.isArray(data.bookedGroomingTimes) && window.__activeBookingCategory === 'Grooming') {
-                    bookedTimes = data.bookedGroomingTimes.map(t => normalizeSlotKey(t));
-                } else if (Array.isArray(data.bookedTimes)) {
-                    bookedTimes = data.bookedTimes.map(t => normalizeSlotKey(t));
+                if (!slots || slots.length === 0) {
+                    slots = isVaccination ? [...CLIENT_DEFAULT_VACCINATION_SLOTS] : [...CLIENT_DEFAULT_GROOMING_SLOTS];
                 }
-            }
-            if (Array.isArray(data.blocks)) {
-                dateBlocks = data.blocks;
-            }
-        }
-    } catch (e) {
-        console.warn('/api/slots fetch warning:', e);
-    }
+                availableGroomingSlots = slots;
 
-    if (!slots && !isVaccination && typeof supabaseClient !== 'undefined') {
-        try {
-            const { data, error } = await supabaseClient
-                .from('grooming_slots')
-                .select('*')
-                .eq('is_active', true)
-                .order('sort_order', { ascending: true });
-            if (!error && Array.isArray(data)) slots = data;
-        } catch (_) {}
-    }
-    if (!slots) {
-        const storageKey = isVaccination ? 'alphatails_vaccination_slots' : 'alphatails_grooming_slots';
-        const local = localStorage.getItem(storageKey);
-        if (local) {
-            try {
-                const parsed = JSON.parse(local);
-                if (Array.isArray(parsed) && parsed.length > 0) slots = parsed.filter(s => s.is_active !== false);
-            } catch (_) {}
-        }
-    }
-    if (!slots || slots.length === 0) {
-        slots = isVaccination ? [...CLIENT_DEFAULT_VACCINATION_SLOTS] : [...CLIENT_DEFAULT_GROOMING_SLOTS];
-    }
-    availableGroomingSlots = slots;
+                if (!dateBlocks) {
+                    const localBlocks = JSON.parse(localStorage.getItem('alphatails_slot_blocks') || '[]');
+                    dateBlocks = localBlocks.filter(b => b.block_date === dateStr);
+                }
 
-    if (!dateBlocks) {
-        const localBlocks = JSON.parse(localStorage.getItem('alphatails_slot_blocks') || '[]');
-        dateBlocks = localBlocks.filter(b => b.block_date === dateStr);
-    }
+                dateBlocks = dateBlocks.filter(b => {
+                    const cat = normalizeSlotKey(b.service_category || 'ALL');
+                    return !cat || cat === 'ALL' || !activeCat || cat === normalizeSlotKey(activeCat);
+                });
 
-    const activeCat = window.__activeBookingCategory || '';
-    dateBlocks = dateBlocks.filter(b => {
-        const cat = normalizeSlotKey(b.service_category || 'ALL');
-        return !cat || cat === 'ALL' || !activeCat || cat === normalizeSlotKey(activeCat);
-    });
+                if (bookedTimes.length === 0) {
+                    const localBookings = JSON.parse(localStorage.getItem('alphatails_bookings') || '[]');
+                    bookedTimes = localBookings
+                        .filter(b => b.date === dateStr && b.status !== 'Cancelled')
+                        .map(b => normalizeSlotKey(b.time));
+                }
 
-    if (bookedTimes.length === 0) {
-        const localBookings = JSON.parse(localStorage.getItem('alphatails_bookings') || '[]');
-        bookedTimes = localBookings
-            .filter(b => b.date === dateStr && b.status !== 'Cancelled')
-            .map(b => normalizeSlotKey(b.time));
-    }
+                // Render Slots Grid
+                grid.innerHTML = '';
+                const isAllDayBlocked = dateBlocks.find(b => normalizeSlotKey(b.slot_time) === 'ALL');
 
-    // Render Slots Grid
-    grid.innerHTML = '';
-    const isAllDayBlocked = dateBlocks.find(b => normalizeSlotKey(b.slot_time) === 'ALL');
-
-    if (isAllDayBlocked) {
-        if (indicator) {
-            indicator.className = "text-[11px] font-bold text-red-800 bg-red-100 px-2.5 py-0.5 rounded-full border border-red-300";
-            indicator.innerHTML = `<i class="fa-solid fa-ban mr-1"></i> Clinic Closed / Blocked`;
-        }
-        grid.innerHTML = `
+                if (isAllDayBlocked) {
+                    if (indicator) {
+                        indicator.className = "text-[11px] font-bold text-red-800 bg-red-100 px-2.5 py-0.5 rounded-full border border-red-300";
+                        indicator.innerHTML = `<i class="fa-solid fa-ban mr-1"></i> Clinic Closed / Blocked`;
+                    }
+                    grid.innerHTML = `
             <div class="col-span-full p-4 rounded-2xl bg-red-50 border border-red-200 text-red-900 text-xs font-semibold text-center space-y-1">
                 <div class="font-bold text-sm text-red-700 flex items-center justify-center gap-1.5">
                     <i class="fa-solid fa-triangle-exclamation"></i> Grooming Unavailable on this Date
@@ -1731,129 +1731,137 @@ async function loadAndRenderGroomingSlots(dateStr, preSelectedTime = '') {
                 <p class="text-xs text-red-600">${isAllDayBlocked.reason || 'Closed due to emergency or maintenance'}. Please choose another date.</p>
             </div>
         `;
-        if (timeInput) timeInput.value = '';
-        return;
-    }
+                    if (timeInput) timeInput.value = '';
+                    return;
+                }
 
-    let availableCount = 0;
-    let visibleCount = 0;
-    const currentTimeVal = preSelectedTime || (timeInput ? timeInput.value : '');
+                let availableCount = 0;
+                let visibleCount = 0;
+                const currentTimeVal = preSelectedTime || (timeInput ? timeInput.value : '');
 
-    slots.forEach(slot => {
-        // Hide completed time slots on today's date (IST)
-        if (isSlotTimePassedIST(dateStr, slot.to_time || slot.slot_time)) {
-            if (timeInput && (normalizeSlotKey(timeInput.value) === normalizeSlotKey(slot.slot_time) || normalizeSlotKey(timeInput.value) === normalizeSlotKey(slot.slot_label))) {
-                timeInput.value = '';
-            }
-            return;
-        }
+                slots.forEach(slot => {
+                    // Hide completed time slots on today's date (IST)
+                    if (isSlotTimePassedIST(dateStr, slot.to_time || slot.slot_time)) {
+                        if (timeInput && (normalizeSlotKey(timeInput.value) === normalizeSlotKey(slot.slot_time) || normalizeSlotKey(timeInput.value) === normalizeSlotKey(slot.slot_label))) {
+                            timeInput.value = '';
+                        }
+                        return;
+                    }
 
-        visibleCount++;
-        const normSlotTime = normalizeSlotKey(slot.slot_time);
-        const normSlotLabel = normalizeSlotKey(slot.slot_label);
-        const isSlotBlocked = dateBlocks.find(b => {
-            const bt = normalizeSlotKey(b.slot_time);
-            return bt === normSlotTime || bt === normSlotLabel;
-        });
-        const isBooked = bookedTimes.includes(normSlotTime) || bookedTimes.includes(normSlotLabel);
-        const isSelected = !isSlotBlocked && !isBooked && (normalizeSlotKey(currentTimeVal) === normSlotTime || normalizeSlotKey(currentTimeVal) === normSlotLabel);
+                    visibleCount++;
+                    const normSlotTime = normalizeSlotKey(slot.slot_time);
+                    const normSlotLabel = normalizeSlotKey(slot.slot_label);
+                    const isSlotBlocked = dateBlocks.find(b => {
+                        const bt = normalizeSlotKey(b.slot_time);
+                        return bt === normSlotTime || bt === normSlotLabel;
+                    });
+                    const isBooked = bookedTimes.includes(normSlotTime) || bookedTimes.includes(normSlotLabel);
+                    const isSelected = !isSlotBlocked && !isBooked && (normalizeSlotKey(currentTimeVal) === normSlotTime || normalizeSlotKey(currentTimeVal) === normSlotLabel);
 
-        const slotBtn = document.createElement('button');
-        slotBtn.type = 'button';
+                    const slotBtn = document.createElement('button');
+                    slotBtn.type = 'button';
 
-        if (isSlotBlocked) {
-            if (timeInput && (normalizeSlotKey(timeInput.value) === normSlotTime || normalizeSlotKey(timeInput.value) === normSlotLabel)) {
-                timeInput.value = '';
-            }
-            slotBtn.disabled = true;
-            slotBtn.className = "p-3.5 rounded-2xl border-2 border-red-200 bg-red-50/70 text-left text-red-800 opacity-80 cursor-not-allowed transition flex flex-col justify-between";
-            slotBtn.innerHTML = `
+                    if (isSlotBlocked) {
+                        if (timeInput && (normalizeSlotKey(timeInput.value) === normSlotTime || normalizeSlotKey(timeInput.value) === normSlotLabel)) {
+                            timeInput.value = '';
+                        }
+                        slotBtn.disabled = true;
+                        slotBtn.className = "p-3.5 rounded-2xl border-2 border-red-200 bg-red-50/70 text-left text-red-800 opacity-80 cursor-not-allowed transition flex flex-col justify-between";
+                        slotBtn.innerHTML = `
                 <div class="flex items-center justify-between w-full mb-1">
                     <span class="font-extrabold text-xs text-red-900"><i class="fa-solid fa-clock mr-1"></i>${slot.slot_label}</span>
                     <span class="text-[9px] font-bold uppercase tracking-wider text-red-700 bg-red-200/80 px-1.5 py-0.5 rounded">Blocked</span>
                 </div>
                 <span class="text-[10px] text-red-600 line-clamp-1">${isSlotBlocked.reason || 'Blocked by clinic'}</span>
             `;
-        } else if (isBooked) {
-            if (timeInput && (normalizeSlotKey(timeInput.value) === normSlotTime || normalizeSlotKey(timeInput.value) === normSlotLabel)) {
-                timeInput.value = '';
-            }
-            slotBtn.disabled = true;
-            slotBtn.className = "p-3.5 rounded-2xl border border-slate-200 bg-slate-100 text-left text-slate-400 cursor-not-allowed transition flex flex-col justify-between";
-            slotBtn.innerHTML = `
+                    } else if (isBooked) {
+                        if (timeInput && (normalizeSlotKey(timeInput.value) === normSlotTime || normalizeSlotKey(timeInput.value) === normSlotLabel)) {
+                            timeInput.value = '';
+                        }
+                        slotBtn.disabled = true;
+                        slotBtn.className = "p-3.5 rounded-2xl border border-slate-200 bg-slate-100 text-left text-slate-400 cursor-not-allowed transition flex flex-col justify-between";
+                        slotBtn.innerHTML = `
                 <div class="flex items-center justify-between w-full mb-1">
                     <span class="font-bold text-xs text-slate-500"><i class="fa-solid fa-clock mr-1"></i>${slot.slot_label}</span>
                     <span class="text-[9px] font-bold uppercase tracking-wider text-slate-500 bg-slate-200 px-1.5 py-0.5 rounded">Booked</span>
                 </div>
                 <span class="text-[10px] text-slate-400">Reserved</span>
             `;
-        } else {
-            availableCount++;
-            const activeClasses = isSelected 
-                ? "border-2 border-[#0f766e] bg-[#0f766e] text-white shadow-md ring-2 ring-teal-200" 
-                : "border-2 border-teal-100 hover:border-[#0f766e] bg-white hover:bg-teal-50/50 text-[#023047]";
+                    } else {
+                        availableCount++;
+                        const activeClasses = isSelected
+                            ? "border-2 border-[#0f766e] bg-[#0f766e] text-white shadow-md ring-2 ring-teal-200"
+                            : "border-2 border-teal-100 hover:border-[#0f766e] bg-white hover:bg-teal-50/50 text-[#023047]";
 
-            slotBtn.className = `grooming-slot-btn p-3.5 rounded-2xl ${activeClasses} text-left transition transform active:scale-95 flex flex-col justify-between group cursor-pointer`;
-            slotBtn.innerHTML = `
+                        const sessionLabel = activeCat === 'Vaccination'
+                            ? 'Vaccination session'
+                            : (activeCat === 'Deworming'
+                                ? 'Deworming session'
+                                : (activeCat === 'Diagnostics'
+                                    ? 'Diagnostics session'
+                                    : (activeCat === 'Vet at Home' ? 'Home visit session' : 'Grooming session')));
+
+                        slotBtn.className = `grooming-slot-btn p-3.5 rounded-2xl ${activeClasses} text-left transition transform active:scale-95 flex flex-col justify-between group cursor-pointer`;
+                        slotBtn.innerHTML = `
                 <div class="flex items-center justify-between w-full mb-1">
                     <span class="font-extrabold text-xs"><i class="fa-solid fa-clock mr-1"></i>${slot.slot_label}</span>
                     <span class="text-[9px] font-bold uppercase tracking-wider ${isSelected ? 'text-teal-200 bg-[#115e59]' : 'text-teal-700 bg-teal-50 group-hover:bg-teal-100'} px-1.5 py-0.5 rounded">Available</span>
                 </div>
-                <span class="text-[10px] ${isSelected ? 'text-teal-100' : 'text-slate-500'}">Grooming session</span>
+                <span class="text-[10px] ${isSelected ? 'text-teal-100' : 'text-slate-500'}">${sessionLabel}</span>
             `;
-            slotBtn.addEventListener('click', () => selectGroomingSlot(slot.slot_time, slot.slot_label, slotBtn));
+                        slotBtn.addEventListener('click', () => selectGroomingSlot(slot.slot_time, slot.slot_label, slotBtn));
 
-            // If pre-selected time matches, populate input
-            if (isSelected && timeInput) {
-                timeInput.value = slot.slot_time;
-            }
-        }
+                        // If pre-selected time matches, populate input
+                        if (isSelected && timeInput) {
+                            timeInput.value = slot.slot_time;
+                        }
+                    }
 
-        grid.appendChild(slotBtn);
-    });
+                    grid.appendChild(slotBtn);
+                });
 
-    if (visibleCount === 0) {
-        grid.innerHTML = `
+                if (visibleCount === 0) {
+                    grid.innerHTML = `
             <div class="col-span-full p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold text-center">
                 <i class="fa-solid fa-clock-rotate-left mr-1.5"></i> All grooming slots for today have already passed. Please select another date.
             </div>
         `;
-    }
+                }
 
-    if (indicator) {
-        if (availableCount > 0) {
-            indicator.className = "text-[11px] font-bold text-teal-800 bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-200";
-            indicator.innerHTML = `<i class="fa-solid fa-circle-check text-[#0f766e] mr-1"></i> ${availableCount} of ${visibleCount} slots available`;
-        } else {
-            indicator.className = "text-[11px] font-bold text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200";
-            indicator.innerHTML = `<i class="fa-solid fa-circle-exclamation text-amber-600 mr-1"></i> ${visibleCount === 0 ? 'No upcoming slots today' : 'No slots available for this date'}`;
-        }
-    }
-}
+                if (indicator) {
+                    if (availableCount > 0) {
+                        indicator.className = "text-[11px] font-bold text-teal-800 bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-200";
+                        indicator.innerHTML = `<i class="fa-solid fa-circle-check text-[#0f766e] mr-1"></i> ${availableCount} of ${visibleCount} slots available`;
+                    } else {
+                        indicator.className = "text-[11px] font-bold text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200";
+                        indicator.innerHTML = `<i class="fa-solid fa-circle-exclamation text-amber-600 mr-1"></i> ${visibleCount === 0 ? 'No upcoming slots today' : 'No slots available for this date'}`;
+                    }
+                }
+            }
 
-function selectGroomingSlot(slotTime, slotLabel, btnEl) {
-    const timeInput = document.getElementById('bookingTime');
-    if (timeInput) {
-        timeInput.value = slotTime;
-    }
+            function selectGroomingSlot(slotTime, slotLabel, btnEl) {
+                const timeInput = document.getElementById('bookingTime');
+                if (timeInput) {
+                    timeInput.value = slotTime;
+                }
 
-    // Un-highlight previous slot buttons
-    document.querySelectorAll('.grooming-slot-btn').forEach(btn => {
-        btn.className = "grooming-slot-btn p-3.5 rounded-2xl border-2 border-teal-100 hover:border-[#0f766e] bg-white hover:bg-teal-50/50 text-[#023047] text-left transition transform active:scale-95 flex flex-col justify-between group cursor-pointer";
-        const badge = btn.querySelector('span:nth-child(2)');
-        if (badge) badge.className = "text-[9px] font-bold uppercase tracking-wider text-teal-700 bg-teal-50 group-hover:bg-teal-100 px-1.5 py-0.5 rounded";
-        const subtitle = btn.querySelector('span:last-child');
-        if (subtitle) subtitle.className = "text-[10px] text-slate-500";
-    });
+                // Un-highlight previous slot buttons
+                document.querySelectorAll('.grooming-slot-btn').forEach(btn => {
+                    btn.className = "grooming-slot-btn p-3.5 rounded-2xl border-2 border-teal-100 hover:border-[#0f766e] bg-white hover:bg-teal-50/50 text-[#023047] text-left transition transform active:scale-95 flex flex-col justify-between group cursor-pointer";
+                    const badge = btn.querySelector('span:nth-child(2)');
+                    if (badge) badge.className = "text-[9px] font-bold uppercase tracking-wider text-teal-700 bg-teal-50 group-hover:bg-teal-100 px-1.5 py-0.5 rounded";
+                    const subtitle = btn.querySelector('span:last-child');
+                    if (subtitle) subtitle.className = "text-[10px] text-slate-500";
+                });
 
-    // Highlight clicked slot button
-    if (btnEl) {
-        btnEl.className = "grooming-slot-btn p-3.5 rounded-2xl border-2 border-[#0f766e] bg-[#0f766e] text-white shadow-md ring-2 ring-teal-200 text-left transition transform active:scale-95 flex flex-col justify-between group cursor-pointer";
-        const badge = btnEl.querySelector('span:nth-child(2)');
-        if (badge) badge.className = "text-[9px] font-bold uppercase tracking-wider text-teal-200 bg-[#115e59] px-1.5 py-0.5 rounded";
-        const subtitle = btnEl.querySelector('span:last-child');
-        if (subtitle) subtitle.className = "text-[10px] text-teal-100";
-    }
+                // Highlight clicked slot button
+                if (btnEl) {
+                    btnEl.className = "grooming-slot-btn p-3.5 rounded-2xl border-2 border-[#0f766e] bg-[#0f766e] text-white shadow-md ring-2 ring-teal-200 text-left transition transform active:scale-95 flex flex-col justify-between group cursor-pointer";
+                    const badge = btnEl.querySelector('span:nth-child(2)');
+                    if (badge) badge.className = "text-[9px] font-bold uppercase tracking-wider text-teal-200 bg-[#115e59] px-1.5 py-0.5 rounded";
+                    const subtitle = btnEl.querySelector('span:last-child');
+                    if (subtitle) subtitle.className = "text-[10px] text-teal-100";
+                }
 
-    saveBookingDraft();
-}
+                saveBookingDraft();
+            }

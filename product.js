@@ -248,19 +248,19 @@ async function loadRecommendedProducts(sb, current) {
         const discountPct = mrp > price && mrp > 0 ? Math.round(((mrp - price) / mrp) * 100) : 0;
 
         return `
-          <a href="/product?id=${safeId}" class="cursor-pointer w-full snap-start bg-white rounded-xl border border-slate-200/80 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all overflow-hidden flex flex-col">
-            <div class="h-24 sm:h-28 bg-slate-50 relative overflow-hidden p-2 flex items-center justify-center">
-              <img src="${safeImg}" alt="${safeName}" loading="lazy" class="w-full h-full object-contain" />
-              ${discountPct > 0 ? `<span class="absolute top-1.5 left-1.5 bg-[#D81B60] text-white text-[9px] font-extrabold px-1.5 py-0.5 rounded-full">${discountPct}% OFF</span>` : ""}
+          <a href="/product?id=${safeId}" class="product-card cursor-pointer w-full snap-start flex flex-col justify-between bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition p-0">
+            <div class="relative bg-white h-36 sm:h-48 overflow-hidden flex items-center justify-center p-2">
+              <img src="${safeImg}" alt="${safeName}" loading="lazy" class="w-full h-full object-contain transition-transform duration-300 hover:scale-105" />
+              ${discountPct > 0 ? `<span class="absolute top-2.5 right-2.5 bg-[#D81B60] text-white text-[11px] font-bold px-2 py-0.5 rounded-full shadow">${discountPct}% OFF</span>` : ""}
             </div>
-            <div class="p-2.5 flex-1 flex flex-col justify-between gap-1.5">
+            <div class="p-3 sm:p-4 flex-1 flex flex-col justify-between gap-1.5 border-t border-slate-100">
               <div>
-                <span class="inline-block text-[9px] font-extrabold uppercase tracking-wider text-[#0f766e] bg-[#0f766e]/10 px-1.5 py-0.5 rounded-full mb-1">${safeCat}</span>
-                <h3 class="text-xs font-extrabold text-[#023047] leading-snug line-clamp-2">${safeName}</h3>
+                <span class="inline-block text-[11px] font-semibold text-[#0f766e] mb-1">${safeCat}</span>
+                <h3 class="text-xs sm:text-sm font-bold text-[#023047] leading-snug line-clamp-2">${safeName}</h3>
               </div>
-              <div class="flex items-baseline gap-1.5 pt-0.5">
-                <span class="text-sm font-extrabold text-[#0f766e]">&#8377;${price.toLocaleString("en-IN")}</span>
-                ${mrp > price ? `<span class="text-[10px] text-slate-400 line-through">&#8377;${mrp.toLocaleString("en-IN")}</span>` : ""}
+              <div class="flex items-baseline gap-1.5 pt-1">
+                <span class="text-sm sm:text-base font-extrabold text-[#023047]">&#8377;${price.toLocaleString("en-IN")}</span>
+                ${mrp > price ? `<span class="text-xs text-slate-400 line-through">&#8377;${mrp.toLocaleString("en-IN")}</span>` : ""}
               </div>
             </div>
           </a>

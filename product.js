@@ -2,6 +2,15 @@
 
 let currentProduct = null;
 
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function formatDateDisplay(val) {
   if (!val) return "Not Specified";
   const d = new Date(val);
@@ -142,9 +151,77 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     if (loadingEl) loadingEl.classList.add("hidden");
     if (cardEl) cardEl.classList.remove("hidden");
+
+    void loadRecommendedProducts(sb, data);
   } catch (err) {
     if (loadingEl) loadingEl.classList.add("hidden");
     if (errorTextEl) errorTextEl.textContent = err.message || "Could not load product.";
     if (errorEl) errorEl.classList.remove("hidden");
   }
 });
+
+async function loadRecommendedProducts(sb, current) {
+  const section = document.getElementById("recommendedProductsSection");
+  const track = document.getElementById("recommendedProductsTrack");
+  if (!section || !track || !sb || !current) return;
+
+  try {
+    const { data: rows, error } = await sb
+      .from("products")
+      .select("*")
+      .eq("is_active", true)
+      .neq("id", current.id)
+      .limit(12);
+
+    if (error || !Array.isArray(rows) || rows.length === 0) return;
+
+    const currentCat = String(current.category || "").trim().toLowerCase();
+    const sorted = [...rows].sort((a, b) => {
+      const aMatch = currentCat && String(a.category || "").trim().toLowerCase() === currentCat ? 0 : 1;
+      const bMatch = currentCat && String(b.category || "").trim().toLowerCase() === currentCat ? 0 : 1;
+      return aMatch - bMatch;
+    });
+
+    track.innerHTML = sorted
+      .map((item) => {
+        const safeId = encodeURIComponent(String(item.id || ""));
+        const safeName = escapeHtml(item.name || "Pet Essential");
+        const safeCat = escapeHtml(item.category || "Pet Care");
+        const safeImg = escapeHtml(item.image_url || "images/shop-placeholder.png");
+        const price = Number(item.price || 0);
+        const mrp = Number(item.mrp || 0);
+        const discountPct = mrp > price && mrp > 0 ? Math.round(((mrp - price) / mrp) * 100) : 0;
+
+        return `
+          <a href="/product?id=${safeId}" class="min-w-[210px] max-w-[220px] shrink-0 snap-start bg-white rounded-2xl border border-slate-100 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all overflow-hidden flex flex-col">
+            <div class="h-40 bg-slate-50 relative overflow-hidden p-3 flex items-center justify-center">
+              <img src="${safeImg}" alt="${safeName}" loading="lazy" class="w-full h-full object-contain" />
+              ${discountPct > 0 ? `<span class="absolute top-2.5 left-2.5 bg-[#D81B60] text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full">${discountPct}% OFF</span>` : ""}
+            </div>
+            <div class="p-3.5 flex-1 flex flex-col justify-between gap-2">
+              <div>
+                <span class="inline-block text-[10px] font-extrabold uppercase tracking-wider text-[#0f766e] bg-[#0f766e]/10 px-2 py-0.5 rounded-full mb-1">${safeCat}</span>
+                <h3 class="text-sm font-extrabold text-[#023047] leading-snug line-clamp-2">${safeName}</h3>
+              </div>
+              <div class="flex items-baseline gap-2 pt-1">
+                <span class="text-base font-extrabold text-[#0f766e]">&#8377;${price.toLocaleString("en-IN")}</span>
+                ${mrp > price ? `<span class="text-xs text-slate-400 line-through">&#8377;${mrp.toLocaleString("en-IN")}</span>` : ""}
+              </div>
+            </div>
+          </a>
+        `;
+      })
+      .join("");
+
+    const leftBtn = document.getElementById("recSlideLeftBtn");
+    const rightBtn = document.getElementById("recSlideRightBtn");
+    leftBtn?.addEventListener("click", () => {
+      track.scrollBy({ left: -320, behavior: "smooth" });
+    });
+    rightBtn?.addEventListener("click", () => {
+      track.scrollBy({ left: 320, behavior: "smooth" });
+    });
+
+    section.classList.remove("hidden");
+  } catch (_) {}
+}

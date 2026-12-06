@@ -72,7 +72,10 @@
               <span id="pdDiscount" class="text-xs font-extrabold text-[#D81B60] bg-pink-50 px-2 py-0.5 rounded-md hidden">0% OFF</span>
             </div>
 
-            <p id="pdDescription" class="text-sm text-slate-600 leading-relaxed"></p>
+            <div class="bg-slate-50/80 border border-slate-100 rounded-2xl p-4">
+              <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-1.5">Product Description</h2>
+              <p id="pdDescription" class="text-sm text-slate-700 leading-relaxed whitespace-pre-line"></p>
+            </div>
 
             <!-- Specs Grid: SKU, Weight, MFD, EXP, Pet Type, Stock -->
             <div class="grid grid-cols-2 gap-3 pt-2">
@@ -114,6 +117,39 @@
           </div>
         </div>
       </div>
+
+      <!-- Recommended Products Sliding Queue -->
+      <section id="recommendedProductsSection" class="hidden mt-10">
+        <div class="flex items-center justify-between gap-4 mb-4">
+          <div>
+            <h2 class="text-xl sm:text-2xl font-extrabold text-[#023047]">Recommended Products</h2>
+            <p class="text-xs text-slate-500 font-semibold">More essentials picked for your pet</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              id="recSlideLeftBtn"
+              type="button"
+              aria-label="Scroll recommended products left"
+              class="w-10 h-10 rounded-full bg-white border border-slate-200 text-[#023047] hover:bg-slate-50 hover:border-[#023047]/30 shadow-sm flex items-center justify-center transition-colors"
+            >
+              <span class="text-lg font-extrabold leading-none">&lsaquo;</span>
+            </button>
+            <button
+              id="recSlideRightBtn"
+              type="button"
+              aria-label="Scroll recommended products right"
+              class="w-10 h-10 rounded-full bg-white border border-slate-200 text-[#023047] hover:bg-slate-50 hover:border-[#023047]/30 shadow-sm flex items-center justify-center transition-colors"
+            >
+              <span class="text-lg font-extrabold leading-none">&rsaquo;</span>
+            </button>
+          </div>
+        </div>
+
+        <div
+          id="recommendedProductsTrack"
+          class="flex gap-4 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-3"
+        ></div>
+      </section>
     </div>
   </main>
 

@@ -4147,20 +4147,37 @@ function parseCsvLine(line) {
     return result;
 }
 
+function normalizeCsvDate(val) {
+    const raw = String(val || '').trim();
+    if (!raw) return '';
+    // Already YYYY-MM-DD
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+    // DD/MM/YYYY or DD-MM-YYYY
+    const dmy = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (dmy) {
+        const dd = dmy[1].padStart(2, '0');
+        const mm = dmy[2].padStart(2, '0');
+        return `${dmy[3]}-${mm}-${dd}`;
+    }
+    return raw;
+}
+
 function handleCsvFileSelect(event) {
     const file = event.target.files && event.target.files[0];
     if (!file) return;
 
     const reader = new FileReader();
     reader.onload = (e) => {
-        const text = String(e.target.result || '');
+        const text = String(e.target.result || '').replace(/^\uFEFF/, '');
         const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
         if (lines.length < 2) {
             showAdminToast('CSV file must include a header row and at least 1 product row.', 'warning');
             return;
         }
 
-        const headers = parseCsvLine(lines[0]).map(h => h.toLowerCase().replace(/\s+/g, '_'));
+        const headers = parseCsvLine(lines[0]).map(h =>
+            h.trim().toLowerCase().replace(/\s+/g, '_')
+        );
         csvBulkRows = [];
 
         for (let i = 1; i < lines.length; i++) {
@@ -4170,24 +4187,40 @@ function handleCsvFileSelect(event) {
             headers.forEach((h, idx) => {
                 rowObj[h] = cols[idx] !== undefined ? cols[idx] : '';
             });
-            if (!rowObj.name) continue;
+            const pick = (...keys) => {
+                for (const k of keys) {
+                    if (rowObj[k] !== undefined && String(rowObj[k]).trim() !== '') {
+                        return String(rowObj[k]).trim();
+                    }
+                }
+                return '';
+            };
+
+            const name = pick('name', 'product_name', 'title');
+            if (!name) continue;
+
+            const priceNum = parseFloat(pick('price', 'customer_price_(₹)', 'customer_price_(rs)', 'customer_price').replace(/[^0-9.]/g, '')) || 0;
+            const mrpNum = parseFloat(pick('mrp', 'mrp_(₹)', 'mrp_(rs)').replace(/[^0-9.]/g, '')) || priceNum;
+            const stockNum = parseInt(pick('stock', 'stock_quantity', 'quantity').replace(/[^0-9-]/g, ''), 10) || 0;
+            const imageUrl = pick('image_url', 'product_image', 'image');
+
             csvBulkRows.push({
-                name: rowObj.name,
-                sku: rowObj.sku || `SKU-${Date.now().toString().slice(-5)}-${i}`,
-                category: rowObj.category || 'Accessories',
-                pet_type: rowObj.pet_type || rowObj.pet_category || 'All',
-                weight: rowObj.weight || '',
-                mfd_date: rowObj.mfd_date || rowObj.mfd || '',
-                exp_date: rowObj.exp_date || rowObj.exp || '',
-                price: parseFloat(rowObj.price) || 0,
-                mrp: parseFloat(rowObj.mrp) || parseFloat(rowObj.price) || 0,
-                stock: parseInt(rowObj.stock, 10) || 0,
-                badge: rowObj.badge || 'New',
-                brand: rowObj.brand || 'AlphaTails',
-                description: rowObj.description || '',
-                image_url: rowObj.image_url || '',
+                name,
+                sku: pick('sku', 'product_sku') || `SKU-${Date.now().toString().slice(-5)}-${i}`,
+                category: pick('category') || 'Accessories',
+                pet_type: pick('pet_type', 'pet_category') || 'All',
+                weight: pick('weight', 'weight_/_size', 'weight_size', 'size'),
+                mfd_date: normalizeCsvDate(pick('mfd_date', 'mfd', 'mfd_date_(manufactured)', 'mfd_date_manufactured')),
+                exp_date: normalizeCsvDate(pick('exp_date', 'exp', 'exp_date_(expiry)', 'exp_date_expiry')),
+                price: priceNum,
+                mrp: mrpNum,
+                stock: stockNum,
+                badge: pick('badge', 'badge_/_offer_tag', 'badge_offer_tag', 'offer_tag') || 'New',
+                brand: pick('brand', 'brand_name') || 'AlphaTails',
+                description: pick('description', 'product_description'),
+                image_url: imageUrl,
                 _file: null,
-                _previewDataUrl: rowObj.image_url || ''
+                _previewDataUrl: imageUrl
             });
         }
 

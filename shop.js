@@ -505,11 +505,11 @@ async function fetchProductsFromSupabase() {
         dynamicProducts = data.map(item => ({
           id: item.id,
           name: item.name,
-          category: item.category,
-          petType: item.pet_category || 'All',
+          category: item.category || '',
+          petType: item.pet_type || item.pet_category || '',
           price: Number(item.price),
-          mrp: Number(item.mrp || item.price * 1.2),
-          badge: item.badge || 'Bestseller',
+          mrp: item.mrp ? Number(item.mrp) : null,
+          badge: (item.badge || '').trim(),
           description: item.description || '',
           image: resolveStorefrontImageUrl(item.image_url),
           stock: item.stock
@@ -631,13 +631,13 @@ function renderProducts() {
         <div>
           <a href="/product?id=${safeId}" class="product-image-wrap relative bg-white h-48 overflow-hidden flex items-center justify-center">
             <img src="${safeImage}" alt="${safeName}" class="w-full h-full object-contain p-2 transition-transform duration-300 hover:scale-105">
-            <span class="badge-left absolute top-3 left-3 bg-[#0f766e] text-white text-xs font-bold px-2.5 py-1 rounded-full shadow">${safeBadge}</span>
+            ${safeBadge ? `<span class="badge-left absolute top-3 left-3 bg-[#0f766e] text-white text-xs font-bold px-2.5 py-1 rounded-full shadow">${safeBadge}</span>` : ''}
             ${discount > 0 ? `<span class="badge-right absolute top-3 right-3 bg-[#D81B60] text-white text-xs font-bold px-2.5 py-1 rounded-full shadow">${discount}% OFF</span>` : ''}
           </a>
           <div class="product-info p-4">
             <div class="product-meta flex justify-between text-xs text-slate-400 font-semibold mb-1">
-              <span class="product-cat text-[#0f766e]">${safeCat}</span>
-              <span>For ${safePet}</span>
+              ${safeCat ? `<span class="product-cat text-[#0f766e]">${safeCat}</span>` : ''}
+              ${safePet ? `<span>For ${safePet}</span>` : ''}
             </div>
             <h2 class="product-title font-bold text-[#023047] text-sm line-clamp-2"><a href="/product?id=${safeId}" class="hover:text-[#0f766e] transition">${safeName}</a></h2>
             <div class="in-cart-indicator-wrapper mt-2" id="cart-indicator-${safeId}">

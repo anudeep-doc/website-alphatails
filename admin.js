@@ -1574,20 +1574,26 @@ async function handleInventorySubmit(event) {
     event.preventDefault();
 
     const name = document.getElementById('prod-name').value.trim();
-    const sku = document.getElementById('prod-sku').value.trim();
+    const sku = document.getElementById('prod-sku').value.trim() || null;
     const category = document.getElementById('main-category').value;
     const petCategory = document.getElementById('prod-pet-category').value;
-    const price = parseFloat(document.getElementById('prod-price').value);
-    const mrp = parseFloat(document.getElementById('prod-mrp').value) || price;
-    const stock = parseInt(document.getElementById('prod-qty').value) || 0;
-    const badge = document.getElementById('prod-badge').value.trim() || 'New';
-    const brand = document.getElementById('prod-brand').value.trim() || 'AlphaTails';
-    const weight = document.getElementById('prod-weight')?.value.trim() || null;
-    const mfdDate = document.getElementById('prod-mfd')?.value || null;
-    const expDate = document.getElementById('prod-exp')?.value || null;
+    const priceRaw = document.getElementById('prod-price').value.trim();
+    const price = parseFloat(priceRaw);
+    const mrpRaw = document.getElementById('prod-mrp').value.trim();
+    const mrp = mrpRaw ? parseFloat(mrpRaw) : null;
+    const qtyRaw = document.getElementById('prod-qty').value.trim();
+    const stock = parseInt(qtyRaw, 10);
+    const badge = document.getElementById('prod-badge').value.trim() || null;
+    const brand = document.getElementById('prod-brand').value.trim() || null;
+    const weightValRaw = document.getElementById('prod-weight')?.value.trim() || '';
+    const weightNum = parseFloat(weightValRaw);
+    const weightUnit = document.getElementById('prod-weight-unit')?.value === 'g' ? 'g' : 'kg';
+    const weight = Number.isFinite(weightNum) && weightNum > 0 ? `${weightNum} ${weightUnit}` : '';
+    const mfdDate = document.getElementById('prod-mfd')?.value || '';
+    const expDate = document.getElementById('prod-exp')?.value || '';
     const urlInput = document.getElementById('prod-image');
     const inputUrl = urlInput ? urlInput.value.trim() : '';
-    const description = document.getElementById('prod-desc').value.trim();
+    const description = document.getElementById('prod-desc').value.trim() || null;
 
     const submitBtn = event.target.querySelector('button[type="submit"]');
     const originalSubmitHtml = submitBtn ? submitBtn.innerHTML : '';
@@ -1595,8 +1601,28 @@ async function handleInventorySubmit(event) {
     let errorBanner = document.getElementById('inventory-submit-error');
     if (errorBanner) errorBanner.style.display = 'none';
 
-    if (isNaN(price) || price < 0) {
+    if (!name) {
+        showAdminToast('Product Name is mandatory.', 'warning');
+        return;
+    }
+    if (!priceRaw || isNaN(price) || price < 0) {
         showAdminToast('Please enter a valid non-negative product price.', 'warning');
+        return;
+    }
+    if (!qtyRaw || isNaN(stock) || stock < 0) {
+        showAdminToast('Stock Quantity is mandatory.', 'warning');
+        return;
+    }
+    if (!weight) {
+        showAdminToast('Product Weight (in kg or g) is mandatory.', 'warning');
+        return;
+    }
+    if (!mfdDate || !expDate) {
+        showAdminToast('Both MFD Date and EXP Date are mandatory.', 'warning');
+        return;
+    }
+    if (expDate < mfdDate) {
+        showAdminToast('EXP Date cannot be earlier than MFD Date.', 'warning');
         return;
     }
 
@@ -4200,24 +4226,25 @@ function handleCsvFileSelect(event) {
             if (!name) continue;
 
             const priceNum = parseFloat(pick('price', 'customer_price_(₹)', 'customer_price_(rs)', 'customer_price').replace(/[^0-9.]/g, '')) || 0;
-            const mrpNum = parseFloat(pick('mrp', 'mrp_(₹)', 'mrp_(rs)').replace(/[^0-9.]/g, '')) || priceNum;
+            const mrpStr = pick('mrp', 'mrp_(₹)', 'mrp_(rs)').replace(/[^0-9.]/g, '');
+            const mrpNum = mrpStr ? (parseFloat(mrpStr) || null) : null;
             const stockNum = parseInt(pick('stock', 'stock_quantity', 'quantity').replace(/[^0-9-]/g, ''), 10) || 0;
             const imageUrl = pick('image_url', 'product_image', 'image');
 
             csvBulkRows.push({
                 name,
-                sku: pick('sku', 'product_sku') || `SKU-${Date.now().toString().slice(-5)}-${i}`,
+                sku: pick('sku', 'product_sku') || null,
                 category: pick('category') || 'Accessories',
-                pet_type: pick('pet_type', 'pet_category') || 'All',
+                pet_type: pick('pet_type', 'pet_category') || null,
                 weight: pick('weight', 'weight_/_size', 'weight_size', 'size'),
                 mfd_date: normalizeCsvDate(pick('mfd_date', 'mfd', 'mfd_date_(manufactured)', 'mfd_date_manufactured')),
                 exp_date: normalizeCsvDate(pick('exp_date', 'exp', 'exp_date_(expiry)', 'exp_date_expiry')),
                 price: priceNum,
                 mrp: mrpNum,
                 stock: stockNum,
-                badge: pick('badge', 'badge_/_offer_tag', 'badge_offer_tag', 'offer_tag') || 'New',
-                brand: pick('brand', 'brand_name') || 'AlphaTails',
-                description: pick('description', 'product_description'),
+                badge: pick('badge', 'badge_/_offer_tag', 'badge_offer_tag', 'offer_tag') || null,
+                brand: pick('brand', 'brand_name') || null,
+                description: pick('description', 'product_description') || null,
                 image_url: imageUrl,
                 _file: null,
                 _previewDataUrl: imageUrl

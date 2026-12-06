@@ -125,9 +125,9 @@
               <span id="pdDiscount" class="text-xs font-extrabold text-[#D81B60] bg-pink-50 px-2 py-0.5 rounded-md hidden">0% OFF</span>
             </div>
 
-            <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-4">
+            <div id="pdDescBox" class="bg-slate-50 border border-slate-200/80 rounded-2xl p-4">
               <h2 class="text-xs font-extrabold uppercase tracking-wider text-[#023047] mb-1.5">Product Description</h2>
-              <p id="pdDescription" class="text-sm text-slate-700 leading-relaxed whitespace-pre-line line-clamp-3">Loading description...</p>
+              <p id="pdDescription" class="text-sm text-slate-700 leading-relaxed whitespace-pre-line line-clamp-3"></p>
               <button type="button" id="pdDescToggleBtn" class="hidden mt-2 text-xs font-extrabold text-[#0f766e] hover:text-[#115e59] cursor-pointer inline-flex items-center gap-1">
                 <span>Read more</span>
                 <i class="fa-solid fa-chevron-down text-[10px]"></i>
@@ -136,27 +136,27 @@
 
             <!-- Specs Grid: SKU, Weight, MFD, EXP, Pet Type, Stock -->
             <div id="pdSpecsGrid" class="grid grid-cols-2 gap-3 pt-2">
-              <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+              <div id="pdSkuCard" class="p-3 rounded-xl bg-slate-50 border border-slate-100">
                 <span class="block text-[11px] font-bold text-slate-400 uppercase">SKU</span>
                 <span id="pdSku" class="text-sm font-extrabold text-[#023047] font-mono">-</span>
               </div>
-              <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+              <div id="pdWeightCard" class="p-3 rounded-xl bg-slate-50 border border-slate-100">
                 <span class="block text-[11px] font-bold text-slate-400 uppercase">Weight / Size</span>
                 <span id="pdWeight" class="text-sm font-extrabold text-[#023047]">-</span>
               </div>
-              <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+              <div id="pdMfdCard" class="p-3 rounded-xl bg-slate-50 border border-slate-100">
                 <span class="block text-[11px] font-bold text-slate-400 uppercase">MFD Date</span>
                 <span id="pdMfd" class="text-sm font-extrabold text-[#023047]">-</span>
               </div>
-              <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+              <div id="pdExpCard" class="p-3 rounded-xl bg-slate-50 border border-slate-100">
                 <span class="block text-[11px] font-bold text-slate-400 uppercase">EXP Date</span>
                 <span id="pdExp" class="text-sm font-extrabold text-[#023047]">-</span>
               </div>
-              <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+              <div id="pdPetTypeCard" class="p-3 rounded-xl bg-slate-50 border border-slate-100">
                 <span class="block text-[11px] font-bold text-slate-400 uppercase">Suitable For</span>
-                <span id="pdPetType" class="text-sm font-extrabold text-[#023047]">All Pets</span>
+                <span id="pdPetType" class="text-sm font-extrabold text-[#023047]">-</span>
               </div>
-              <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+              <div id="pdStockCard" class="p-3 rounded-xl bg-slate-50 border border-slate-100">
                 <span class="block text-[11px] font-bold text-slate-400 uppercase">Availability</span>
                 <span id="pdStock" class="text-sm font-extrabold text-[#0f766e]">In Stock</span>
               </div>

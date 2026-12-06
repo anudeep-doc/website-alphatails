@@ -123,13 +123,32 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     document.getElementById("pdImage").src = data.image_url || "";
     document.getElementById("pdImage").alt = data.name;
-    document.getElementById("pdCategory").textContent = data.category || "Pet Care";
-    document.getElementById("pdBadge").textContent = data.badge || "Popular";
-    document.getElementById("pdBrand").textContent = data.brand || "AlphaTails";
+
+    const catEl = document.getElementById("pdCategory");
+    const catVal = String(data.category || "").trim();
+    if (catEl) {
+      if (catVal) catEl.textContent = catVal;
+      else catEl.classList.add("hidden");
+    }
+
+    const badgeEl = document.getElementById("pdBadge");
+    const badgeVal = String(data.badge || "").trim();
+    if (badgeEl) {
+      if (badgeVal) badgeEl.textContent = badgeVal;
+      else badgeEl.classList.add("hidden");
+    }
+
+    const brandEl = document.getElementById("pdBrand");
+    const brandVal = String(data.brand || "").trim();
+    if (brandEl) {
+      if (brandVal) brandEl.textContent = brandVal;
+      else brandEl.classList.add("hidden");
+    }
+
     document.getElementById("pdName").textContent = data.name;
 
     const price = Number(data.price) || 0;
-    const mrp = Number(data.mrp) || price;
+    const mrp = Number(data.mrp) || 0;
     document.getElementById("pdPrice").textContent = `₹${price.toLocaleString("en-IN")}`;
     const mrpEl = document.getElementById("pdMrp");
     const discEl = document.getElementById("pdDiscount");
@@ -142,22 +161,44 @@ document.addEventListener("DOMContentLoaded", async () => {
       mrpEl.classList.add("hidden");
     }
 
+    const descBox = document.getElementById("pdDescBox");
     const descText = String(data.description || "").trim();
-    document.getElementById("pdDescription").textContent =
-      descText || "Premium quality pet care essential curated by AlphaTails Tirupati.";
-    document.getElementById("pdSku").textContent = data.sku || "N/A";
-    document.getElementById("pdWeight").textContent = data.weight || "Standard";
-    document.getElementById("pdMfd").textContent = formatDateDisplay(data.mfd_date);
-    document.getElementById("pdExp").textContent = formatDateDisplay(data.exp_date);
-    document.getElementById("pdPetType").textContent = data.pet_type || data.pet_category || "All Pets";
+    if (descText) {
+      document.getElementById("pdDescription").textContent = descText;
+    } else if (descBox) {
+      descBox.classList.add("hidden");
+    }
 
-    const stockCount = data.stock !== undefined ? Number(data.stock) : Number(data.stock_quantity || 0);
+    const toggleOptionalSpec = (cardId, valId, val) => {
+      const card = document.getElementById(cardId);
+      const valEl = document.getElementById(valId);
+      const clean = String(val || "").trim();
+      if (clean && valEl) {
+        valEl.textContent = clean;
+      } else if (card) {
+        card.classList.add("hidden");
+      }
+    };
+
+    toggleOptionalSpec("pdSkuCard", "pdSku", data.sku);
+    toggleOptionalSpec("pdWeightCard", "pdWeight", data.weight);
+    toggleOptionalSpec("pdMfdCard", "pdMfd", data.mfd_date ? formatDateDisplay(data.mfd_date) : "");
+    toggleOptionalSpec("pdExpCard", "pdExp", data.exp_date ? formatDateDisplay(data.exp_date) : "");
+    toggleOptionalSpec("pdPetTypeCard", "pdPetType", data.pet_type || data.pet_category);
+
+    const hasStockVal = data.stock !== undefined && data.stock !== null || data.stock_quantity !== undefined && data.stock_quantity !== null;
+    const stockCard = document.getElementById("pdStockCard");
     const stockEl = document.getElementById("pdStock");
-    if (stockCount > 0) {
-      stockEl.textContent = `In Stock (${stockCount})`;
-    } else {
-      stockEl.textContent = "Out of Stock";
-      stockEl.className = "text-sm font-extrabold text-red-600";
+    if (hasStockVal && stockEl) {
+      const stockCount = data.stock !== undefined && data.stock !== null ? Number(data.stock) : Number(data.stock_quantity || 0);
+      if (stockCount > 0) {
+        stockEl.textContent = `In Stock (${stockCount})`;
+      } else {
+        stockEl.textContent = "Out of Stock";
+        stockEl.className = "text-sm font-extrabold text-red-600";
+      }
+    } else if (stockCard) {
+      stockCard.classList.add("hidden");
     }
 
     document.getElementById("pdAddToCartBtn")?.addEventListener("click", () => addProductToCart(false));

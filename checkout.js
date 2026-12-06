@@ -378,14 +378,15 @@ function loadSavedCustomerLocation() {
     if (saved) {
       const parsed = JSON.parse(saved);
       if (parsed) {
-        // Do NOT automatically restore distanceKm on initial load (set customerLocation.distanceKm = null)
         customerLocation = {
-          ...parsed,
-          distanceKm: null
+          ...parsed
         };
-        // Verify or assign nearest store if not already set
-        if (!customerLocation.assignedStore && customerLocation.lat && customerLocation.lon) {
-          customerLocation.assignedStore = findNearestStore(customerLocation.lat, customerLocation.lon);
+        if (typeof parsed.lat === "number" && typeof parsed.lon === "number") {
+          const nearest = findNearestStore(parsed.lat, parsed.lon);
+          customerLocation.assignedStore = nearest;
+          customerLocation.distanceKm = nearest.distanceKm;
+        } else {
+          customerLocation.distanceKm = null;
         }
       }
     }
@@ -393,10 +394,12 @@ function loadSavedCustomerLocation() {
     console.warn("Could not parse saved customer location:", err);
   }
 
-  // Ensure distanceKm is null on initial load
-  customerLocation.distanceKm = null;
-  if (customerLocation.assignedStore) {
-    customerLocation.assignedStore.distanceKm = null;
+  // Ensure distanceKm is null only when no coordinates exist
+  if (typeof customerLocation.distanceKm !== "number") {
+    customerLocation.distanceKm = null;
+    if (customerLocation.assignedStore) {
+      customerLocation.assignedStore.distanceKm = null;
+    }
   }
 
   // If no store assigned yet, pick default main store
@@ -737,13 +740,32 @@ function applyCheckoutAddressOrLocality(source) {
   // Update real-time bill breakdown for pincode
   renderBillBreakdown();
 
-  // If GPS is already active, don't overwrite precise coordinates
-  if (customerLocation.lat && !customerLocation.isManual) {
+  // If GPS is already active and distance is computed, don't overwrite precise coordinates
+  if (customerLocation.lat && typeof customerLocation.distanceKm === "number" && !customerLocation.isManual) {
     return;
   }
 
   const geo = geocodeAddressOrPincode(address, pincode);
-  if (!geo) return;
+  if (!geo) {
+    // Allow valid 6-digit pincodes outside local Tirupati map to proceed (representative contacts for delivery fee)
+    const cleanPin = pincode.replace(/\D/g, "");
+    if (cleanPin.length >= 6) {
+      const defaultStore = dispatchLocations[0] || DEFAULT_DISPATCH_LOCATIONS[0];
+      customerLocation = {
+        lat: defaultStore.lat,
+        lon: defaultStore.lon,
+        distanceKm: 0,
+        isManual: false,
+        address: address || `Pincode ${cleanPin}`,
+        locality: `Pincode ${cleanPin}`,
+        assignedStore: { ...defaultStore, distanceKm: 0 }
+      };
+      renderAssignedStore();
+      renderBillBreakdown();
+      updateGpsStatusUI("info", "Pincode saved. Our representative will confirm delivery charges if applicable.");
+    }
+    return;
+  }
 
   const nearest = findNearestStore(geo.lat, geo.lon);
 
@@ -1438,4 +1460,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   await prefillUserProfile();
   restoreCheckoutDraft();
+  if (customerLocation.distanceKm === null || customerLocation.distanceKm === undefined) {
+    applyCheckoutAddressOrLocality("init");
+  }
 });

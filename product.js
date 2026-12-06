@@ -70,6 +70,19 @@ function addProductToCart(goToCheckout = false) {
 document.addEventListener("DOMContentLoaded", async () => {
   updateProductPageCartCount();
 
+  const mobileMenuBtn = document.getElementById("mobileMenuBtn");
+  const mobileMenu = document.getElementById("mobileMenu");
+  const menuIconOpen = document.getElementById("menuIconOpen");
+  const menuIconClose = document.getElementById("menuIconClose");
+  if (mobileMenuBtn && mobileMenu) {
+    mobileMenuBtn.addEventListener("click", () => {
+      const isOpen = mobileMenu.classList.toggle("active");
+      mobileMenuBtn.setAttribute("aria-expanded", String(isOpen));
+      if (menuIconOpen) menuIconOpen.classList.toggle("hidden", isOpen);
+      if (menuIconClose) menuIconClose.classList.toggle("hidden", !isOpen);
+    });
+  }
+
   if (typeof window.ensureSupabaseClient === "function") {
     await window.ensureSupabaseClient();
   }
@@ -163,6 +176,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 async function loadRecommendedProducts(sb, current) {
   const section = document.getElementById("recommendedProductsSection");
   const track = document.getElementById("recommendedProductsTrack");
+  const subtitleEl = document.getElementById("recommendedSubtitle");
   if (!section || !track || !sb || !current) return;
 
   try {
@@ -171,16 +185,56 @@ async function loadRecommendedProducts(sb, current) {
       .select("*")
       .eq("is_active", true)
       .neq("id", current.id)
-      .limit(12);
+      .limit(30);
 
     if (error || !Array.isArray(rows) || rows.length === 0) return;
 
     const currentCat = String(current.category || "").trim().toLowerCase();
-    const sorted = [...rows].sort((a, b) => {
-      const aMatch = currentCat && String(a.category || "").trim().toLowerCase() === currentCat ? 0 : 1;
-      const bMatch = currentCat && String(b.category || "").trim().toLowerCase() === currentCat ? 0 : 1;
-      return aMatch - bMatch;
-    });
+    const currentName = String(current.name || "").trim().toLowerCase();
+    const currentPet = String(current.pet_type || "").trim().toLowerCase();
+
+    const isFoodProduct =
+      currentCat.includes("food") || /\b(food|kibble|meal|diet)\b/i.test(currentName);
+    const isDog =
+      currentPet.includes("dog") || currentCat.includes("dog") || /\b(dog|puppy)\b/i.test(currentName);
+    const isCat =
+      currentPet.includes("cat") || currentCat.includes("cat") || /\b(cat|kitten)\b/i.test(currentName);
+
+    const isTreatItem = (item) => {
+      const text = `${item.category || ""} ${item.name || ""}`.toLowerCase();
+      return /\b(treat|treats|chew|chews|biscuit|biscuits|snack|snacks|jerky|stick|sticks)\b/.test(text);
+    };
+
+    const isFoodItem = (item) => {
+      const cat = String(item.category || "").toLowerCase();
+      const name = String(item.name || "").toLowerCase();
+      return !isTreatItem(item) && (cat.includes("food") || /\b(food|kibble|meal|diet)\b/.test(name));
+    };
+
+    const matchesPet = (item) => {
+      const pet = String(item.pet_type || "").toLowerCase();
+      const text = `${item.category || ""} ${item.name || ""} ${pet}`.toLowerCase();
+      if (isDog) return text.includes("dog") || text.includes("puppy") || pet === "all" || !pet;
+      if (isCat) return text.includes("cat") || text.includes("kitten") || pet === "all" || !pet;
+      return true;
+    };
+
+    const getRank = (item) => {
+      if (isFoodProduct) {
+        if (isTreatItem(item)) return matchesPet(item) ? 0 : 1;
+        if (!isFoodItem(item)) return matchesPet(item) ? 2 : 3;
+        return 4; // deprioritize other food when viewing dog/cat food
+      }
+      const itemCat = String(item.category || "").trim().toLowerCase();
+      if (currentCat && itemCat === currentCat) return 0;
+      return matchesPet(item) ? 1 : 2;
+    };
+
+    const sorted = [...rows].sort((a, b) => getRank(a) - getRank(b)).slice(0, 12);
+
+    if (subtitleEl && isFoodProduct) {
+      subtitleEl.textContent = "Pair this meal with tasty treats & essentials";
+    }
 
     track.innerHTML = sorted
       .map((item) => {
@@ -193,18 +247,18 @@ async function loadRecommendedProducts(sb, current) {
         const discountPct = mrp > price && mrp > 0 ? Math.round(((mrp - price) / mrp) * 100) : 0;
 
         return `
-          <a href="/product?id=${safeId}" class="min-w-[210px] max-w-[220px] shrink-0 snap-start bg-white rounded-2xl border border-slate-100 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all overflow-hidden flex flex-col">
-            <div class="h-40 bg-slate-50 relative overflow-hidden p-3 flex items-center justify-center">
+          <a href="/product?id=${safeId}" class="w-[175px] sm:w-[215px] shrink-0 snap-start bg-white rounded-2xl border border-slate-100 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all overflow-hidden flex flex-col">
+            <div class="h-36 sm:h-40 bg-slate-50 relative overflow-hidden p-3 flex items-center justify-center">
               <img src="${safeImg}" alt="${safeName}" loading="lazy" class="w-full h-full object-contain" />
               ${discountPct > 0 ? `<span class="absolute top-2.5 left-2.5 bg-[#D81B60] text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full">${discountPct}% OFF</span>` : ""}
             </div>
-            <div class="p-3.5 flex-1 flex flex-col justify-between gap-2">
+            <div class="p-3 sm:p-3.5 flex-1 flex flex-col justify-between gap-2">
               <div>
                 <span class="inline-block text-[10px] font-extrabold uppercase tracking-wider text-[#0f766e] bg-[#0f766e]/10 px-2 py-0.5 rounded-full mb-1">${safeCat}</span>
-                <h3 class="text-sm font-extrabold text-[#023047] leading-snug line-clamp-2">${safeName}</h3>
+                <h3 class="text-xs sm:text-sm font-extrabold text-[#023047] leading-snug line-clamp-2">${safeName}</h3>
               </div>
               <div class="flex items-baseline gap-2 pt-1">
-                <span class="text-base font-extrabold text-[#0f766e]">&#8377;${price.toLocaleString("en-IN")}</span>
+                <span class="text-sm sm:text-base font-extrabold text-[#0f766e]">&#8377;${price.toLocaleString("en-IN")}</span>
                 ${mrp > price ? `<span class="text-xs text-slate-400 line-through">&#8377;${mrp.toLocaleString("en-IN")}</span>` : ""}
               </div>
             </div>

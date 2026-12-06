@@ -11,29 +11,84 @@
   <script src="vendor/supabase.min.js"></script>
   <script src="auth.js?v=20261202c"></script>
 </head>
-<body class="bg-slate-50 text-[#023047] font-['Inter',sans-serif] min-h-screen flex flex-col">
+<body class="bg-slate-50 text-[#023047] font-['Inter',sans-serif] min-h-screen flex flex-col overflow-x-hidden">
 
-  <!-- Header -->
-  <header class="bg-white border-b border-slate-200 sticky top-0 z-40">
-    <div class="max-w-6xl mx-auto px-4 py-3.5 flex items-center justify-between gap-4">
-      <a href="/" class="flex items-center gap-2 font-extrabold text-xl text-[#023047]">
-        <span class="w-9 h-9 rounded-xl bg-[#0f766e] text-white flex items-center justify-center text-base">🐾</span>
-        <span>ALPHATAILS</span>
+  <!-- Full Site Header (Matches AlphaTails Shop & Home) -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="/" class="brand-logo">
+        <div class="logo-icon">·ᴥ·</div>
+        <div class="logo-text">
+          <span class="brand-title">ALPHATAILS</span>
+          <span class="brand-subtitle">Pet Care &amp; Accessories</span>
+        </div>
       </a>
-      <div class="flex items-center gap-4">
-        <a href="/shop" class="text-sm font-bold text-slate-600 hover:text-[#0f766e] transition">
-          <i class="fa-solid fa-arrow-left mr-1"></i> Back to Shop
+
+      <!-- Desktop Navigation -->
+      <nav class="main-nav">
+        <a href="/" class="nav-link">Home</a>
+        <a href="/booking" class="nav-link">Grooming &amp; Boarding</a>
+        <a href="/consultation" class="nav-link">Consultation</a>
+        <a href="/shop" class="nav-link active">Shop</a>
+        <a href="/about" class="nav-link">About Us</a>
+        <a href="/contact" class="nav-link">Contact</a>
+      </nav>
+
+      <div class="header-actions">
+        <a href="/checkout" class="cart-btn" aria-label="Cart">
+          <svg class="cart-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
+          </svg>
+          <span id="productPageCartCount" class="cart-badge">0</span>
         </a>
-        <a href="/checkout" class="relative px-3.5 py-2 rounded-xl bg-[#0f766e] text-white text-xs font-bold hover:bg-[#115e59] transition flex items-center gap-2">
-          <i class="fa-solid fa-bag-shopping"></i>
-          <span>Cart (<span id="productPageCartCount">0</span>)</span>
-        </a>
+
+        <!-- Dynamic Header Auth Area -->
+        <div id="headerAuthArea">
+          <a href="/login" class="profile-nav-btn" id="headerProfileBtn" title="Account / Login" aria-label="Account or Login">
+            <i class="fa-solid fa-circle-user"></i>
+          </a>
+        </div>
+
+        <a href="/booking" class="btn-primary header-cta">Book Now</a>
+
+        <!-- Mobile Menu Toggle Button -->
+        <button id="mobileMenuBtn" type="button" class="mobile-menu-btn" aria-label="Toggle Navigation" aria-expanded="false">
+          <svg id="menuIconOpen" class="menu-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+          </svg>
+          <svg id="menuIconClose" class="menu-icon hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Navigation Drawer -->
+    <div id="mobileMenu" class="mobile-menu-drawer">
+      <div class="mobile-menu-content">
+        <a href="/" class="mobile-nav-link">Home</a>
+        <a href="/booking" class="mobile-nav-link">Grooming &amp; Boarding</a>
+        <a href="/consultation" class="mobile-nav-link">Consultation</a>
+        <a href="/shop" class="mobile-nav-link active">Shop</a>
+        <a href="/about" class="mobile-nav-link">About Us</a>
+        <a href="/contact" class="mobile-nav-link">Contact</a>
+        <div id="mobileAuthArea" class="pt-2 border-t border-slate-100">
+          <a href="/login" class="mobile-nav-link flex items-center gap-2 font-semibold text-[#0f766e]">
+            <i class="fa-solid fa-circle-user"></i> Login / Sign Up
+          </a>
+        </div>
+        <a href="/booking" class="btn-primary mobile-cta">Book Now</a>
       </div>
     </div>
   </header>
 
   <!-- Main Product Detail -->
-  <main class="max-w-5xl mx-auto w-full px-4 py-8 flex-1">
+  <main class="max-w-6xl mx-auto w-full px-3 sm:px-6 py-4 sm:py-8 flex-1">
+    <div class="mb-3 sm:mb-4 flex items-center justify-between gap-2">
+      <a href="/shop" class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-slate-600 hover:text-[#0f766e] transition">
+        <i class="fa-solid fa-arrow-left"></i> Back to Shop
+      </a>
+    </div>
     <div id="productLoading" class="bg-white rounded-3xl border border-slate-200 p-12 text-center shadow-sm">
       <i class="fa-solid fa-spinner fa-spin text-3xl text-[#0f766e] mb-3"></i>
       <p class="text-sm font-semibold text-slate-500">Loading product details...</p>
@@ -49,8 +104,8 @@
     <div id="productDetailCard" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
       <div class="grid grid-cols-1 md:grid-cols-2">
         <!-- Full Crisp Image -->
-        <div class="bg-white border-b md:border-b-0 md:border-r border-slate-100 p-6 sm:p-10 flex items-center justify-center min-h-[340px]">
-          <img id="pdImage" src="" alt="Product Image" class="max-h-[420px] w-full object-contain">
+        <div class="bg-white border-b md:border-b-0 md:border-r border-slate-100 p-4 sm:p-8 flex items-center justify-center min-h-[220px] sm:min-h-[340px]">
+          <img id="pdImage" src="" alt="Product Image" class="max-h-[250px] sm:max-h-[380px] w-full object-contain">
         </div>
 
         <!-- Product Metadata -->
@@ -117,40 +172,40 @@
           </div>
         </div>
       </div>
-
-      <!-- Recommended Products Sliding Queue -->
-      <section id="recommendedProductsSection" class="hidden mt-10">
-        <div class="flex items-center justify-between gap-4 mb-4">
-          <div>
-            <h2 class="text-xl sm:text-2xl font-extrabold text-[#023047]">Recommended Products</h2>
-            <p class="text-xs text-slate-500 font-semibold">More essentials picked for your pet</p>
-          </div>
-          <div class="flex items-center gap-2 shrink-0">
-            <button
-              id="recSlideLeftBtn"
-              type="button"
-              aria-label="Scroll recommended products left"
-              class="w-10 h-10 rounded-full bg-white border border-slate-200 text-[#023047] hover:bg-slate-50 hover:border-[#023047]/30 shadow-sm flex items-center justify-center transition-colors"
-            >
-              <span class="text-lg font-extrabold leading-none">&lsaquo;</span>
-            </button>
-            <button
-              id="recSlideRightBtn"
-              type="button"
-              aria-label="Scroll recommended products right"
-              class="w-10 h-10 rounded-full bg-white border border-slate-200 text-[#023047] hover:bg-slate-50 hover:border-[#023047]/30 shadow-sm flex items-center justify-center transition-colors"
-            >
-              <span class="text-lg font-extrabold leading-none">&rsaquo;</span>
-            </button>
-          </div>
-        </div>
-
-        <div
-          id="recommendedProductsTrack"
-          class="flex gap-4 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-3"
-        ></div>
-      </section>
     </div>
+
+    <!-- Recommended Products Sliding Queue -->
+    <section id="recommendedProductsSection" class="hidden mt-8 sm:mt-10 w-full">
+      <div class="flex items-center justify-between gap-4 mb-4">
+        <div>
+          <h2 class="text-lg sm:text-2xl font-extrabold text-[#023047]">Recommended Products</h2>
+          <p id="recommendedSubtitle" class="text-xs text-slate-500 font-semibold">More essentials picked for your pet</p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            id="recSlideLeftBtn"
+            type="button"
+            aria-label="Scroll recommended products left"
+            class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-slate-200 text-[#023047] hover:bg-slate-50 hover:border-[#023047]/30 shadow-sm flex items-center justify-center transition-colors"
+          >
+            <span class="text-lg font-extrabold leading-none">&lsaquo;</span>
+          </button>
+          <button
+            id="recSlideRightBtn"
+            type="button"
+            aria-label="Scroll recommended products right"
+            class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-slate-200 text-[#023047] hover:bg-slate-50 hover:border-[#023047]/30 shadow-sm flex items-center justify-center transition-colors"
+          >
+            <span class="text-lg font-extrabold leading-none">&rsaquo;</span>
+          </button>
+        </div>
+      </div>
+
+      <div
+        id="recommendedProductsTrack"
+        class="flex gap-3 sm:gap-4 w-full max-w-full overflow-x-auto scroll-smooth snap-x snap-mandatory pb-3"
+      ></div>
+    </section>
   </main>
 
   <script src="product.js?v=20261202c"></script>

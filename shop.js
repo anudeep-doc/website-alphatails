@@ -1532,7 +1532,7 @@ async function handleOrderSubmit(e) {
   const delivery = computeDeliveryDetails(subtotal);
   const deliveryFeeVal = isBeyond517501 ? 0 : (delivery.fee || 0);
   const grandTotal = isBeyond517501 ? subtotal : (subtotal + deliveryFeeVal);
-  const orderRef = 'ORD-' + Math.floor(100000 + Math.random() * 900000);
+  let orderRef = 'ORD-' + Math.floor(100000 + Math.random() * 900000);
 
   // Online Payment Flow (Cashfree PG)
   let cashfreeMetadata = null;

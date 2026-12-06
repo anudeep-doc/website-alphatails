@@ -925,18 +925,31 @@ function showAdminToast(message, type = 'info', durationMs = 4500) {
     };
 }
 
-// Convert a base64 data URL into a binary Blob for multipart/form-data upload
+// Convert a data URL (base64 or URL-encoded) into a binary Blob for multipart/form-data upload
 function dataUrlToBlob(dataUrl) {
     if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:')) {
         throw new Error('Invalid data URL provided for Blob conversion.');
     }
-    const parts = dataUrl.split(',');
-    if (parts.length < 2) {
+    const commaIdx = dataUrl.indexOf(',');
+    if (commaIdx === -1) {
         throw new Error('Malformed data URL payload.');
     }
-    const mimeMatch = parts[0].match(/data:([^;]+);base64/i);
+    const header = dataUrl.slice(0, commaIdx);
+    const payload = dataUrl.slice(commaIdx + 1);
+    const mimeMatch = header.match(/^data:([^;,]+)/i);
     const mime = mimeMatch ? mimeMatch[1].toLowerCase() : 'image/jpeg';
-    const binaryStr = atob(parts[1]);
+    const isBase64 = /;base64/i.test(header);
+
+    if (!isBase64) {
+        const text = decodeURIComponent(payload);
+        return new Blob([text], { type: mime });
+    }
+
+    let cleanB64 = payload.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+    const pad = cleanB64.length % 4;
+    if (pad) cleanB64 += '='.repeat(4 - pad);
+
+    const binaryStr = atob(cleanB64);
     const len = binaryStr.length;
     const bytes = new Uint8Array(len);
     for (let i = 0; i < len; i++) {

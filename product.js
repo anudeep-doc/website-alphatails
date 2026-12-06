@@ -166,6 +166,25 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (loadingEl) loadingEl.classList.add("hidden");
     if (cardEl) cardEl.classList.remove("hidden");
 
+    const descEl = document.getElementById("pdDescription");
+    const descToggleBtn = document.getElementById("pdDescToggleBtn");
+    const specsGrid = document.getElementById("pdSpecsGrid");
+    if (descEl && descToggleBtn) {
+      const isLongDesc = descEl.scrollHeight > descEl.clientHeight + 2 || descText.length > 160;
+      if (isLongDesc) {
+        descToggleBtn.classList.remove("hidden");
+        let isExpanded = false;
+        descToggleBtn.addEventListener("click", () => {
+          isExpanded = !isExpanded;
+          descEl.classList.toggle("line-clamp-3", !isExpanded);
+          if (specsGrid) specsGrid.classList.toggle("hidden", isExpanded);
+          descToggleBtn.innerHTML = isExpanded
+            ? `<span>Read less</span><i class="fa-solid fa-chevron-up text-[10px]"></i>`
+            : `<span>Read more</span><i class="fa-solid fa-chevron-down text-[10px]"></i>`;
+        });
+      }
+    }
+
     void loadRecommendedProducts(sb, data);
   } catch (err) {
     if (loadingEl) loadingEl.classList.add("hidden");

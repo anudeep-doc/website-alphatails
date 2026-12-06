@@ -83,12 +83,7 @@
   </header>
 
   <!-- Main Product Detail -->
-  <main class="container py-4 sm:py-8 flex-1">
-    <div class="mb-3 sm:mb-4 flex items-center justify-between gap-2">
-      <a href="/shop" class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-slate-600 hover:text-[#0f766e] transition">
-        <i class="fa-solid fa-arrow-left"></i> Back to Shop
-      </a>
-    </div>
+  <main class="container py-3 sm:py-5 flex-1">
     <div id="productLoading" class="bg-white rounded-3xl border border-slate-200 p-12 text-center shadow-sm">
       <i class="fa-solid fa-spinner fa-spin text-3xl text-[#0f766e] mb-3"></i>
       <p class="text-sm font-semibold text-slate-500">Loading product details...</p>
@@ -101,7 +96,10 @@
       <a href="/shop" class="inline-block px-6 py-2.5 rounded-xl bg-[#0f766e] text-white font-bold text-sm hover:bg-[#115e59] transition">Return to Shop</a>
     </div>
 
-    <div id="productDetailCard" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+    <div id="productDetailCard" class="hidden relative bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+      <a href="/shop" id="pdBackArrowBtn" aria-label="Back to Shop" title="Back to Shop" class="absolute top-3 left-3 sm:top-4 sm:left-4 z-10 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/95 backdrop-blur border border-slate-200 shadow-sm text-[#023047] hover:bg-[#0f766e] hover:text-white hover:border-[#0f766e] flex items-center justify-center transition">
+        <i class="fa-solid fa-arrow-left text-sm"></i>
+      </a>
       <div class="grid grid-cols-1 md:grid-cols-2">
         <!-- Full Crisp Image -->
         <div class="bg-white border-b md:border-b-0 md:border-r border-slate-100 p-4 sm:p-8 flex items-center justify-center min-h-[220px] sm:min-h-[340px]">
@@ -129,11 +127,15 @@
 
             <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-4">
               <h2 class="text-xs font-extrabold uppercase tracking-wider text-[#023047] mb-1.5">Product Description</h2>
-              <p id="pdDescription" class="text-sm text-slate-700 leading-relaxed whitespace-pre-line">Loading description...</p>
+              <p id="pdDescription" class="text-sm text-slate-700 leading-relaxed whitespace-pre-line line-clamp-3">Loading description...</p>
+              <button type="button" id="pdDescToggleBtn" class="hidden mt-2 text-xs font-extrabold text-[#0f766e] hover:text-[#115e59] cursor-pointer inline-flex items-center gap-1">
+                <span>Read more</span>
+                <i class="fa-solid fa-chevron-down text-[10px]"></i>
+              </button>
             </div>
 
             <!-- Specs Grid: SKU, Weight, MFD, EXP, Pet Type, Stock -->
-            <div class="grid grid-cols-2 gap-3 pt-2">
+            <div id="pdSpecsGrid" class="grid grid-cols-2 gap-3 pt-2">
               <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
                 <span class="block text-[11px] font-bold text-slate-400 uppercase">SKU</span>
                 <span id="pdSku" class="text-sm font-extrabold text-[#023047] font-mono">-</span>

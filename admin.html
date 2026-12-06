@@ -63,6 +63,8 @@
                         Pricing</a></li>
                 <li><a href="#" data-admin-tab="orders-tab"><i class="fa-solid fa-bag-shopping"></i> Customer Orders</a>
                 </li>
+                <li><a href="#" data-admin-tab="billing-tab"><i class="fa-solid fa-file-invoice-dollar"></i> Billing &amp; Ledger</a>
+                </li>
                 <li><a href="#" data-admin-tab="refunds-tab"><i class="fa-solid fa-rotate-left"></i> Payment Refunds</a>
                 </li>
                 <li><a href="#" data-admin-tab="delivery-tab"><i class="fa-solid fa-truck-fast"></i> Delivery & KM
@@ -766,6 +768,7 @@
                                 <option value="Walk-in UPI">UPI / QR</option>
                                 <option value="Walk-in Card">Card</option>
                             </select>
+                            <input type="text" id="tempBillTxnId" placeholder="Transaction / UPI Ref (optional)" style="padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.82rem; min-width: 185px;">
                         </div>
                         <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
                             <div style="font-size: 0.95rem; font-weight: 800; color: var(--navy);">
@@ -1144,6 +1147,82 @@
                             </tbody>
                         </table>
                     </div>
+                </div>
+            </section>
+
+            <!-- TAB: UNIFIED BILLING & LEDGER (ONLINE + OFFLINE + SERVICES) -->
+            <section id="billing-tab" class="tab-section">
+                <div class="section-header" style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px;">
+                    <div>
+                        <h2>Unified Billing &amp; Payments Ledger</h2>
+                        <p>Complete view of Online Website Purchases, Offline Walk-In Counter Bills, and Grooming / Boarding / Vaccination / Consultation sessions with masked customer phones and transaction IDs.</p>
+                    </div>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button type="button" id="refreshBillingLedgerBtn" style="padding: 8px 14px; border-radius: 8px; border: 1.5px solid var(--border); background: #fff; color: var(--navy); font-size: 0.82rem; font-weight: 700; cursor: pointer;">
+                            <i class="fa-solid fa-rotate"></i> Refresh
+                        </button>
+                        <button type="button" id="exportBillingLedgerBtn" style="padding: 8px 14px; border-radius: 8px; border: none; background: var(--primary); color: #fff; font-size: 0.82rem; font-weight: 700; cursor: pointer;">
+                            <i class="fa-solid fa-file-csv"></i> Export CSV
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Billing Summary KPIs -->
+                <div class="stats-grid" style="margin-bottom: 18px;">
+                    <div class="stat-card">
+                        <h3>Total Combined Billing</h3>
+                        <p id="billTotalRevenueKpi" style="color: #0f766e;">₹0</p>
+                    </div>
+                    <div class="stat-card">
+                        <h3>Online Website Shop</h3>
+                        <p id="billOnlineShopKpi" style="color: #0369a1;">₹0</p>
+                    </div>
+                    <div class="stat-card">
+                        <h3>Offline Walk-In Counter</h3>
+                        <p id="billOfflinePosKpi" style="color: #7c3aed;">₹0</p>
+                    </div>
+                    <div class="stat-card">
+                        <h3>Grooming &amp; Clinic Services</h3>
+                        <p id="billServicesKpi" style="color: #b45309;">₹0</p>
+                    </div>
+                </div>
+
+                <!-- Filters -->
+                <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; background: #fff; border: 1px solid var(--border); padding: 12px 14px; border-radius: 12px; align-items: center;">
+                    <input type="text" id="billingSearchInput" placeholder="Search customer, last 4 phone digits, Transaction ID, product or service..."
+                        style="flex: 2; min-width: 220px; padding: 8px 12px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.85rem;">
+                    <select id="billingChannelFilter" style="flex: 1; min-width: 175px; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.84rem;">
+                        <option value="all">All Sources (Online + Offline + Services)</option>
+                        <option value="online_shop">Online Website Shop</option>
+                        <option value="offline_pos">Offline Walk-In Counter</option>
+                        <option value="services">Grooming &amp; Clinic Services</option>
+                    </select>
+                    <select id="billingStatusFilter" style="flex: 1; min-width: 135px; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.84rem;">
+                        <option value="all">All Payment Statuses</option>
+                        <option value="Paid">Paid</option>
+                        <option value="Pending">Pending</option>
+                    </select>
+                </div>
+
+                <!-- Unified Billing Table -->
+                <div class="table-container" style="overflow-x: auto;">
+                    <table style="min-width: 980px;">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Source</th>
+                                <th>Customer (Masked Phone)</th>
+                                <th>Transaction ID</th>
+                                <th>Products / Service, Type &amp; Qty</th>
+                                <th>MRP (₹)</th>
+                                <th>Price Paid (₹)</th>
+                                <th>Payment &amp; Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="billing-ledger-body">
+                            <tr><td colspan="8" style="text-align: center; padding: 24px; color: var(--text-muted);">Open this tab to load unified billing records...</td></tr>
+                        </tbody>
+                    </table>
                 </div>
             </section>
 
@@ -1708,7 +1787,7 @@
     <!-- Supabase Connection & Admin Script -->
     <script src="vendor/supabase.min.js"></script>
     <script src="auth.js?v=20261204f"></script>
-    <script src="admin.js?v=20261207c"></script>
+    <script src="admin.js?v=20261207d"></script>
 </body>
 
 </html>

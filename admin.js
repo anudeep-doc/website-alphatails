@@ -88,6 +88,9 @@ function switchTab(tabId, event) {
     if (tabId === 'coupons-tab' && typeof loadAdminCoupons === 'function') {
         loadAdminCoupons();
     }
+    if (tabId === 'billing-tab' && typeof loadAndRenderBillingLedger === 'function') {
+        loadAndRenderBillingLedger();
+    }
 }
 
 // Attach all static & delegated listeners for Admin Portal (Zero Inline Handlers for Strict CSP)
@@ -238,6 +241,17 @@ function attachAdminEventListeners() {
     if (tempSubmitBtn) {
         tempSubmitBtn.addEventListener('click', submitTempBill);
     }
+
+    // 5d. Unified Billing Ledger Listeners
+    ['billingSearchInput', 'billingChannelFilter', 'billingStatusFilter'].forEach(elId => {
+        const el = document.getElementById(elId);
+        if (!el) return;
+        el.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', () => renderBillingLedger());
+    });
+    const refreshBillingBtn = document.getElementById('refreshBillingLedgerBtn');
+    const exportBillingBtn = document.getElementById('exportBillingLedgerBtn');
+    if (refreshBillingBtn) refreshBillingBtn.addEventListener('click', () => loadAndRenderBillingLedger(true));
+    if (exportBillingBtn) exportBillingBtn.addEventListener('click', exportBillingLedgerCsv);
     if (tempBillBody) {
         tempBillBody.addEventListener('click', (e) => {
             const rmBtn = e.target.closest('[data-bill-remove]');
@@ -5067,6 +5081,7 @@ async function submitTempBill() {
     const customer_name = (document.getElementById('tempBillCustomerName')?.value || '').trim() || 'Walk-in Customer';
     const customer_phone = (document.getElementById('tempBillCustomerPhone')?.value || '').trim() || '0000000000';
     const payment_method = document.getElementById('tempBillPaymentMode')?.value || 'Walk-in Cash';
+    const transaction_id = (document.getElementById('tempBillTxnId')?.value || '').trim();
 
     if (btn) btn.disabled = true;
     if (notice) {
@@ -5084,6 +5099,7 @@ async function submitTempBill() {
                 customer_name,
                 customer_phone,
                 payment_method,
+                transaction_id,
                 items: tempBillItems.map(i => ({ id: i.id, qty: i.qty, unit_price: i.unitPrice }))
             })
         });
@@ -5100,9 +5116,15 @@ async function submitTempBill() {
             });
         }
         tempBillItems = [];
+        const txnInput = document.getElementById('tempBillTxnId');
+        if (txnInput) txnInput.value = '';
         renderTempBill();
         renderInventoryTable();
         if (typeof renderLiveShop === 'function') renderLiveShop('all');
+        if (typeof loadOrders === 'function') await loadOrders();
+        if (document.getElementById('billing-tab')?.classList.contains('active')) {
+            renderBillingLedger();
+        }
 
         if (notice) {
             notice.style.color = '#0f766e';
@@ -5118,5 +5140,261 @@ async function submitTempBill() {
     } finally {
         if (btn) btn.disabled = false;
     }
+}
+
+// ==============================================================================
+// UNIFIED BILLING & PAYMENTS LEDGER (ONLINE + OFFLINE + SERVICES)
+// ==============================================================================
+function maskPhoneNumber(phone) {
+    const raw = String(phone || '').trim();
+    const digits = raw.replace(/\D/g, '');
+    if (!digits) return 'Not Provided';
+    if (digits.length <= 4) return '****';
+    const last4 = digits.slice(-4);
+    const prefix = raw.startsWith('+91') ? '+91 ' : '';
+    return `${prefix}${'*'.repeat(Math.max(4, Math.min(8, digits.length - 4)))}${last4}`;
+}
+
+async function loadAndRenderBillingLedger(forceRefresh = false) {
+    const tbody = document.getElementById('billing-ledger-body');
+    if (forceRefresh || liveOrders.length === 0 || liveBookings.length === 0) {
+        if (tbody) {
+            tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 24px; color: var(--text-muted);">Loading online orders, walk-in bills, and clinic service records...</td></tr>`;
+        }
+        try {
+            const tasks = [];
+            if (typeof loadOrders === 'function') tasks.push(loadOrders(0));
+            if (typeof loadAllBookings === 'function') tasks.push(loadAllBookings());
+            await Promise.allSettled(tasks);
+        } catch (_) {}
+    }
+    renderBillingLedger();
+}
+
+function buildUnifiedBillingEntries() {
+    const entries = [];
+    const prodMap = new Map(liveProducts.map(p => [String(p.id), p]));
+
+    // 1. Online Shop & Offline Walk-in Counter Orders (shop_orders)
+    (Array.isArray(liveOrders) ? liveOrders : []).forEach(o => {
+        const snap = o.raw_items_snapshot && typeof o.raw_items_snapshot === 'object' ? o.raw_items_snapshot : {};
+        const itemsList = Array.isArray(o.items) ? o.items : (Array.isArray(snap.items) ? snap.items : []);
+        const pm = String(o.payment_method || '');
+        const isOffline = String(o.order_ref || '').startsWith('POS-') || pm.toLowerCase().includes('walk-in') || snap.source === 'admin_temp_billing_center';
+        const channel = isOffline ? 'offline_pos' : 'online_shop';
+        const channelLabel = isOffline ? 'Offline Walk-In' : 'Online Website';
+
+        const enrichedItems = itemsList.map(it => {
+            const prod = prodMap.get(String(it.id || ''));
+            const qty = Math.max(1, parseInt(it.qty, 10) || 1);
+            const price = Number(it.price ?? prod?.price ?? 0);
+            const mrp = Number(it.mrp ?? prod?.mrp ?? price);
+            const type = it.category || prod?.category || 'Pet Product';
+            return {
+                name: it.name || prod?.name || 'Pet Item',
+                type,
+                qty,
+                price,
+                mrp
+            };
+        });
+
+        const totalQty = enrichedItems.reduce((s, i) => s + i.qty, 0);
+        const typeSet = [...new Set(enrichedItems.map(i => i.type).filter(Boolean))];
+        const computedMrp = snap.total_mrp
+            ? Number(snap.total_mrp)
+            : (enrichedItems.length > 0 ? enrichedItems.reduce((s, i) => s + i.mrp * i.qty, 0) : Number(o.total_amount || 0));
+
+        const txnId = snap.transaction_id || o.cashfree_order_id || snap.cashfree_order_id || o.order_ref || o.id;
+        const payStatus = String(o.payment_status || (isOffline ? 'Paid' : 'Pending'));
+
+        entries.push({
+            createdAt: o.created_at || new Date().toISOString(),
+            channel,
+            channelLabel,
+            customerName: o.customer_name || 'Walk-in Customer',
+            maskedPhone: maskPhoneNumber(o.phone),
+            transactionId: String(txnId || '-'),
+            orderRef: o.order_ref || '-',
+            items: enrichedItems,
+            totalQty: totalQty || 1,
+            typesLabel: typeSet.length ? typeSet.join(', ') : 'Shop Order',
+            serviceDetailText: enrichedItems.length
+                ? enrichedItems.map(i => `${i.name} [${i.type}] × ${i.qty}`).join(' | ')
+                : `Order ${o.order_ref || ''}`,
+            mrpAmount: Math.round(computedMrp * 100) / 100,
+            paidAmount: Number(o.total_amount || 0),
+            paymentMethod: pm || (isOffline ? 'Walk-in Cash' : 'Cashfree PG'),
+            paymentStatus: payStatus,
+            couponNote: snap.coupon_code ? `Coupon ${snap.coupon_code} (-₹${Number(snap.coupon_discount || 0)})` : ''
+        });
+    });
+
+    // 2. Grooming, Boarding, Vaccination, Deworming, Diagnostics & Consultations (bookings)
+    (Array.isArray(liveBookings) ? liveBookings : []).forEach(b => {
+        const paid = Number(b.total_amount ?? b.service_price ?? 0);
+        const txnId = b.cashfree_order_id || b.id || '-';
+        const payStatus = String(b.payment_status || (b.status === 'Confirmed' ? 'Paid' : 'Pending'));
+        const serviceName = b.service_type || 'Clinic Service';
+        const svcCategory = b.service_category || (String(serviceName).toLowerCase().includes('groom') ? 'Grooming'
+            : (String(serviceName).toLowerCase().includes('board') ? 'Boarding'
+            : (String(serviceName).toLowerCase().includes('vacc') ? 'Vaccination'
+            : (String(serviceName).toLowerCase().includes('deworm') ? 'Deworming'
+            : (String(serviceName).toLowerCase().includes('consult') ? 'Consultation' : 'Clinic Session')))));
+        const apptMeta = [b.pet_name ? `Pet: ${b.pet_name}` : '', b.appointment_date || '', b.appointment_time || '']
+            .filter(Boolean)
+            .join(' · ');
+
+        entries.push({
+            createdAt: b.created_at || `${b.appointment_date || ''}T00:00:00Z`,
+            channel: 'services',
+            channelLabel: svcCategory,
+            customerName: b.owner_name || b.customer_name || 'Guest',
+            maskedPhone: maskPhoneNumber(b.phone),
+            transactionId: String(txnId),
+            orderRef: String(b.id || '-'),
+            items: [{ name: serviceName, type: svcCategory, qty: 1, price: paid, mrp: paid }],
+            totalQty: 1,
+            typesLabel: svcCategory,
+            serviceDetailText: `${serviceName}${apptMeta ? ` (${apptMeta})` : ''}`,
+            mrpAmount: paid,
+            paidAmount: paid,
+            paymentMethod: b.payment_method || (payStatus === 'Paid' ? 'Cashfree PG' : 'Clinic / Pending'),
+            paymentStatus: payStatus,
+            couponNote: ''
+        });
+    });
+
+    entries.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    return entries;
+}
+
+function getFilteredBillingEntries() {
+    const all = buildUnifiedBillingEntries();
+    const searchQ = (document.getElementById('billingSearchInput')?.value || '').trim().toLowerCase();
+    const chFilter = document.getElementById('billingChannelFilter')?.value || 'all';
+    const stFilter = document.getElementById('billingStatusFilter')?.value || 'all';
+
+    return {
+        all,
+        filtered: all.filter(row => {
+            if (chFilter !== 'all' && row.channel !== chFilter) return false;
+            if (stFilter !== 'all' && row.paymentStatus.toLowerCase() !== stFilter.toLowerCase()) return false;
+            if (searchQ) {
+                const hay = `${row.customerName} ${row.maskedPhone} ${row.transactionId} ${row.orderRef} ${row.serviceDetailText} ${row.typesLabel} ${row.paymentMethod}`.toLowerCase();
+                if (!hay.includes(searchQ)) return false;
+            }
+            return true;
+        })
+    };
+}
+
+function renderBillingLedger() {
+    const tbody = document.getElementById('billing-ledger-body');
+    if (!tbody) return;
+
+    const { all, filtered } = getFilteredBillingEntries();
+
+    const paidSum = (fn) => all.filter(fn).reduce((s, r) => s + (Number(r.paidAmount) || 0), 0);
+    const totalRev = paidSum(() => true);
+    const onlineRev = paidSum(r => r.channel === 'online_shop');
+    const offlineRev = paidSum(r => r.channel === 'offline_pos');
+    const svcRev = paidSum(r => r.channel === 'services');
+
+    const kpiMap = {
+        billTotalRevenueKpi: totalRev,
+        billOnlineShopKpi: onlineRev,
+        billOfflinePosKpi: offlineRev,
+        billServicesKpi: svcRev
+    };
+    Object.entries(kpiMap).forEach(([id, val]) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = `₹${Math.round(val).toLocaleString('en-IN')}`;
+    });
+
+    if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 24px; color: var(--text-muted);">No matching billing records found.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = filtered.map(row => {
+        const dt = row.createdAt
+            ? new Date(row.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'short', timeStyle: 'short' })
+            : '-';
+        const chBadgeStyle = row.channel === 'online_shop'
+            ? 'background:#e0f2fe;color:#0369a1;'
+            : (row.channel === 'offline_pos'
+                ? 'background:#ede9fe;color:#6d28d9;'
+                : 'background:#fef3c7;color:#92400e;');
+        const stBadgeStyle = row.paymentStatus.toLowerCase() === 'paid'
+            ? 'background:#dcfce7;color:#166534;'
+            : 'background:#f1f5f9;color:#475569;';
+
+        const itemsHtml = row.items.length > 0
+            ? row.items.map(i => `<div><strong>${escapeHtml(i.name)}</strong> <span style="font-size:0.72rem;background:#f1f5f9;color:#0f766e;padding:1px 6px;border-radius:4px;font-weight:700;">${escapeHtml(i.type)}</span> × <strong>${i.qty}</strong></div>`).join('')
+            : `<div>${escapeHtml(row.serviceDetailText)}</div>`;
+
+        return `
+            <tr style="border-bottom: 1px solid var(--border); font-size: 0.82rem;">
+                <td style="white-space: nowrap; color: var(--text-muted);">${escapeHtml(dt)}</td>
+                <td><span style="padding: 3px 8px; border-radius: 6px; font-weight: 800; font-size: 0.72rem; ${chBadgeStyle}">${escapeHtml(row.channelLabel)}</span></td>
+                <td>
+                    <strong>${escapeHtml(row.customerName)}</strong><br>
+                    <small style="font-family: monospace; color: var(--text-muted);">${escapeHtml(row.maskedPhone)}</small>
+                </td>
+                <td>
+                    <code style="font-weight: 700; color: var(--navy);">${escapeHtml(row.transactionId)}</code>
+                    ${row.orderRef && row.orderRef !== row.transactionId ? `<br><small style="color:var(--text-muted);">Ref: ${escapeHtml(row.orderRef)}</small>` : ''}
+                </td>
+                <td>
+                    ${itemsHtml}
+                    <small style="color: var(--text-muted);">Types: ${escapeHtml(row.typesLabel)} &middot; Total Qty: ${row.totalQty}</small>
+                </td>
+                <td style="color: var(--text-muted); font-weight: 700;">₹${Number(row.mrpAmount || 0).toLocaleString('en-IN')}</td>
+                <td>
+                    <strong style="color: #0f766e; font-size: 0.92rem;">₹${Number(row.paidAmount || 0).toLocaleString('en-IN')}</strong>
+                    ${row.couponNote ? `<br><small style="color:#0369a1;">${escapeHtml(row.couponNote)}</small>` : ''}
+                </td>
+                <td>
+                    <span style="padding: 3px 8px; border-radius: 6px; font-weight: 800; font-size: 0.72rem; ${stBadgeStyle}">${escapeHtml(row.paymentStatus)}</span><br>
+                    <small style="color: var(--text-muted);">${escapeHtml(row.paymentMethod)}</small>
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function exportBillingLedgerCsv() {
+    const { filtered } = getFilteredBillingEntries();
+    if (!filtered.length) {
+        showAdminToast('No billing rows to export.', 'warning');
+        return;
+    }
+    const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const headers = 'Date,Source,Customer Name,Masked Phone,Transaction ID,Products / Services,Product Types,Total Qty,MRP Amount,Price Paid,Payment Method,Payment Status\n';
+    const lines = filtered.map(r => [
+        q(r.createdAt),
+        q(r.channelLabel),
+        q(r.customerName),
+        q(r.maskedPhone),
+        q(r.transactionId),
+        q(r.serviceDetailText),
+        q(r.typesLabel),
+        r.totalQty,
+        r.mrpAmount,
+        r.paidAmount,
+        q(r.paymentMethod),
+        q(r.paymentStatus)
+    ].join(',')).join('\n');
+
+    const blob = new Blob([headers + lines], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `alphatails_billing_ledger_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
 }
 

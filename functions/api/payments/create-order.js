@@ -125,7 +125,7 @@ async function computeAuthoritativeOrderAmount(body, env, authUserId = null) {
     const uniqueIds = [...qtyById.keys()];
     const inFilter = uniqueIds.map((id) => `"${id.replace(/"/g, "")}"`).join(",");
     const prodRes = await fetch(
-      `${supabaseUrl}/rest/v1/products?id=in.(${encodeURIComponent(inFilter)})&select=id,name,price,is_active`,
+      `${supabaseUrl}/rest/v1/products?id=in.(${encodeURIComponent(inFilter)})&select=id,name,category,price,mrp,is_active`,
       { method: "GET", headers: sbHeaders }
     );
     if (!prodRes.ok) {
@@ -140,7 +140,16 @@ async function computeAuthoritativeOrderAmount(body, env, authUserId = null) {
     const productMap = new Map(
       (Array.isArray(products) ? products : [])
         .filter((p) => p.is_active !== false)
-        .map((p) => [String(p.id), { id: String(p.id), name: p.name || String(p.id), price: Number(p.price) }])
+        .map((p) => [
+          String(p.id),
+          {
+            id: String(p.id),
+            name: p.name || String(p.id),
+            category: p.category || "Pet Store",
+            mrp: Number(p.mrp || p.price),
+            price: Number(p.price)
+          }
+        ])
     );
 
     let subtotal = 0;
@@ -151,7 +160,7 @@ async function computeAuthoritativeOrderAmount(body, env, authUserId = null) {
         return { ok: false, status: 400, error: "INVALID_CART_ITEM", message: `Product ${id} is unavailable or inactive.` };
       }
       subtotal += prod.price * qty;
-      resolvedItems.push({ id: prod.id, name: prod.name, price: prod.price, qty });
+      resolvedItems.push({ id: prod.id, name: prod.name, category: prod.category, mrp: prod.mrp, price: prod.price, qty });
     }
 
     // Delivery config from clinic_settings

@@ -124,7 +124,7 @@ export async function onRequestPost(context) {
       if (!pid) continue;
 
       const getRes = await fetch(
-        `${cfg.supabaseUrl}/rest/v1/products?id=eq.${encodeURIComponent(pid)}&select=id,name,price,stock&limit=1`,
+        `${cfg.supabaseUrl}/rest/v1/products?id=eq.${encodeURIComponent(pid)}&select=id,name,category,price,mrp,stock&limit=1`,
         { headers: { apikey: cfg.serviceKey, Authorization: `Bearer ${cfg.serviceKey}` } }
       );
       if (!getRes.ok) {
@@ -148,6 +148,7 @@ export async function onRequestPost(context) {
       const unitPrice = Number.isFinite(Number(raw?.unit_price)) && Number(raw.unit_price) >= 0
         ? Number(raw.unit_price)
         : Number(prod.price || 0);
+      const unitMrp = Number(prod.mrp || unitPrice);
       const nextStock = Math.max(0, currentStock - qty);
 
       const patchRes = await fetch(
@@ -165,10 +166,19 @@ export async function onRequestPost(context) {
       if (Array.isArray(patched) && patched[0]) updatedProducts.push(patched[0]);
 
       grandTotal += unitPrice * qty;
-      billedItems.push({ id: prod.id, name: prod.name, price: unitPrice, qty });
+      billedItems.push({
+        id: prod.id,
+        name: prod.name,
+        category: prod.category || "Pet Store",
+        mrp: unitMrp,
+        price: unitPrice,
+        qty
+      });
     }
 
     const orderRef = `POS-${crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+    const manualTxnId = String(body?.transaction_id || "").trim().slice(0, 80) || orderRef;
+    const totalMrp = billedItems.reduce((sum, i) => sum + (Number(i.mrp || i.price) * i.qty), 0);
     const orderPayload = {
       order_ref: orderRef,
       customer_name: String(body?.customer_name || "Walk-in Customer").trim().slice(0, 100) || "Walk-in Customer",
@@ -184,6 +194,8 @@ export async function onRequestPost(context) {
       items: billedItems,
       raw_items_snapshot: {
         items: billedItems,
+        total_mrp: Math.round(totalMrp * 100) / 100,
+        transaction_id: manualTxnId,
         source: "admin_temp_billing_center"
       }
     };

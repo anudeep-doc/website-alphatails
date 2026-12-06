@@ -1190,18 +1190,33 @@
                 <!-- Filters -->
                 <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; background: #fff; border: 1px solid var(--border); padding: 12px 14px; border-radius: 12px; align-items: center;">
                     <input type="text" id="billingSearchInput" placeholder="Search customer, last 4 phone digits, Transaction ID, product or service..."
-                        style="flex: 2; min-width: 220px; padding: 8px 12px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.85rem;">
-                    <select id="billingChannelFilter" style="flex: 1; min-width: 175px; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.84rem;">
+                        style="flex: 2; min-width: 210px; padding: 8px 12px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.85rem;">
+                    <select id="billingChannelFilter" style="flex: 1; min-width: 165px; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.84rem;">
                         <option value="all">All Sources (Online + Offline + Services)</option>
                         <option value="online_shop">Online Website Shop</option>
                         <option value="offline_pos">Offline Walk-In Counter</option>
                         <option value="services">Grooming &amp; Clinic Services</option>
                     </select>
-                    <select id="billingStatusFilter" style="flex: 1; min-width: 135px; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.84rem;">
-                        <option value="all">All Payment Statuses</option>
+                    <select id="billingStatusFilter" style="flex: 1; min-width: 125px; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.84rem;">
+                        <option value="all">All Statuses</option>
                         <option value="Paid">Paid</option>
                         <option value="Pending">Pending</option>
                     </select>
+                    <select id="billingPeriodFilter" style="flex: 1; min-width: 170px; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.84rem; font-weight: 700;">
+                        <option value="all">All Dates</option>
+                        <option value="today">Today</option>
+                        <option value="week">This Week (7 Days)</option>
+                        <option value="month">This Month</option>
+                        <option value="quarter">Quarterly (3 Months)</option>
+                        <option value="half_yearly">Half-Yearly / Semi (6 Months)</option>
+                        <option value="yearly">Yearly (12 Months)</option>
+                        <option value="custom">Custom Date Range</option>
+                    </select>
+                    <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                        <input type="date" id="billingDateFrom" title="From Date" style="padding: 7px 8px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.82rem;">
+                        <span style="font-size: 0.78rem; color: var(--text-muted); font-weight: 700;">to</span>
+                        <input type="date" id="billingDateTo" title="To Date" style="padding: 7px 8px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.82rem;">
+                    </div>
                 </div>
 
                 <!-- Unified Billing Table -->
@@ -1787,7 +1802,7 @@
     <!-- Supabase Connection & Admin Script -->
     <script src="vendor/supabase.min.js"></script>
     <script src="auth.js?v=20261204f"></script>
-    <script src="admin.js?v=20261207e"></script>
+    <script src="admin.js?v=20261207f"></script>
 </body>
 
 </html>

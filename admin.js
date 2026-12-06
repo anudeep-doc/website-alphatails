@@ -250,6 +250,27 @@ function attachAdminEventListeners() {
         if (!el) return;
         el.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', () => renderBillingLedger());
     });
+    const periodSel = document.getElementById('billingPeriodFilter');
+    const dateFromEl = document.getElementById('billingDateFrom');
+    const dateToEl = document.getElementById('billingDateTo');
+    if (periodSel) {
+        periodSel.addEventListener('change', () => {
+            applyBillingPeriodPreset(periodSel.value);
+            renderBillingLedger();
+        });
+    }
+    if (dateFromEl) {
+        dateFromEl.addEventListener('change', () => {
+            if (periodSel && periodSel.value !== 'custom') periodSel.value = 'custom';
+            renderBillingLedger();
+        });
+    }
+    if (dateToEl) {
+        dateToEl.addEventListener('change', () => {
+            if (periodSel && periodSel.value !== 'custom') periodSel.value = 'custom';
+            renderBillingLedger();
+        });
+    }
     const refreshBillingBtn = document.getElementById('refreshBillingLedgerBtn');
     const exportBillingBtn = document.getElementById('exportBillingLedgerBtn');
     if (refreshBillingBtn) refreshBillingBtn.addEventListener('click', () => loadAndRenderBillingLedger(true));
@@ -5339,15 +5360,73 @@ function buildUnifiedBillingEntries() {
     return entries;
 }
 
+function toLocalDateStr(d) {
+    const dt = d instanceof Date ? d : new Date(d);
+    if (Number.isNaN(dt.getTime())) return '';
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const day = String(dt.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
+
+function applyBillingPeriodPreset(period) {
+    const fromEl = document.getElementById('billingDateFrom');
+    const toEl = document.getElementById('billingDateTo');
+    if (!fromEl || !toEl) return;
+
+    const now = new Date();
+    const todayStr = toLocalDateStr(now);
+    let start = null;
+
+    if (period === 'all') {
+        fromEl.value = '';
+        toEl.value = '';
+        return;
+    }
+    if (period === 'custom') return;
+
+    if (period === 'today') {
+        start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    } else if (period === 'week') {
+        start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+    } else if (period === 'month') {
+        start = new Date(now.getFullYear(), now.getMonth(), 1);
+    } else if (period === 'quarter') {
+        const qStartMonth = Math.floor(now.getMonth() / 3) * 3;
+        start = new Date(now.getFullYear(), qStartMonth, 1);
+    } else if (period === 'half_yearly') {
+        const hStartMonth = now.getMonth() < 6 ? 0 : 6;
+        start = new Date(now.getFullYear(), hStartMonth, 1);
+    } else if (period === 'yearly') {
+        start = new Date(now.getFullYear(), 0, 1);
+    }
+
+    if (start) {
+        fromEl.value = toLocalDateStr(start);
+        toEl.value = todayStr;
+    }
+}
+
 function getFilteredBillingEntries() {
     const all = buildUnifiedBillingEntries();
     const searchQ = (document.getElementById('billingSearchInput')?.value || '').trim().toLowerCase();
     const chFilter = document.getElementById('billingChannelFilter')?.value || 'all';
     const stFilter = document.getElementById('billingStatusFilter')?.value || 'all';
+    const fromStr = (document.getElementById('billingDateFrom')?.value || '').trim();
+    const toStr = (document.getElementById('billingDateTo')?.value || '').trim();
+
+    const dateFiltered = all.filter(row => {
+        if (!fromStr && !toStr) return true;
+        const rowDateStr = toLocalDateStr(row.createdAt);
+        if (!rowDateStr) return false;
+        if (fromStr && rowDateStr < fromStr) return false;
+        if (toStr && rowDateStr > toStr) return false;
+        return true;
+    });
 
     return {
-        all,
-        filtered: all.filter(row => {
+        all: dateFiltered,
+        filtered: dateFiltered.filter(row => {
             if (chFilter !== 'all' && row.channel !== chFilter) return false;
             if (stFilter !== 'all' && row.paymentStatus.toLowerCase() !== stFilter.toLowerCase()) return false;
             if (searchQ) {

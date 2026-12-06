@@ -770,21 +770,57 @@ export async function onRequestPost(context) {
           }
         };
 
-        const sbOrderRes = await fetch(`${supabaseUrl}/rest/v1/shop_orders?on_conflict=order_ref`, {
+        let sbOrderRes = await fetch(`${supabaseUrl}/rest/v1/shop_orders`, {
           method: "POST",
           headers: {
             apikey: serviceKey,
             Authorization: `Bearer ${serviceKey}`,
             "Content-Type": "application/json",
-            Prefer: "resolution=merge-duplicates,return=minimal"
+            Prefer: "return=minimal"
           },
           body: JSON.stringify(orderRow)
         });
+        let errText = "";
         if (!sbOrderRes.ok) {
-          const errText = await sbOrderRes.text().catch(() => `HTTP ${sbOrderRes.status}`);
+          errText = await sbOrderRes.text().catch(() => `HTTP ${sbOrderRes.status}`);
+          console.warn("[CREATE_ORDER/SUPABASE_RETRY]", errText);
+          const coreOrderRow = {
+            order_ref: orderRow.order_ref,
+            customer_name: orderRow.customer_name,
+            phone: orderRow.phone,
+            delivery_address: orderRow.delivery_address,
+            shipping_address: orderRow.shipping_address,
+            city: orderRow.city,
+            pincode: orderRow.pincode,
+            total_amount: orderRow.total_amount,
+            payment_method: orderRow.payment_method,
+            payment_status: orderRow.payment_status,
+            order_status: orderRow.order_status,
+            items: orderRow.items,
+            raw_items_snapshot: orderRow.raw_items_snapshot
+          };
+          sbOrderRes = await fetch(`${supabaseUrl}/rest/v1/shop_orders`, {
+            method: "POST",
+            headers: {
+              apikey: serviceKey,
+              Authorization: `Bearer ${serviceKey}`,
+              "Content-Type": "application/json",
+              Prefer: "return=minimal"
+            },
+            body: JSON.stringify(coreOrderRow)
+          });
+          if (!sbOrderRes.ok) errText = await sbOrderRes.text().catch(() => `HTTP ${sbOrderRes.status}`);
+        }
+        if (!sbOrderRes.ok) {
           console.error("[CREATE_ORDER/SUPABASE_ERR]", errText);
           return jsonResponse(
-            { ok: false, success: false, error: "ORDER_PERSIST_FAILED", message: "Unable to record order in database." },
+            {
+              ok: false,
+              success: false,
+              error: "ORDER_PERSIST_FAILED",
+              message: "Unable to record order in database.",
+              detail: String(errText || "").slice(0, 180)
+            },
             502
           );
         }

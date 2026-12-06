@@ -53,7 +53,6 @@ async function saveStoredCoupons(cfg, coupons, updatedBy = null) {
       body: JSON.stringify({
         setting_key: "shop_coupons",
         setting_value: { coupons },
-        updated_by: updatedBy,
         updated_at: new Date().toISOString()
       })
     }

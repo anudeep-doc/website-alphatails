@@ -4681,6 +4681,15 @@ async function getAdminBearerHeaders() {
     return headers;
 }
 
+async function parseAdminJsonSafe(res) {
+    const raw = await res.text();
+    try {
+        return JSON.parse(raw);
+    } catch (_) {
+        throw new Error(`Server returned non-JSON response (HTTP ${res.status})`);
+    }
+}
+
 async function loadAdminCoupons() {
     const tbody = document.getElementById('coupons-table-body');
     if (!tbody) return;
@@ -4688,7 +4697,7 @@ async function loadAdminCoupons() {
     try {
         const headers = await getAdminBearerHeaders();
         const res = await fetch('/api/coupons?all=1', { headers });
-        const data = await res.json();
+        const data = await parseAdminJsonSafe(res);
         if (!res.ok || !data.ok) throw new Error(data.message || 'Failed to load coupons');
         renderAdminCoupons(data.coupons || []);
     } catch (err) {
@@ -4803,7 +4812,7 @@ async function saveAdminCoupon(e) {
                 is_active: true
             })
         });
-        const data = await res.json();
+        const data = await parseAdminJsonSafe(res);
         if (!res.ok || !data.ok) throw new Error(data.message || 'Could not save coupon');
         if (notice) {
             notice.style.color = '#0f766e';
@@ -4828,7 +4837,7 @@ async function mutateAdminCoupon(payload) {
             headers,
             body: JSON.stringify(payload)
         });
-        const data = await res.json();
+        const data = await parseAdminJsonSafe(res);
         if (res.ok && data.ok) {
             renderAdminCoupons(data.coupons || []);
         }

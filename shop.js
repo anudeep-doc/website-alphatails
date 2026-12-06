@@ -410,6 +410,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   const querySearch = urlParams.get("q");
   if (querySearch) {
     searchQuery = querySearch.trim();
+    const searchInputEl = document.getElementById("searchInput");
+    if (searchInputEl) searchInputEl.value = searchQuery;
   }
   setupEventListeners();
   updateStoreAddressUI();
@@ -508,6 +510,7 @@ async function fetchProductsFromSupabase() {
           price: Number(item.price),
           mrp: Number(item.mrp || item.price * 1.2),
           badge: item.badge || 'Bestseller',
+          description: item.description || '',
           image: resolveStorefrontImageUrl(item.image_url),
           stock: item.stock
         }));
@@ -571,13 +574,28 @@ function renderProducts() {
   if (!grid) return;
 
   const normCat = (c) => String(c || "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
+  const qTerms = String(searchQuery || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matchesSearchFn = (product) => {
+    if (qTerms.length === 0) return true;
+    const haystack = [
+      product.name,
+      product.category,
+      product.petType,
+      product.description,
+      product.badge
+    ].map(v => String(v || "").toLowerCase()).join(" ");
+    return qTerms.every(term => haystack.includes(term));
+  };
+
   let filtered = dynamicProducts.filter(product => {
     const matchesCategory = activeCategory === "all" || normCat(product.category) === normCat(activeCategory);
-    const matchesSearch =
-      product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      product.petType.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesCategory && matchesSearch;
+    return matchesCategory && matchesSearchFn(product);
   });
+
+  // If user is searching while a category tab is active and nothing matches in that tab, search across all categories
+  if (qTerms.length > 0 && filtered.length === 0 && activeCategory !== "all") {
+    filtered = dynamicProducts.filter(matchesSearchFn);
+  }
 
   if (sortMode === "low-high") {
     filtered.sort((a, b) => a.price - b.price);

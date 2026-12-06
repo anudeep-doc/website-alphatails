@@ -1150,7 +1150,7 @@ async function handleFinalBooking(event) {
                     customer_phone: phone,
                     customer_email: email || 'guest@alphatails.in',
                     order_note: `${service} (${payInfo.mode === 'clinic_advance' ? '₹100 Clinic Advance' : 'Full Online Payment'})`,
-                    return_url: `${window.location.origin}/booking.html?order_id=${encodeURIComponent(bookingPayload.id)}&payment_status=completed`
+                    return_url: `${window.location.hostname.endsWith('.pages.dev') ? 'https://alphatails.in' : window.location.origin}/booking?order_id=${encodeURIComponent(bookingPayload.id)}&payment_status=completed`
                 })
             });
             const createData = await createRes.json().catch(() => ({}));
@@ -1160,6 +1160,9 @@ async function handleFinalBooking(event) {
             if (createData.order_id) bookingPayload.id = createData.order_id;
             if (typeof window.Cashfree !== 'function') {
                 throw new Error('Cashfree payment SDK failed to load. Please refresh and try again.');
+            }
+            if ((createData.env || createData.mode) === 'production' && window.location.hostname.endsWith('.pages.dev')) {
+                throw new Error(`Live Cashfree payments are only enabled on https://alphatails.in (preview URL ${window.location.hostname} is not whitelisted). Please open https://alphatails.in/booking.`);
             }
 
             const cashfree = window.Cashfree({

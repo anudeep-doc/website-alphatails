@@ -653,11 +653,30 @@ export async function onRequestPost(context) {
   }
 
   const customerId = `cust_${clean_phone}`;
-  const origin = new URL(request.url).origin;
-  const fallbackReturnUrl = `${origin}/checkout.html?order_id=${encodeURIComponent(
+  const reqOrigin = new URL(request.url).origin;
+  const configuredOrigin =
+    typeof env.PUBLIC_SITE_URL === "string" ? env.PUBLIC_SITE_URL.trim().replace(/\/+$/, "") : "";
+  const canonicalOrigin =
+    configuredOrigin || (reqOrigin.endsWith(".pages.dev") ? "https://alphatails.in" : reqOrigin);
+
+  const normalizeReturnUrl = (rawUrl) => {
+    if (!rawUrl) return "";
+    try {
+      const parsed = new URL(rawUrl);
+      const base = parsed.hostname.endsWith(".pages.dev") ? canonicalOrigin : parsed.origin;
+      const cleanPath = parsed.pathname.replace(/\.html$/i, "") || "/checkout";
+      parsed.searchParams.set("order_id", order_id);
+      return `${base}${cleanPath}${parsed.search}`;
+    } catch (_) {
+      return "";
+    }
+  };
+
+  const fallbackReturnUrl = `${canonicalOrigin}/checkout?order_id=${encodeURIComponent(
     order_id
   )}&payment_status=completed`;
-  const notifyUrl = `${origin}/api/payments/webhook`;
+  const resolvedReturnUrl = normalizeReturnUrl(return_url) || fallbackReturnUrl;
+  const notifyUrl = `${canonicalOrigin}/api/payments/webhook`;
 
   const orderExpiryIso = new Date(Date.now() + 30 * 60 * 1000).toISOString();
 
@@ -673,7 +692,7 @@ export async function onRequestPost(context) {
       customer_email
     },
     order_meta: {
-      return_url: return_url || fallbackReturnUrl,
+      return_url: resolvedReturnUrl,
       notify_url: notifyUrl
     },
     order_note

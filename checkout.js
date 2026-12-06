@@ -1138,6 +1138,12 @@ async function handlePlaceOrder() {
 
       // If live Cashfree SDK is present and not running purely in simulated mock mode
       if (!orderCreateData.is_mock && typeof window.Cashfree === "function") {
+        if (orderCreateData.env === "production" && window.location.hostname.endsWith(".pages.dev")) {
+          const prodUrl = `https://alphatails.in${window.location.pathname}${window.location.search}`;
+          showAlert(`Live payments only work on https://alphatails.in (preview domains like ${window.location.hostname} are blocked by Cashfree). Opening production site...`);
+          setTimeout(() => { window.location.href = prodUrl; }, 1200);
+          return;
+        }
         if (placeOrderBtnText) placeOrderBtnText.textContent = "Awaiting Cashfree Payment...";
         const cashfree = window.Cashfree({
           mode: orderCreateData.env === "production" ? "production" : "sandbox"
@@ -1563,6 +1569,38 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (typeof window.ensureSupabaseClient === "function") {
     await window.ensureSupabaseClient();
   }
+
+  // Handle redirect-mode Cashfree return (?order_id=...&payment_status=completed)
+  const retParams = new URLSearchParams(window.location.search);
+  const retOrderId = (retParams.get("order_id") || "").trim();
+  if (retOrderId && retParams.get("payment_status") === "completed") {
+    try {
+      const vRes = await fetch("/api/payments/verify-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ order_id: retOrderId })
+      });
+      const vText = await vRes.text();
+      const vData = JSON.parse(vText);
+      if (vData.success && (vData.is_paid || vData.payment_status === "Paid")) {
+        localStorage.setItem("alphatails_cart", "[]");
+        localStorage.setItem("alphatails_cart_count", "0");
+        loadDispatchLocations();
+        loadSavedCustomerLocation();
+        showOrderConfirmation({
+          order_ref: retOrderId,
+          dispatch_store: customerLocation.assignedStore?.name || "AlphaTails Main Clinic",
+          delivery_address: customerLocation.address || "Confirmed Online Order",
+          payment_method: "ONLINE",
+          delivery_fee: 0,
+          total_amount: Number(vData.amount) || 0,
+          is_beyond_517501: false
+        });
+        return;
+      }
+    } catch (_) {}
+  }
+
   await syncDeliveryConfigFromServer();
   loadDispatchLocations();
   const hasItems = loadCart();

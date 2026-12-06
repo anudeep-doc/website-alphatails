@@ -1683,6 +1683,11 @@ async function handleOrderSubmit(e) {
       cashfreeMetadata = createData;
 
       if (!createData.is_mock && typeof window.Cashfree === "function") {
+        if (createData.env === "production" && window.location.hostname.endsWith(".pages.dev")) {
+          alert(`Live payments only work on https://alphatails.in (preview domains like ${window.location.hostname} are blocked by Cashfree). Redirecting to https://alphatails.in/shop...`);
+          window.location.href = "https://alphatails.in/shop";
+          return;
+        }
         if (submitBtn) submitBtn.textContent = "Awaiting Payment...";
         const cashfree = window.Cashfree({
           mode: createData.env === "production" ? "production" : "sandbox"

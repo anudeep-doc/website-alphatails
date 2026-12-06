@@ -19,6 +19,8 @@ let liveProducts = [];
 let liveAppointments = [];
 let liveServices = [];
 let liveOrders = [];
+let rawBillingBookings = [];
+let rawBillingConsultations = [];
 let activeTargetAppointment = null;
 
 // Initialize on DOM Ready
@@ -614,6 +616,8 @@ async function loadAppointments(offset = appointmentsPageOffset) {
             supabaseClient.from('doctor_consultations').select('*').order('created_at', { ascending: false })
         ]);
         const bookingsRes = { data: bkRes?.bookings || [] };
+        rawBillingBookings = Array.isArray(bkRes?.bookings) ? bkRes.bookings : [];
+        rawBillingConsultations = Array.isArray(consultsRes?.data) ? consultsRes.data : [];
         window.__bookingsPaging = { hasMore: Boolean(bkRes?.hasMore), totalCount: bkRes?.totalCount ?? null };
 
         const list = [];
@@ -5157,23 +5161,55 @@ function maskPhoneNumber(phone) {
 
 async function loadAndRenderBillingLedger(forceRefresh = false) {
     const tbody = document.getElementById('billing-ledger-body');
-    if (forceRefresh || liveOrders.length === 0 || liveBookings.length === 0) {
-        if (tbody) {
-            tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 24px; color: var(--text-muted);">Loading online orders, walk-in bills, and clinic service records...</td></tr>`;
-        }
-        try {
-            const tasks = [];
-            if (typeof loadOrders === 'function') tasks.push(loadOrders(0));
-            if (typeof loadAllBookings === 'function') tasks.push(loadAllBookings());
-            await Promise.allSettled(tasks);
-        } catch (_) {}
+    if (tbody && (forceRefresh || (liveOrders.length === 0 && rawBillingBookings.length === 0))) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 24px; color: var(--text-muted);">Loading online orders, walk-in bills, and clinic service records...</td></tr>`;
     }
-    renderBillingLedger();
+    try {
+        const token = typeof getAdminAuthToken === 'function' ? await getAdminAuthToken() : null;
+        const sb = (typeof getSupabase === 'function' ? getSupabase() : null) || (typeof supabaseClient !== 'undefined' ? supabaseClient : null);
+
+        const [ordersJson, bookingsJson, consultsRes] = await Promise.all([
+            token
+                ? fetch('/api/orders?limit=100&offset=0', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+                    .then(r => r.json())
+                    .catch(() => ({ ok: false }))
+                : Promise.resolve({ ok: false }),
+            token
+                ? fetch('/api/bookings?limit=100&offset=0', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+                    .then(r => r.json())
+                    .catch(() => ({ ok: false }))
+                : Promise.resolve({ ok: false }),
+            sb
+                ? sb.from('doctor_consultations').select('*').order('created_at', { ascending: false }).limit(100)
+                : Promise.resolve({ data: [] })
+        ]);
+
+        if (ordersJson?.ok && Array.isArray(ordersJson.orders)) {
+            liveOrders = ordersJson.orders;
+        }
+        if (bookingsJson?.bookings && Array.isArray(bookingsJson.bookings)) {
+            rawBillingBookings = bookingsJson.bookings;
+        }
+        if (consultsRes?.data && Array.isArray(consultsRes.data)) {
+            rawBillingConsultations = consultsRes.data;
+        }
+    } catch (err) {
+        console.warn('[BILLING_LEDGER_LOAD_WARN]', err);
+    }
+
+    try {
+        renderBillingLedger();
+    } catch (renderErr) {
+        console.error('[BILLING_LEDGER_RENDER_ERR]', renderErr);
+        if (tbody) {
+            tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 24px; color: var(--danger);">Unable to render billing ledger: ${escapeHtml(renderErr.message)}</td></tr>`;
+        }
+    }
 }
 
 function buildUnifiedBillingEntries() {
     const entries = [];
-    const prodMap = new Map(liveProducts.map(p => [String(p.id), p]));
+    const prodMap = new Map((Array.isArray(liveProducts) ? liveProducts : []).map(p => [String(p.id), p]));
 
     // 1. Online Shop & Offline Walk-in Counter Orders (shop_orders)
     (Array.isArray(liveOrders) ? liveOrders : []).forEach(o => {
@@ -5230,29 +5266,34 @@ function buildUnifiedBillingEntries() {
         });
     });
 
-    // 2. Grooming, Boarding, Vaccination, Deworming, Diagnostics & Consultations (bookings)
-    (Array.isArray(liveBookings) ? liveBookings : []).forEach(b => {
+    // 2. Grooming, Boarding, Vaccination, Deworming, Diagnostics (bookings)
+    const bookingsSource = Array.isArray(rawBillingBookings) && rawBillingBookings.length > 0
+        ? rawBillingBookings
+        : (Array.isArray(liveAppointments) ? liveAppointments.filter(a => a.rawTable === 'bookings') : []);
+
+    bookingsSource.forEach(b => {
         const paid = Number(b.total_amount ?? b.service_price ?? 0);
-        const txnId = b.cashfree_order_id || b.id || '-';
+        const txnId = b.cashfree_order_id || b.booking_ref || b.ref || b.id || '-';
         const payStatus = String(b.payment_status || (b.status === 'Confirmed' ? 'Paid' : 'Pending'));
-        const serviceName = b.service_type || 'Clinic Service';
-        const svcCategory = b.service_category || (String(serviceName).toLowerCase().includes('groom') ? 'Grooming'
-            : (String(serviceName).toLowerCase().includes('board') ? 'Boarding'
-            : (String(serviceName).toLowerCase().includes('vacc') ? 'Vaccination'
-            : (String(serviceName).toLowerCase().includes('deworm') ? 'Deworming'
-            : (String(serviceName).toLowerCase().includes('consult') ? 'Consultation' : 'Clinic Session')))));
-        const apptMeta = [b.pet_name ? `Pet: ${b.pet_name}` : '', b.appointment_date || '', b.appointment_time || '']
+        const serviceName = b.service_type || b.service || 'Clinic Service';
+        const svcLower = String(serviceName).toLowerCase();
+        const svcCategory = b.service_category || (svcLower.includes('groom') ? 'Grooming'
+            : (svcLower.includes('board') ? 'Boarding'
+            : (svcLower.includes('vacc') ? 'Vaccination'
+            : (svcLower.includes('deworm') ? 'Deworming'
+            : (svcLower.includes('consult') ? 'Consultation' : 'Clinic Session')))));
+        const apptMeta = [b.pet_name || b.petName ? `Pet: ${b.pet_name || b.petName}` : '', b.appointment_date || b.date || '', b.appointment_time || b.time || '']
             .filter(Boolean)
             .join(' · ');
 
         entries.push({
-            createdAt: b.created_at || `${b.appointment_date || ''}T00:00:00Z`,
+            createdAt: b.created_at || `${b.appointment_date || b.date || ''}T00:00:00Z`,
             channel: 'services',
             channelLabel: svcCategory,
-            customerName: b.owner_name || b.customer_name || 'Guest',
+            customerName: b.owner_name || b.parentName || b.customer_name || 'Guest',
             maskedPhone: maskPhoneNumber(b.phone),
             transactionId: String(txnId),
-            orderRef: String(b.id || '-'),
+            orderRef: String(b.booking_ref || b.ref || b.id || '-'),
             items: [{ name: serviceName, type: svcCategory, qty: 1, price: paid, mrp: paid }],
             totalQty: 1,
             typesLabel: svcCategory,
@@ -5260,6 +5301,35 @@ function buildUnifiedBillingEntries() {
             mrpAmount: paid,
             paidAmount: paid,
             paymentMethod: b.payment_method || (payStatus === 'Paid' ? 'Cashfree PG' : 'Clinic / Pending'),
+            paymentStatus: payStatus,
+            couponNote: ''
+        });
+    });
+
+    // 3. Doctor Consultations
+    const consultsSource = Array.isArray(rawBillingConsultations) ? rawBillingConsultations : [];
+    consultsSource.forEach(c => {
+        const paid = Number(c.consultation_fee ?? c.fee ?? c.total_amount ?? 0);
+        const txnId = c.cashfree_order_id || c.consultation_ref || c.id || '-';
+        const payStatus = String(c.payment_status || (c.status === 'Confirmed' ? 'Paid' : 'Pending'));
+        const svcName = `${c.doctor_name || 'Vet'} (${c.consultation_mode || 'Clinic'})`;
+        const apptMeta = [c.pet_name ? `Pet: ${c.pet_name}` : '', c.preferred_date || '', c.preferred_time || ''].filter(Boolean).join(' · ');
+
+        entries.push({
+            createdAt: c.created_at || `${c.preferred_date || ''}T00:00:00Z`,
+            channel: 'services',
+            channelLabel: 'Consultation',
+            customerName: c.owner_name || 'Guest',
+            maskedPhone: maskPhoneNumber(c.phone),
+            transactionId: String(txnId),
+            orderRef: String(c.consultation_ref || c.id || '-'),
+            items: [{ name: svcName, type: 'Consultation', qty: 1, price: paid, mrp: paid }],
+            totalQty: 1,
+            typesLabel: 'Consultation',
+            serviceDetailText: `${svcName}${apptMeta ? ` (${apptMeta})` : ''}`,
+            mrpAmount: paid,
+            paidAmount: paid,
+            paymentMethod: c.payment_method || (payStatus === 'Paid' ? 'Cashfree PG' : 'Clinic / Pending'),
             paymentStatus: payStatus,
             couponNote: ''
         });

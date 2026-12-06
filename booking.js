@@ -1567,24 +1567,25 @@ const BOOKING_DRAFT_KEY = 'alphatails_booking_draft';
 
             let bookingRealtimeChannel = null;
             let bookingSlotTicker = null;
+            let bookingRealtimeDebounce = null;
+            let latestSlotLoadSeq = 0;
+
+            function scheduleSilentSlotRefresh() {
+                clearTimeout(bookingRealtimeDebounce);
+                bookingRealtimeDebounce = setTimeout(() => {
+                    const currentDate = document.getElementById('bookingDate')?.value;
+                    if (currentDate) loadAndRenderGroomingSlots(currentDate, '', { silent: true });
+                }, 300);
+            }
 
             function initBookingRealtimeSync() {
                 if (typeof supabaseClient !== 'undefined' && !bookingRealtimeChannel && typeof supabaseClient.channel === 'function') {
                     try {
                         bookingRealtimeChannel = supabaseClient
                             .channel('public-booking-slots-sync')
-                            .on('postgres_changes', { event: '*', schema: 'public', table: 'slot_blocks' }, () => {
-                                const currentDate = document.getElementById('bookingDate')?.value;
-                                if (currentDate) loadAndRenderGroomingSlots(currentDate);
-                            })
-                            .on('postgres_changes', { event: '*', schema: 'public', table: 'grooming_slots' }, () => {
-                                const currentDate = document.getElementById('bookingDate')?.value;
-                                if (currentDate) loadAndRenderGroomingSlots(currentDate);
-                            })
-                            .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => {
-                                const currentDate = document.getElementById('bookingDate')?.value;
-                                if (currentDate) loadAndRenderGroomingSlots(currentDate);
-                            })
+                            .on('postgres_changes', { event: '*', schema: 'public', table: 'slot_blocks' }, scheduleSilentSlotRefresh)
+                            .on('postgres_changes', { event: '*', schema: 'public', table: 'grooming_slots' }, scheduleSilentSlotRefresh)
+                            .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, scheduleSilentSlotRefresh)
                             .subscribe();
                     } catch (err) {
                         console.warn('Realtime slot sync notice:', err);
@@ -1594,7 +1595,7 @@ const BOOKING_DRAFT_KEY = 'alphatails_booking_draft';
                 if (!bookingSlotTicker) {
                     bookingSlotTicker = setInterval(() => {
                         const currentDate = document.getElementById('bookingDate')?.value;
-                        if (currentDate) loadAndRenderGroomingSlots(currentDate);
+                        if (currentDate) loadAndRenderGroomingSlots(currentDate, '', { silent: true });
                     }, 30000);
                 }
             }
@@ -1604,14 +1605,19 @@ const BOOKING_DRAFT_KEY = 'alphatails_booking_draft';
                 loadAndRenderGroomingSlots(dateStr);
             }
 
-            async function loadAndRenderGroomingSlots(dateStr, preSelectedTime = '') {
+            async function loadAndRenderGroomingSlots(dateStr, preSelectedTime = '', options = {}) {
                 const grid = document.getElementById('groomingSlotsGrid');
                 const indicator = document.getElementById('slotStatusIndicator');
                 const timeInput = document.getElementById('bookingTime');
+                const isSilent = Boolean(options && options.silent);
 
                 if (!grid) return;
 
+                const reqSeq = ++latestSlotLoadSeq;
+
                 if (!dateStr) {
+                    grid.dataset.renderedDate = '';
+                    grid.dataset.renderSig = '';
                     grid.innerHTML = `
             <div class="col-span-full py-4 px-4 rounded-2xl bg-slate-50 border border-slate-200 text-center text-xs text-slate-500 font-medium">
                 <i class="fa-solid fa-calendar-days mr-1.5 text-[#0f766e]"></i> Please pick an appointment date above to check available grooming slots.
@@ -1624,11 +1630,13 @@ const BOOKING_DRAFT_KEY = 'alphatails_booking_draft';
                     return;
                 }
 
-                grid.innerHTML = `
+                if (!isSilent && grid.dataset.renderedDate !== dateStr) {
+                    grid.innerHTML = `
         <div class="col-span-full py-4 px-4 rounded-2xl bg-teal-50/50 border border-teal-100 text-center text-xs text-teal-800 font-medium flex items-center justify-center gap-2">
             <i class="fa-solid fa-spinner fa-spin text-[#0f766e]"></i> Checking slot availability for ${dateStr}...
         </div>
     `;
+                }
 
                 // 1, 2, 3. Fetch live slots, admin blocks, and active bookings from /api/slots (service-role backed)
                 const activeCat = window.__activeBookingCategory || '';
@@ -1714,9 +1722,38 @@ const BOOKING_DRAFT_KEY = 'alphatails_booking_draft';
                         .map(b => normalizeSlotKey(b.time));
                 }
 
+                if (reqSeq !== latestSlotLoadSeq) return;
+
+                const isAllDayBlocked = dateBlocks.find(b => normalizeSlotKey(b.slot_time) === 'ALL');
+                const currentTimeVal = preSelectedTime || (timeInput ? timeInput.value : '');
+
+                const nextSig = JSON.stringify({
+                    dateStr,
+                    activeCat,
+                    allBlocked: Boolean(isAllDayBlocked),
+                    blockReason: isAllDayBlocked?.reason || '',
+                    currentTimeVal: normalizeSlotKey(currentTimeVal),
+                    slots: slots.map(s => {
+                        const nt = normalizeSlotKey(s.slot_time);
+                        const nl = normalizeSlotKey(s.slot_label);
+                        const passed = isSlotTimePassedIST(dateStr, s.to_time || s.slot_time);
+                        const blk = dateBlocks.find(b => {
+                            const bt = normalizeSlotKey(b.slot_time);
+                            return bt === nt || bt === nl;
+                        });
+                        const bkd = bookedTimes.includes(nt) || bookedTimes.includes(nl);
+                        return [nt, s.slot_label, passed, blk?.reason || Boolean(blk), bkd];
+                    })
+                });
+
+                if (grid.dataset.renderedDate === dateStr && grid.dataset.renderSig === nextSig) {
+                    return;
+                }
+                grid.dataset.renderedDate = dateStr;
+                grid.dataset.renderSig = nextSig;
+
                 // Render Slots Grid
                 grid.innerHTML = '';
-                const isAllDayBlocked = dateBlocks.find(b => normalizeSlotKey(b.slot_time) === 'ALL');
 
                 if (isAllDayBlocked) {
                     if (indicator) {
@@ -1737,7 +1774,7 @@ const BOOKING_DRAFT_KEY = 'alphatails_booking_draft';
 
                 let availableCount = 0;
                 let visibleCount = 0;
-                const currentTimeVal = preSelectedTime || (timeInput ? timeInput.value : '');
+                const frag = document.createDocumentFragment();
 
                 slots.forEach(slot => {
                     // Hide completed time slots on today's date (IST)
@@ -1817,7 +1854,7 @@ const BOOKING_DRAFT_KEY = 'alphatails_booking_draft';
                         }
                     }
 
-                    grid.appendChild(slotBtn);
+                    frag.appendChild(slotBtn);
                 });
 
                 if (visibleCount === 0) {
@@ -1826,6 +1863,8 @@ const BOOKING_DRAFT_KEY = 'alphatails_booking_draft';
                 <i class="fa-solid fa-clock-rotate-left mr-1.5"></i> All grooming slots for today have already passed. Please select another date.
             </div>
         `;
+                } else {
+                    grid.appendChild(frag);
                 }
 
                 if (indicator) {

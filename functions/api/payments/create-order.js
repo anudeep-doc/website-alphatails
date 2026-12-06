@@ -770,35 +770,11 @@ export async function onRequestPost(context) {
           }
         };
 
-        let sbOrderRes = await fetch(`${supabaseUrl}/rest/v1/shop_orders`, {
-          method: "POST",
-          headers: {
-            apikey: serviceKey,
-            Authorization: `Bearer ${serviceKey}`,
-            "Content-Type": "application/json",
-            Prefer: "return=minimal"
-          },
-          body: JSON.stringify(orderRow)
-        });
+        let candidateRow = { ...orderRow };
+        let sbOrderRes = null;
         let errText = "";
-        if (!sbOrderRes.ok) {
-          errText = await sbOrderRes.text().catch(() => `HTTP ${sbOrderRes.status}`);
-          console.warn("[CREATE_ORDER/SUPABASE_RETRY]", errText);
-          const coreOrderRow = {
-            order_ref: orderRow.order_ref,
-            customer_name: orderRow.customer_name,
-            phone: orderRow.phone,
-            delivery_address: orderRow.delivery_address,
-            shipping_address: orderRow.shipping_address,
-            city: orderRow.city,
-            pincode: orderRow.pincode,
-            total_amount: orderRow.total_amount,
-            payment_method: orderRow.payment_method,
-            payment_status: orderRow.payment_status,
-            order_status: orderRow.order_status,
-            items: orderRow.items,
-            raw_items_snapshot: orderRow.raw_items_snapshot
-          };
+
+        for (let attempt = 0; attempt < 6; attempt++) {
           sbOrderRes = await fetch(`${supabaseUrl}/rest/v1/shop_orders`, {
             method: "POST",
             headers: {
@@ -807,11 +783,36 @@ export async function onRequestPost(context) {
               "Content-Type": "application/json",
               Prefer: "return=minimal"
             },
-            body: JSON.stringify(coreOrderRow)
+            body: JSON.stringify(candidateRow)
           });
-          if (!sbOrderRes.ok) errText = await sbOrderRes.text().catch(() => `HTTP ${sbOrderRes.status}`);
+          if (sbOrderRes.ok) break;
+
+          errText = await sbOrderRes.text().catch(() => `HTTP ${sbOrderRes.status}`);
+          console.warn(`[CREATE_ORDER/SUPABASE_RETRY_${attempt + 1}]`, errText);
+
+          let mutated = false;
+          // Strip unknown/missing column reported by PostgREST (PGRST204) or Postgres (42703)
+          const pgrstMatch = errText.match(/Could not find the '([^']+)' column/i);
+          const pgColMatch = errText.match(/column "([^"]+)" of relation "shop_orders" does not exist/i);
+          const missingCol = pgrstMatch?.[1] || pgColMatch?.[1];
+          if (missingCol && Object.prototype.hasOwnProperty.call(candidateRow, missingCol)) {
+            delete candidateRow[missingCol];
+            mutated = true;
+          }
+          // Strip user_id if customer_profiles FK (23503) fails
+          if ((errText.includes("23503") || errText.toLowerCase().includes("foreign key")) && "user_id" in candidateRow) {
+            delete candidateRow.user_id;
+            mutated = true;
+          }
+          // Fallback order_status if check constraint (23514) rejects 'Pending Payment'
+          if ((errText.includes("23514") || errText.toLowerCase().includes("check constraint")) && candidateRow.order_status !== "Processing") {
+            candidateRow.order_status = "Processing";
+            mutated = true;
+          }
+          if (!mutated) break;
         }
-        if (!sbOrderRes.ok) {
+
+        if (!sbOrderRes || !sbOrderRes.ok) {
           console.error("[CREATE_ORDER/SUPABASE_ERR]", errText);
           return jsonResponse(
             {

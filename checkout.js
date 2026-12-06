@@ -691,15 +691,26 @@ function detectLocation() {
         localStorage.setItem("alphatails_customer_loc", JSON.stringify(customerLocation));
       } catch (e) {}
 
-      // Populate direct coordinate fields
-      const latInput = document.getElementById("coordLatitude");
-      const lonInput = document.getElementById("coordLongitude");
-      if (latInput) latInput.value = lat.toFixed(4);
-      if (lonInput) lonInput.value = lon.toFixed(4);
+      // Internally match nearest known locality & auto-fill address/pincode if empty
+      let nearestLocality = null;
+      let minLocDist = Infinity;
+      for (const loc of TIRUPATI_LOCALITIES) {
+        const d = calculateDistanceKm(lat, lon, loc.lat, loc.lon);
+        if (d < minLocDist) {
+          minLocDist = d;
+          nearestLocality = loc;
+        }
+      }
+      const addrInput = document.getElementById("customerAddress");
+      const pinInput = document.getElementById("customerPincode");
+      if (nearestLocality && minLocDist <= 15) {
+        if (addrInput && !addrInput.value.trim()) addrInput.value = `${nearestLocality.name}, Tirupati`;
+        if (pinInput && !pinInput.value.trim()) pinInput.value = nearestLocality.pincode;
+      }
 
       renderAssignedStore();
       renderBillBreakdown();
-      updateGpsStatusUI("success", `GPS verified: Nearest branch is ${nearest.name} (${nearest.distanceKm} km away)`);
+      updateGpsStatusUI("success", `Location detected: Nearest branch is ${nearest.name} (${nearest.distanceKm} km away)`);
 
       if (btn) btn.disabled = false;
       if (icon) icon.className = "fa-solid fa-crosshairs text-base";
@@ -707,7 +718,7 @@ function detectLocation() {
     },
     (err) => {
       console.warn("Geolocation error:", err);
-      updateGpsStatusUI("error", "GPS permission denied or unavailable. Please enter coordinates or address below.");
+      updateGpsStatusUI("error", "GPS permission denied or unavailable. Please enter your delivery address and pincode below.");
 
       if (btn) btn.disabled = false;
       if (icon) icon.className = "fa-solid fa-crosshairs text-base";

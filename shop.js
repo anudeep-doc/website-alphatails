@@ -1367,6 +1367,36 @@ function setupEventListeners() {
     applyModalCouponBtn.addEventListener("click", applyShopModalCoupon);
   }
 
+  const modalAddrInput = document.getElementById("cAddress");
+  const modalPinInput = document.getElementById("cPincode");
+  const syncModalAddressCoords = () => {
+    const addr = modalAddrInput ? modalAddrInput.value.trim() : "";
+    const pin = modalPinInput ? modalPinInput.value.trim() : "";
+    if (!addr && !pin) return;
+    const geo = geocodeAddressOrPincode(addr, pin);
+    if (geo) {
+      const nearest = findNearestStore(geo.lat, geo.lon);
+      customerLocation = {
+        lat: geo.lat,
+        lon: geo.lon,
+        distanceKm: nearest.distanceKm,
+        isManual: false,
+        address: addr || geo.name,
+        locality: geo.name,
+        assignedStore: nearest
+      };
+      try {
+        localStorage.setItem('alphatails_customer_loc', JSON.stringify(customerLocation));
+      } catch (_) {}
+      updateCartUI();
+      updateOrderModalLocationSummary();
+    }
+  };
+  if (modalAddrInput) modalAddrInput.addEventListener("change", syncModalAddressCoords);
+  if (modalPinInput) modalPinInput.addEventListener("input", () => {
+    if ((modalPinInput.value || "").replace(/\D/g, "").length >= 6) syncModalAddressCoords();
+  });
+
   // Backwards-compatibility for manual elements if injected by tests
   const applyManualDistanceBtnEl = document.getElementById("applyManualDistanceBtn");
   const manualDistanceInputEl = document.getElementById("manualDistanceInput");

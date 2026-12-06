@@ -126,21 +126,7 @@
         <!-- GPS Status feedback box -->
         <div id="gpsStatusBox" class="gps-status-indicator gps-status-pending">
           <i class="fa-solid fa-circle-info"></i>
-          <span id="gpsStatusMessage">Please auto-detect GPS location or enter coordinates below to compute distance and fee.</span>
-        </div>
-
-        <!-- Optional Direct Latitude & Longitude Entry -->
-        <div class="pt-2 border-t border-teal-100/60" id="directCoordinatesContainer">
-          <label class="form-field-label text-slate-600 mb-1 block">
-            <i class="fa-solid fa-compass text-teal-600"></i> Optional Direct GPS Coordinates:
-          </label>
-          <div class="flex items-center gap-2">
-            <input type="number" step="any" id="coordLatitude" class="w-1/2 px-2.5 py-1.5 text-xs border border-teal-300 rounded-lg bg-white text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-teal-500 shadow-sm" placeholder="Latitude (e.g. 13.6288)">
-            <input type="number" step="any" id="coordLongitude" class="w-1/2 px-2.5 py-1.5 text-xs border border-teal-300 rounded-lg bg-white text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-teal-500 shadow-sm" placeholder="Longitude (e.g. 79.4192)">
-            <button type="button" id="applyCoordinatesBtn" class="px-3 py-1.5 bg-teal-700 hover:bg-teal-800 text-white rounded-lg text-xs font-bold transition whitespace-nowrap shadow-sm">
-              Set GPS
-            </button>
-          </div>
+          <span id="gpsStatusMessage">Click Auto-Detect GPS or enter your delivery address &amp; pincode below to calculate delivery fee.</span>
         </div>
       </div>
 
@@ -339,6 +325,6 @@
   <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
   <script src="vendor/supabase.min.js"></script>
   <script src="auth.js?v=20261205a"></script>
-  <script src="checkout.js?v=20261206c"></script>
+  <script src="checkout.js?v=20261206d"></script>
 </body>
 </html>

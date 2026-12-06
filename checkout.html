@@ -188,10 +188,30 @@
         <span class="card-badge">INR (₹)</span>
       </div>
 
+      <div class="mb-3 pb-3 border-b border-slate-100">
+        <label for="checkoutCouponInput" class="block text-xs font-bold text-slate-600 mb-1.5">Have a Coupon Code?</label>
+        <div class="flex items-center gap-2">
+          <input type="text" id="checkoutCouponInput" placeholder="Enter coupon code" class="flex-1 px-3 py-2 text-xs font-bold uppercase border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600" />
+          <button type="button" id="applyCouponBtn" class="px-3.5 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold cursor-pointer transition">Apply</button>
+          <button type="button" id="removeCouponBtn" class="hidden px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer transition">Remove</button>
+        </div>
+        <p id="couponStatusMsg" class="hidden mt-1.5 text-xs font-semibold"></p>
+      </div>
+
       <div class="space-y-1">
         <div class="bill-row">
           <span>Items Subtotal:</span>
           <span id="billItemsSubtotal" class="bill-amount-val">₹0</span>
+        </div>
+
+        <div id="billDiscountRow" class="bill-row hidden text-emerald-700">
+          <span>Coupon Discount (<span id="billCouponCodeLabel"></span>):</span>
+          <span id="billDiscountVal" class="bill-amount-val font-bold text-emerald-700">-₹0</span>
+        </div>
+
+        <div id="billFreeSampleRow" class="bill-row hidden text-teal-700">
+          <span>Free Sample Included:</span>
+          <span id="billFreeSampleVal" class="bill-amount-val font-bold text-teal-700">-</span>
         </div>
 
         <div class="bill-row">

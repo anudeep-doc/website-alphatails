@@ -329,6 +329,15 @@
           </select>
         </div>
 
+        <div class="form-group">
+          <label for="modalCouponInput">Coupon Code (Optional)</label>
+          <div class="flex items-center gap-2">
+            <input type="text" id="modalCouponInput" placeholder="Enter coupon code" class="flex-1 uppercase font-bold" />
+            <button type="button" id="applyModalCouponBtn" class="px-3 py-2 rounded-lg bg-[#0f766e] hover:bg-[#115e59] text-white text-xs font-bold cursor-pointer transition">Apply</button>
+          </div>
+          <p id="modalCouponStatus" class="hidden mt-1 text-xs font-semibold"></p>
+        </div>
+
         <div class="order-total flex justify-between items-center py-2 border-t border-slate-100">
           <span>Final Total Payable:</span>
           <strong id="cTotal" class="text-lg text-teal-900 font-extrabold">₹0</strong>

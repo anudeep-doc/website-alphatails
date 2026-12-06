@@ -1022,10 +1022,14 @@ function applyDirectCoordinatesInShop() {
   showShopToast(`📍 Coordinates set: ${nearest.name} (${nearest.distanceKm} km away)`);
 }
 
+let modalAppliedCoupon = null;
+
 function updateOrderModalLocationSummary() {
   const subtotal = cartItems.reduce((sum, item) => sum + (Number(item.price) || 0) * (item.qty || 1), 0);
+  const couponDiscount = modalAppliedCoupon ? Math.min(subtotal, Number(modalAppliedCoupon.discount_amount) || 0) : 0;
+  const discountedSub = Math.max(0, subtotal - couponDiscount);
   const delivery = computeDeliveryDetails(subtotal);
-  const grandTotal = subtotal + (delivery.isCalculated ? delivery.fee : 0);
+  const grandTotal = discountedSub + (delivery.isCalculated ? delivery.fee : 0);
 
   const modalDistanceTag = document.getElementById("modalDistanceTag");
   if (modalDistanceTag) {
@@ -1057,7 +1061,58 @@ function updateOrderModalLocationSummary() {
   if (cTotal) {
     cTotal.textContent = delivery.isCalculated
       ? `₹${grandTotal.toLocaleString('en-IN')}`
-      : `₹${subtotal.toLocaleString('en-IN')} + Delivery`;
+      : `₹${discountedSub.toLocaleString('en-IN')} + Delivery`;
+  }
+}
+
+async function applyShopModalCoupon() {
+  const input = document.getElementById("modalCouponInput");
+  const statusEl = document.getElementById("modalCouponStatus");
+  const code = (input?.value || "").trim().toUpperCase();
+  if (!code) {
+    modalAppliedCoupon = null;
+    if (statusEl) {
+      statusEl.textContent = "Please enter a coupon code.";
+      statusEl.className = "mt-1 text-xs font-semibold text-red-600";
+    }
+    updateOrderModalLocationSummary();
+    return;
+  }
+
+  const subtotal = cartItems.reduce((sum, item) => sum + (Number(item.price) || 0) * (item.qty || 1), 0);
+  const totalQty = cartItems.reduce((sum, item) => sum + (Number(item.qty) || 1), 0);
+  try {
+    const res = await fetch(
+      `/api/coupons?validate=1&code=${encodeURIComponent(code)}&subtotal=${encodeURIComponent(subtotal)}&item_count=${encodeURIComponent(totalQty)}`
+    );
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      modalAppliedCoupon = null;
+      if (statusEl) {
+        statusEl.textContent = data.message || "Invalid coupon code.";
+        statusEl.className = "mt-1 text-xs font-semibold text-red-600";
+      }
+      updateOrderModalLocationSummary();
+      return;
+    }
+
+    modalAppliedCoupon = {
+      code: data.coupon?.code || code,
+      discount_amount: Number(data.discount_amount) || 0,
+      free_sample_name: data.free_sample_name || ""
+    };
+    if (statusEl) {
+      statusEl.textContent = modalAppliedCoupon.free_sample_name
+        ? `Applied ${modalAppliedCoupon.code}: Free sample (${modalAppliedCoupon.free_sample_name})`
+        : `Applied ${modalAppliedCoupon.code}: ₹${modalAppliedCoupon.discount_amount} off!`;
+      statusEl.className = "mt-1 text-xs font-semibold text-emerald-700";
+    }
+    updateOrderModalLocationSummary();
+  } catch (_) {
+    if (statusEl) {
+      statusEl.textContent = "Unable to validate coupon right now.";
+      statusEl.className = "mt-1 text-xs font-semibold text-red-600";
+    }
   }
 }
 
@@ -1307,6 +1362,11 @@ function setupEventListeners() {
     applyAddressBtnEl.addEventListener("click", () => applyCustomerAddressOrLocality("btn"));
   }
 
+  const applyModalCouponBtn = document.getElementById("applyModalCouponBtn");
+  if (applyModalCouponBtn) {
+    applyModalCouponBtn.addEventListener("click", applyShopModalCoupon);
+  }
+
   // Backwards-compatibility for manual elements if injected by tests
   const applyManualDistanceBtnEl = document.getElementById("applyManualDistanceBtn");
   const manualDistanceInputEl = document.getElementById("manualDistanceInput");
@@ -1529,9 +1589,11 @@ async function handleOrderSubmit(e) {
   const deliveryNotes = isBeyond517501 ? "Pincode beyond 517501 - representative will contact for delivery charges" : null;
 
   const subtotal = cartItems.reduce((sum, item) => sum + (Number(item.price) || 0) * (item.qty || 1), 0);
+  const couponDiscountVal = modalAppliedCoupon ? Math.min(subtotal, Number(modalAppliedCoupon.discount_amount) || 0) : 0;
+  const discountedSub = Math.max(0, subtotal - couponDiscountVal);
   const delivery = computeDeliveryDetails(subtotal);
   const deliveryFeeVal = isBeyond517501 ? 0 : (delivery.fee || 0);
-  const grandTotal = isBeyond517501 ? subtotal : (subtotal + deliveryFeeVal);
+  const grandTotal = isBeyond517501 ? discountedSub : (discountedSub + deliveryFeeVal);
   let orderRef = 'ORD-' + Math.floor(100000 + Math.random() * 900000);
 
   // Online Payment Flow (Cashfree PG)
@@ -1555,6 +1617,7 @@ async function handleOrderSubmit(e) {
         body: JSON.stringify({
           order_id: orderRef,
           order_amount: grandTotal,
+          coupon_code: modalAppliedCoupon ? modalAppliedCoupon.code : undefined,
           items: cartItems.map(i => ({ id: i.id, qty: i.qty || 1 })),
           distanceKm: customerLocation?.distanceKm || 0,
           pincode: cleanPin,

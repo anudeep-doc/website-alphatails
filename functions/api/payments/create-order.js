@@ -1,4 +1,5 @@
 import { getCashfreeConfig, jsonResponse } from "./_shared.js";
+import { evaluateCoupon } from "../coupons.js";
 
 function validateCreateOrderPayload(body) {
   if (!body || typeof body !== "object") {
@@ -175,7 +176,34 @@ async function computeAuthoritativeOrderAmount(body, env, authUserId = null) {
       }
     }
 
-    const total = Math.round((subtotal + deliveryFee) * 100) / 100;
+    let couponCode = typeof body.coupon_code === "string" ? body.coupon_code.trim().toUpperCase() : "";
+    let couponDiscount = 0;
+    let freeSampleName = "";
+    if (couponCode) {
+      try {
+        const cpnRes = await fetch(
+          `${supabaseUrl}/rest/v1/clinic_settings?setting_key=eq.shop_coupons&select=setting_value&limit=1`,
+          { method: "GET", headers: sbHeaders }
+        );
+        const cpnRows = cpnRes.ok ? await cpnRes.json().catch(() => []) : [];
+        const couponsList = Array.isArray(cpnRows) && Array.isArray(cpnRows[0]?.setting_value?.coupons)
+          ? cpnRows[0].setting_value.coupons
+          : [];
+        const matched = couponsList.find((c) => String(c.code || "").trim().toUpperCase() === couponCode);
+        const totalItemCount = resolvedItems.reduce((sum, item) => sum + (Number(item.qty) || 1), 0);
+        const evalRes = evaluateCoupon(matched, subtotal, totalItemCount);
+        if (!evalRes.valid) {
+          return { ok: false, status: 400, error: "COUPON_INVALID", message: evalRes.message || "Invalid coupon code." };
+        }
+        couponDiscount = evalRes.discount_amount || 0;
+        freeSampleName = evalRes.free_sample_name || "";
+      } catch (cpnErr) {
+        return { ok: false, status: 400, error: "COUPON_CHECK_FAILED", message: "Unable to verify coupon code." };
+      }
+    }
+
+    const discountedSubtotal = Math.max(0, subtotal - couponDiscount);
+    const total = Math.round((discountedSubtotal + deliveryFee) * 100) / 100;
     if (total <= 0) {
       return { ok: false, status: 400, error: "INVALID_ORDER_TOTAL", message: "Computed order total must be > 0." };
     }
@@ -183,7 +211,17 @@ async function computeAuthoritativeOrderAmount(body, env, authUserId = null) {
       ok: true,
       usedServerPricing: true,
       amount: total,
-      serverCart: { resolvedItems, subtotal, deliveryFee, distKm, cleanPin, total }
+      serverCart: {
+        resolvedItems,
+        subtotal,
+        couponCode: couponCode || null,
+        couponDiscount,
+        freeSampleName: freeSampleName || null,
+        deliveryFee,
+        distKm,
+        cleanPin,
+        total
+      }
     };
   }
 
@@ -711,6 +749,9 @@ export async function onRequestPost(context) {
           raw_items_snapshot: {
             items: pricing.serverCart.resolvedItems,
             items_subtotal: pricing.serverCart.subtotal,
+            coupon_code: pricing.serverCart.couponCode || null,
+            coupon_discount: pricing.serverCart.couponDiscount || 0,
+            free_sample_name: pricing.serverCart.freeSampleName || null,
             delivery_distance_km: pricing.serverCart.distKm,
             delivery_fee: pricing.serverCart.deliveryFee,
             delivery_notes: deliveryNotes,

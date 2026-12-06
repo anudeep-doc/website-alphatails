@@ -496,6 +496,8 @@ function renderAssignedStore() {
 }
 
 // Render Bill Breakdown and Bottom Sticky Bar
+let appliedCoupon = null;
+
 function renderBillBreakdown() {
   const itemsSubtotalEl = document.getElementById("billItemsSubtotal");
   const deliveryFeeEl = document.getElementById("billDeliveryFee");
@@ -539,21 +541,47 @@ function renderBillBreakdown() {
     return;
   }
 
+  const couponDiscount = appliedCoupon ? Math.min(itemsSubtotal, Number(appliedCoupon.discount_amount) || 0) : 0;
+  const discountedSubtotal = Math.max(0, itemsSubtotal - couponDiscount);
+  const discountRow = document.getElementById("billDiscountRow");
+  const discountVal = document.getElementById("billDiscountVal");
+  const couponCodeLabel = document.getElementById("billCouponCodeLabel");
+  const sampleRow = document.getElementById("billFreeSampleRow");
+  const sampleVal = document.getElementById("billFreeSampleVal");
+
+  if (discountRow && discountVal) {
+    if (couponDiscount > 0 && appliedCoupon) {
+      discountRow.classList.remove("hidden");
+      if (couponCodeLabel) couponCodeLabel.textContent = appliedCoupon.code;
+      discountVal.textContent = `-₹${couponDiscount}`;
+    } else {
+      discountRow.classList.add("hidden");
+    }
+  }
+  if (sampleRow && sampleVal) {
+    if (appliedCoupon && appliedCoupon.free_sample_name) {
+      sampleRow.classList.remove("hidden");
+      sampleVal.textContent = `🎁 ${appliedCoupon.free_sample_name}`;
+    } else {
+      sampleRow.classList.add("hidden");
+    }
+  }
+
   // Location has been detected!
   if (isBeyond517501) {
     deliveryFee = 0;
-    grandTotal = itemsSubtotal;
+    grandTotal = discountedSubtotal;
 
     if (deliveryFeeEl) {
       deliveryFeeEl.textContent = "Representative will contact you for delivery charges";
       deliveryFeeEl.className = "bill-amount-val text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-0.5 text-xs font-semibold";
     }
     if (totalAmountEl) {
-      totalAmountEl.textContent = `₹${itemsSubtotal} (Representative will contact for delivery charges)`;
+      totalAmountEl.textContent = `₹${discountedSubtotal} (Representative will contact for delivery charges)`;
       totalAmountEl.className = "bill-amount-val text-teal-900 font-extrabold text-xs sm:text-sm";
     }
     if (stickyGrandTotalEl) {
-      stickyGrandTotalEl.textContent = `₹${itemsSubtotal}`;
+      stickyGrandTotalEl.textContent = `₹${discountedSubtotal}`;
       stickyGrandTotalEl.className = "sticky-price-val text-teal-900 font-bold";
     }
     if (placeOrderBtn) {
@@ -569,7 +597,7 @@ function renderBillBreakdown() {
     const delivery = computeDelivery();
     const fee = delivery.fee !== null ? delivery.fee : Math.max(40, Math.round((customerLocation.distanceKm || 0) * 15));
     deliveryFee = fee;
-    grandTotal = itemsSubtotal + fee;
+    grandTotal = discountedSubtotal + fee;
 
     if (deliveryFeeEl) {
       deliveryFeeEl.textContent = fee === 0 ? "FREE" : `₹${fee}`;
@@ -1037,7 +1065,9 @@ async function handlePlaceOrder() {
 
   const delivery = computeDelivery();
   const deliveryFeeVal = isBeyond517501 ? 0 : (delivery.fee !== null ? delivery.fee : Math.max(40, Math.round(distKm * 15)));
-  const finalGrandTotal = isBeyond517501 ? itemsSubtotal : (itemsSubtotal + deliveryFeeVal);
+  const couponDiscountVal = appliedCoupon ? Math.min(itemsSubtotal, Number(appliedCoupon.discount_amount) || 0) : 0;
+  const discountedSub = Math.max(0, itemsSubtotal - couponDiscountVal);
+  const finalGrandTotal = isBeyond517501 ? discountedSub : (discountedSub + deliveryFeeVal);
   const deliveryNotes = isBeyond517501 ? "Pincode beyond 517501 - representative will contact for delivery charges" : null;
 
   // 1. ONLINE PAYMENT HANDLING (Cashfree Payment Gateway)
@@ -1061,6 +1091,7 @@ async function handlePlaceOrder() {
         body: JSON.stringify({
           order_id: orderRef,
           order_amount: finalGrandTotal,
+          coupon_code: appliedCoupon ? appliedCoupon.code : undefined,
           items: cartItems.map(i => ({ id: i.id, qty: i.qty || 1 })),
           distanceKm: customerLocation?.distanceKm || 0,
           pincode: getNormalizedPincode(),
@@ -1434,7 +1465,74 @@ function setupEventListeners() {
     placeOrderBtn.addEventListener("click", handlePlaceOrder);
   }
 
+  const applyCouponBtn = document.getElementById("applyCouponBtn");
+  const removeCouponBtn = document.getElementById("removeCouponBtn");
+  if (applyCouponBtn) applyCouponBtn.addEventListener("click", applyCheckoutCoupon);
+  if (removeCouponBtn) removeCouponBtn.addEventListener("click", removeCheckoutCoupon);
+
   setupPaymentOptionListeners();
+}
+
+async function applyCheckoutCoupon() {
+  const input = document.getElementById("checkoutCouponInput");
+  const msgEl = document.getElementById("couponStatusMsg");
+  const removeBtn = document.getElementById("removeCouponBtn");
+  const code = (input?.value || "").trim().toUpperCase();
+  if (!code) {
+    if (msgEl) {
+      msgEl.textContent = "Please enter a coupon code.";
+      msgEl.className = "mt-1.5 text-xs font-semibold text-red-600";
+    }
+    return;
+  }
+
+  const totalQty = cartItems.reduce((sum, i) => sum + (Number(i.qty) || 1), 0);
+  try {
+    const res = await fetch(
+      `/api/coupons?validate=1&code=${encodeURIComponent(code)}&subtotal=${encodeURIComponent(itemsSubtotal)}&item_count=${encodeURIComponent(totalQty)}`
+    );
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      appliedCoupon = null;
+      if (msgEl) {
+        msgEl.textContent = data.message || "Invalid coupon code.";
+        msgEl.className = "mt-1.5 text-xs font-semibold text-red-600";
+      }
+      if (removeBtn) removeBtn.classList.add("hidden");
+      renderBillBreakdown();
+      return;
+    }
+
+    appliedCoupon = {
+      code: data.coupon?.code || code,
+      discount_amount: Number(data.discount_amount) || 0,
+      free_sample_name: data.free_sample_name || ""
+    };
+    if (msgEl) {
+      msgEl.textContent = appliedCoupon.free_sample_name
+        ? `Coupon ${appliedCoupon.code} applied: Free sample (${appliedCoupon.free_sample_name}) included!`
+        : `Coupon ${appliedCoupon.code} applied: ₹${appliedCoupon.discount_amount} off!`;
+      msgEl.className = "mt-1.5 text-xs font-semibold text-emerald-700";
+    }
+    if (removeBtn) removeBtn.classList.remove("hidden");
+    renderBillBreakdown();
+  } catch (_) {
+    if (msgEl) {
+      msgEl.textContent = "Unable to validate coupon right now.";
+      msgEl.className = "mt-1.5 text-xs font-semibold text-red-600";
+    }
+  }
+}
+
+function removeCheckoutCoupon() {
+  appliedCoupon = null;
+  const input = document.getElementById("checkoutCouponInput");
+  const msgEl = document.getElementById("couponStatusMsg");
+  const removeBtn = document.getElementById("removeCouponBtn");
+  if (input) input.value = "";
+  if (msgEl) msgEl.className = "hidden mt-1.5 text-xs font-semibold";
+  if (removeBtn) removeBtn.classList.add("hidden");
+  renderBillBreakdown();
 }
 
 // Initialize on DOM Ready

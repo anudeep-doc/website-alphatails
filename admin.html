@@ -67,6 +67,7 @@
                 </li>
                 <li><a href="#" data-admin-tab="delivery-tab"><i class="fa-solid fa-truck-fast"></i> Delivery & KM
                         Pricing</a></li>
+                <li><a href="#" data-admin-tab="coupons-tab"><i class="fa-solid fa-ticket"></i> Coupon Codes</a></li>
                 <li><a href="#" data-admin-tab="shop-tab"><i class="fa-solid fa-store"></i> Live Shop Preview</a></li>
                 <li><a href="#" data-admin-tab="logs-tab"><i class="fa-solid fa-bug"></i> System Logs</a></li>
                 <li style="margin-top: 12px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 12px;"><a
@@ -1027,6 +1028,102 @@
                                 <!-- Dynamically rendered via renderDispatchLocations() in admin.js -->
                             </tbody>
                         </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB: COUPON CODES & PROMOTIONS -->
+            <section id="coupons-tab" class="tab-section">
+                <div class="section-header">
+                    <h2>Coupon Codes &amp; Store Offers</h2>
+                    <p>Create discount codes (% off, flat ₹ off, or free sample) with optional minimum price or item count conditions.</p>
+                </div>
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; margin-top: 16px;">
+                    <div class="form-card" style="padding: 24px; border-radius: 16px; border: 1px solid var(--border); background: #ffffff;">
+                        <h3 style="font-size: 1.05rem; font-weight: 800; color: var(--navy); margin-bottom: 14px; display: flex; align-items: center; gap: 8px;">
+                            <i class="fa-solid fa-plus-circle" style="color: var(--primary);"></i> Create / Update Coupon
+                        </h3>
+                        <form id="coupon-admin-form">
+                            <div style="margin-bottom: 12px;">
+                                <label style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--navy); margin-bottom: 4px;">Coupon Code *</label>
+                                <input type="text" id="cpnCode" placeholder="e.g. PAW10 or FREETREAT" maxlength="24" required
+                                    style="width: 100%; padding: 10px 12px; font-size: 0.92rem; border: 1.5px solid var(--border); border-radius: 8px; text-transform: uppercase; font-weight: 700;">
+                            </div>
+
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
+                                <div>
+                                    <label style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--navy); margin-bottom: 4px;">Reward Type *</label>
+                                    <select id="cpnDiscountType" style="width: 100%; padding: 10px 12px; font-size: 0.9rem; border: 1.5px solid var(--border); border-radius: 8px;">
+                                        <option value="percent">Percentage Discount (%)</option>
+                                        <option value="flat">Flat Discount (₹)</option>
+                                        <option value="free_sample">Free Sample Item</option>
+                                    </select>
+                                </div>
+                                <div id="cpnDiscountValWrap">
+                                    <label style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--navy); margin-bottom: 4px;">Discount Value</label>
+                                    <input type="number" id="cpnDiscountValue" min="1" step="1" placeholder="10"
+                                        style="width: 100%; padding: 10px 12px; font-size: 0.92rem; border: 1.5px solid var(--border); border-radius: 8px;">
+                                </div>
+                            </div>
+
+                            <div id="cpnFreeSampleWrap" style="display: none; margin-bottom: 12px;">
+                                <label style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--navy); margin-bottom: 4px;">Free Sample Description *</label>
+                                <input type="text" id="cpnFreeSampleName" placeholder="e.g. Free Dog Treat Sample Pack" maxlength="120"
+                                    style="width: 100%; padding: 10px 12px; font-size: 0.92rem; border: 1.5px solid var(--border); border-radius: 8px;">
+                            </div>
+
+                            <div style="margin-bottom: 12px;">
+                                <label style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--navy); margin-bottom: 4px;">Condition Rule</label>
+                                <select id="cpnConditionType" style="width: 100%; padding: 10px 12px; font-size: 0.9rem; border: 1.5px solid var(--border); border-radius: 8px;">
+                                    <option value="none">No Condition (Applies to all orders)</option>
+                                    <option value="price">Based on Minimum Order Price (₹)</option>
+                                    <option value="items">Based on Minimum Item Number</option>
+                                    <option value="both">Both Minimum Price &amp; Item Number</option>
+                                </select>
+                            </div>
+
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px;">
+                                <div id="cpnMinPriceWrap" style="display: none;">
+                                    <label style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--navy); margin-bottom: 4px;">Min Order Price (₹)</label>
+                                    <input type="number" id="cpnMinPrice" min="0" step="10" value="500"
+                                        style="width: 100%; padding: 10px 12px; font-size: 0.92rem; border: 1.5px solid var(--border); border-radius: 8px;">
+                                </div>
+                                <div id="cpnMinItemsWrap" style="display: none;">
+                                    <label style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--navy); margin-bottom: 4px;">Min Item Number</label>
+                                    <input type="number" id="cpnMinItems" min="1" step="1" value="2"
+                                        style="width: 100%; padding: 10px 12px; font-size: 0.92rem; border: 1.5px solid var(--border); border-radius: 8px;">
+                                </div>
+                            </div>
+
+                            <button type="submit" id="saveCouponBtn"
+                                style="width: 100%; background: var(--primary); color: #ffffff; padding: 11px 16px; border-radius: 10px; border: none; font-size: 0.92rem; font-weight: 800; cursor: pointer;">
+                                <i class="fa-solid fa-floppy-disk"></i> Save Coupon Code
+                            </button>
+                            <div id="couponAdminNotice" style="margin-top: 10px; font-size: 0.82rem; font-weight: 700; text-align: center;"></div>
+                        </form>
+                    </div>
+
+                    <div class="form-card" style="padding: 24px; border-radius: 16px; border: 1px solid var(--border); background: #ffffff;">
+                        <h3 style="font-size: 1.05rem; font-weight: 800; color: var(--navy); margin-bottom: 14px; display: flex; align-items: center; gap: 8px;">
+                            <i class="fa-solid fa-tags" style="color: var(--primary);"></i> Active &amp; Saved Coupons
+                        </h3>
+                        <div style="overflow-x: auto;">
+                            <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+                                <thead>
+                                    <tr style="border-bottom: 2px solid var(--border); text-align: left; color: var(--text-muted); font-size: 0.75rem; text-transform: uppercase;">
+                                        <th style="padding: 8px 6px;">Code</th>
+                                        <th style="padding: 8px 6px;">Reward</th>
+                                        <th style="padding: 8px 6px;">Condition</th>
+                                        <th style="padding: 8px 6px;">Status</th>
+                                        <th style="padding: 8px 6px; text-align: right;">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="coupons-table-body">
+                                    <tr><td colspan="5" style="padding: 18px; text-align: center; color: var(--text-muted);">Open tab to load coupons...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
             </section>

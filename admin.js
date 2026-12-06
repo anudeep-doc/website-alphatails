@@ -85,6 +85,9 @@ function switchTab(tabId, event) {
     if (tabId === 'refunds-tab' && typeof loadRefundHistory === 'function') {
         loadRefundHistory();
     }
+    if (tabId === 'coupons-tab' && typeof loadAdminCoupons === 'function') {
+        loadAdminCoupons();
+    }
 }
 
 // Attach all static & delegated listeners for Admin Portal (Zero Inline Handlers for Strict CSP)
@@ -127,6 +130,29 @@ function attachAdminEventListeners() {
     if (cancelRefundModalBtn) cancelRefundModalBtn.addEventListener('click', closeRefundConfirmModal);
     if (refreshRefundsBtn) refreshRefundsBtn.addEventListener('click', loadRefundHistory);
     syncRefundChannelFields();
+
+    // Coupon Codes Admin Section
+    const cpnDiscountType = document.getElementById('cpnDiscountType');
+    const cpnConditionType = document.getElementById('cpnConditionType');
+    const cpnForm = document.getElementById('coupon-admin-form');
+    const cpnTableBody = document.getElementById('coupons-table-body');
+    if (cpnDiscountType) cpnDiscountType.addEventListener('change', syncCouponFormFields);
+    if (cpnConditionType) cpnConditionType.addEventListener('change', syncCouponFormFields);
+    if (cpnForm) cpnForm.addEventListener('submit', saveAdminCoupon);
+    if (cpnTableBody) {
+        cpnTableBody.addEventListener('click', (e) => {
+            const toggleBtn = e.target.closest('[data-coupon-toggle]');
+            if (toggleBtn) {
+                mutateAdminCoupon({ action: 'toggle', id: toggleBtn.getAttribute('data-coupon-toggle') });
+                return;
+            }
+            const delBtn = e.target.closest('[data-coupon-delete]');
+            if (delBtn) {
+                mutateAdminCoupon({ action: 'delete', id: delBtn.getAttribute('data-coupon-delete') });
+            }
+        });
+    }
+    syncCouponFormFields();
 
     // 2. Admin Logout
     const adminLogoutBtn = document.getElementById('adminLogoutBtn');
@@ -4559,5 +4585,162 @@ async function loadRefundHistory() {
     } catch (err) {
         tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--danger); padding: 20px;">Could not load refunds: ${escapeHtml(err.message)}</td></tr>`;
     }
+}
+
+function syncCouponFormFields() {
+    const typeEl = document.getElementById('cpnDiscountType');
+    const condEl = document.getElementById('cpnConditionType');
+    const valWrap = document.getElementById('cpnDiscountValWrap');
+    const sampleWrap = document.getElementById('cpnFreeSampleWrap');
+    const minPriceWrap = document.getElementById('cpnMinPriceWrap');
+    const minItemsWrap = document.getElementById('cpnMinItemsWrap');
+
+    const dtype = typeEl ? typeEl.value : 'percent';
+    if (valWrap) valWrap.style.display = dtype === 'free_sample' ? 'none' : 'block';
+    if (sampleWrap) sampleWrap.style.display = dtype === 'free_sample' ? 'block' : 'none';
+
+    const ctype = condEl ? condEl.value : 'none';
+    if (minPriceWrap) minPriceWrap.style.display = (ctype === 'price' || ctype === 'both') ? 'block' : 'none';
+    if (minItemsWrap) minItemsWrap.style.display = (ctype === 'items' || ctype === 'both') ? 'block' : 'none';
+}
+
+async function getAdminBearerHeaders() {
+    const headers = { 'Content-Type': 'application/json' };
+    const sb = (typeof getSupabase === 'function' ? getSupabase() : null) || window.supabaseClient;
+    if (sb?.auth) {
+        const { data } = await sb.auth.getSession().catch(() => ({ data: null }));
+        if (data?.session?.access_token) {
+            headers['Authorization'] = `Bearer ${data.session.access_token}`;
+        }
+    }
+    return headers;
+}
+
+async function loadAdminCoupons() {
+    const tbody = document.getElementById('coupons-table-body');
+    if (!tbody) return;
+    tbody.innerHTML = `<tr><td colspan="5" style="padding: 18px; text-align: center; color: var(--text-muted);">Loading coupons...</td></tr>`;
+    try {
+        const headers = await getAdminBearerHeaders();
+        const res = await fetch('/api/coupons?all=1', { headers });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.message || 'Failed to load coupons');
+        renderAdminCoupons(data.coupons || []);
+    } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="5" style="padding: 18px; text-align: center; color: var(--danger);">${escapeHtml(err.message)}</td></tr>`;
+    }
+}
+
+function renderAdminCoupons(coupons) {
+    const tbody = document.getElementById('coupons-table-body');
+    if (!tbody) return;
+    if (!Array.isArray(coupons) || coupons.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" style="padding: 20px; text-align: center; color: var(--text-muted);">No coupon codes created yet.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = coupons.map((c) => {
+        const reward = c.discount_type === 'free_sample'
+            ? `🎁 Free Sample: ${escapeHtml(c.free_sample_name || 'Free Sample')}`
+            : c.discount_type === 'flat'
+                ? `₹${Number(c.discount_value || 0).toLocaleString('en-IN')} OFF`
+                : `${Number(c.discount_value || 0)}% OFF`;
+
+        const condParts = [];
+        if ((c.condition_type === 'price' || c.condition_type === 'both') && Number(c.min_order_amount) > 0) {
+            condParts.push(`Min ₹${Number(c.min_order_amount).toLocaleString('en-IN')}`);
+        }
+        if ((c.condition_type === 'items' || c.condition_type === 'both') && Number(c.min_item_count) > 0) {
+            condParts.push(`Min ${Number(c.min_item_count)} items`);
+        }
+        const condText = condParts.length > 0 ? condParts.join(' & ') : 'All orders';
+        const active = c.is_active !== false;
+
+        return `
+            <tr style="border-bottom: 1px solid var(--border);">
+                <td style="padding: 10px 6px; font-family: monospace; font-weight: 800; color: var(--navy);">${escapeHtml(c.code)}</td>
+                <td style="padding: 10px 6px; font-weight: 700; color: #0f766e;">${reward}</td>
+                <td style="padding: 10px 6px; color: var(--text-muted);">${escapeHtml(condText)}</td>
+                <td style="padding: 10px 6px;">
+                    <span style="padding: 3px 8px; border-radius: 6px; font-size: 0.72rem; font-weight: 800; ${active ? 'background:#dcfce7;color:#166534;' : 'background:#f1f5f9;color:#64748b;'}">
+                        ${active ? 'Active' : 'Paused'}
+                    </span>
+                </td>
+                <td style="padding: 10px 6px; text-align: right; white-space: nowrap;">
+                    <button type="button" data-coupon-toggle="${escapeHtml(c.id)}" style="padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border); background: #fff; font-size: 0.75rem; font-weight: 700; cursor: pointer; margin-right: 4px;">
+                        ${active ? 'Pause' : 'Enable'}
+                    </button>
+                    <button type="button" data-coupon-delete="${escapeHtml(c.id)}" style="padding: 4px 8px; border-radius: 6px; border: 1px solid #fecaca; background: #fee2e2; color: #dc2626; font-size: 0.75rem; font-weight: 700; cursor: pointer;">
+                        Delete
+                    </button>
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+async function saveAdminCoupon(e) {
+    e.preventDefault();
+    const notice = document.getElementById('couponAdminNotice');
+    const code = (document.getElementById('cpnCode')?.value || '').trim().toUpperCase();
+    const discount_type = document.getElementById('cpnDiscountType')?.value || 'percent';
+    const discount_value = Number(document.getElementById('cpnDiscountValue')?.value || 0);
+    const free_sample_name = (document.getElementById('cpnFreeSampleName')?.value || '').trim();
+    const condition_type = document.getElementById('cpnConditionType')?.value || 'none';
+    const min_order_amount = Number(document.getElementById('cpnMinPrice')?.value || 0);
+    const min_item_count = Number(document.getElementById('cpnMinItems')?.value || 0);
+
+    if (notice) {
+        notice.style.color = '#64748b';
+        notice.textContent = 'Saving coupon...';
+    }
+
+    try {
+        const headers = await getAdminBearerHeaders();
+        const res = await fetch('/api/coupons', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+                action: 'upsert',
+                code,
+                discount_type,
+                discount_value,
+                free_sample_name,
+                condition_type,
+                min_order_amount,
+                min_item_count,
+                is_active: true
+            })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.message || 'Could not save coupon');
+        if (notice) {
+            notice.style.color = '#0f766e';
+            notice.textContent = `Coupon ${code} saved!`;
+        }
+        document.getElementById('coupon-admin-form')?.reset();
+        syncCouponFormFields();
+        renderAdminCoupons(data.coupons || []);
+    } catch (err) {
+        if (notice) {
+            notice.style.color = '#dc2626';
+            notice.textContent = err.message;
+        }
+    }
+}
+
+async function mutateAdminCoupon(payload) {
+    try {
+        const headers = await getAdminBearerHeaders();
+        const res = await fetch('/api/coupons', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+            renderAdminCoupons(data.coupons || []);
+        }
+    } catch (_) {}
 }
 

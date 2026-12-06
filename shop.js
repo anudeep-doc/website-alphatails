@@ -400,6 +400,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   const queryCategory = (urlParams.get("category") || "").trim().toLowerCase();
   if (pathSlug || queryCategory) {
     activeCategory = pathSlug || queryCategory;
+    const normInit = (c) => String(c || "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
+    const targetNorm = normInit(activeCategory);
+    document.querySelectorAll(".filter-btn").forEach(b => {
+      const match = normInit(b.getAttribute("data-cat")) === targetNorm;
+      b.classList.toggle("active", match);
+    });
   }
   const querySearch = urlParams.get("q");
   if (querySearch) {
@@ -564,7 +570,7 @@ async function fetchProductsFromSupabase() {
 function renderProducts() {
   if (!grid) return;
 
-  const normCat = (c) => String(c || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const normCat = (c) => String(c || "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
   let filtered = dynamicProducts.filter(product => {
     const matchesCategory = activeCategory === "all" || normCat(product.category) === normCat(activeCategory);
     const matchesSearch =

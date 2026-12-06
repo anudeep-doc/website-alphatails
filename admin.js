@@ -1681,9 +1681,11 @@ function renderLiveShop(filterCategory) {
     if (!shopGrid) return;
 
     shopGrid.innerHTML = '';
+    const normCat = (c) => String(c || '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]/g, '');
+    const targetNorm = normCat(filterCategory);
     const items = filterCategory === 'all'
         ? liveProducts
-        : liveProducts.filter(i => (i.category || '').toLowerCase() === filterCategory.toLowerCase());
+        : liveProducts.filter(i => normCat(i.category) === targetNorm);
 
     if (items.length === 0) {
         shopGrid.innerHTML = `<p style="grid-column: 1/-1; text-align: center; color: var(--text-muted); padding: 40px;">No products found in this category.</p>`;

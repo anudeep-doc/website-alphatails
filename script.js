@@ -165,9 +165,11 @@ function renderHomeProducts(filterCat = 'all') {
   const grid = document.getElementById('productGrid');
   if (!grid) return;
 
+  const normCat = (c) => String(c || '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]/g, '');
+  const targetNorm = normCat(filterCat);
   const filtered = filterCat === 'all'
     ? homeProducts
-    : homeProducts.filter(item => item.category === filterCat);
+    : homeProducts.filter(item => normCat(item.category) === targetNorm);
 
   grid.innerHTML = filtered.map(product => {
     const safeName = escapeHtml(product.name);

@@ -1084,7 +1084,9 @@ async function applyShopModalCoupon() {
     const res = await fetch(
       `/api/coupons?validate=1&code=${encodeURIComponent(code)}&subtotal=${encodeURIComponent(subtotal)}&item_count=${encodeURIComponent(totalQty)}`
     );
-    const data = await res.json();
+    const rawCouponText = await res.text();
+    let data = {};
+    try { data = JSON.parse(rawCouponText); } catch (_) { data = { ok: false, message: "Invalid server response." }; }
     if (!res.ok || !data.ok) {
       modalAppliedCoupon = null;
       if (statusEl) {
@@ -1112,6 +1114,44 @@ async function applyShopModalCoupon() {
       statusEl.textContent = "Unable to validate coupon right now.";
       statusEl.className = "mt-1 text-xs font-semibold text-red-600";
     }
+  }
+}
+
+async function loadShopModalAvailableCoupons() {
+  const listEl = document.getElementById("modalAvailableCouponsList");
+  const toggleBtn = document.getElementById("toggleModalCouponsBtn");
+  if (!listEl) return;
+  try {
+    const res = await fetch("/api/coupons");
+    const raw = await res.text();
+    const data = JSON.parse(raw);
+    const coupons = Array.isArray(data?.coupons) ? data.coupons : [];
+    if (coupons.length === 0) {
+      if (toggleBtn) toggleBtn.classList.add("hidden");
+      return;
+    }
+    listEl.innerHTML = coupons
+      .map((c) => {
+        const reward =
+          c.discount_type === "free_sample"
+            ? `Free ${c.free_sample_name || "Sample"}`
+            : c.discount_type === "flat"
+              ? `₹${Number(c.discount_value || 0)} OFF`
+              : `${Number(c.discount_value || 0)}% OFF`;
+        const safeCode = escapeHtml(c.code || "");
+        return `<button type="button" data-pick-modal-coupon="${safeCode}" class="cursor-pointer px-2 py-1 rounded-md bg-teal-50 hover:bg-teal-100 border border-teal-200 text-[11px] font-bold text-teal-900 transition">${safeCode} &middot; ${escapeHtml(reward)}</button>`;
+      })
+      .join("");
+
+    listEl.querySelectorAll("[data-pick-modal-coupon]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const inp = document.getElementById("modalCouponInput");
+        if (inp) inp.value = btn.getAttribute("data-pick-modal-coupon") || "";
+        applyShopModalCoupon();
+      });
+    });
+  } catch (_) {
+    if (toggleBtn) toggleBtn.classList.add("hidden");
   }
 }
 
@@ -1365,6 +1405,24 @@ function setupEventListeners() {
   if (applyModalCouponBtn) {
     applyModalCouponBtn.addEventListener("click", applyShopModalCoupon);
   }
+  const toggleModalCouponsBtn = document.getElementById("toggleModalCouponsBtn");
+  const modalCouponsList = document.getElementById("modalAvailableCouponsList");
+  const modalCouponInputEl = document.getElementById("modalCouponInput");
+  if (toggleModalCouponsBtn && modalCouponsList) {
+    toggleModalCouponsBtn.addEventListener("click", () => {
+      const isHidden = modalCouponsList.classList.toggle("hidden");
+      toggleModalCouponsBtn.textContent = isHidden ? "Show Coupons" : "Hide Coupons";
+    });
+  }
+  if (modalCouponInputEl && modalCouponsList) {
+    modalCouponInputEl.addEventListener("focus", () => {
+      if (modalCouponsList.children.length > 0) {
+        modalCouponsList.classList.remove("hidden");
+        if (toggleModalCouponsBtn) toggleModalCouponsBtn.textContent = "Hide Coupons";
+      }
+    });
+  }
+  loadShopModalAvailableCoupons();
 
   const modalAddrInput = document.getElementById("cAddress");
   const modalPinInput = document.getElementById("cPincode");

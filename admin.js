@@ -203,6 +203,70 @@ function attachAdminEventListeners() {
             } else if (action === 'delete') {
                 const name = btn.getAttribute('data-prod-name');
                 deleteProduct(id, name);
+            } else if (action === 'add-bill') {
+                addTempBillItem(id, 1);
+                document.getElementById('temp-billing-center')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        });
+    }
+
+    // 5b. Admin Live Catalog Search / Filter / Sort Controls
+    ['adminCatalogSearch', 'adminCatalogCategory', 'adminCatalogStockFilter', 'adminCatalogSort'].forEach(elId => {
+        const el = document.getElementById(elId);
+        if (!el) return;
+        el.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', () => renderInventoryTable());
+    });
+
+    // 5c. Temp Billing Center (Walk-in POS Sync)
+    const tempAddBtn = document.getElementById('tempBillAddBtn');
+    const tempClearBtn = document.getElementById('tempBillClearBtn');
+    const tempSubmitBtn = document.getElementById('tempBillSubmitBtn');
+    const tempBillBody = document.getElementById('temp-bill-items-body');
+    if (tempAddBtn) {
+        tempAddBtn.addEventListener('click', () => {
+            const selId = document.getElementById('tempBillProductSelect')?.value || '';
+            const qty = parseInt(document.getElementById('tempBillQtyInput')?.value || '1', 10) || 1;
+            addTempBillItem(selId, qty);
+        });
+    }
+    if (tempClearBtn) {
+        tempClearBtn.addEventListener('click', () => {
+            tempBillItems = [];
+            renderTempBill();
+        });
+    }
+    if (tempSubmitBtn) {
+        tempSubmitBtn.addEventListener('click', submitTempBill);
+    }
+    if (tempBillBody) {
+        tempBillBody.addEventListener('click', (e) => {
+            const rmBtn = e.target.closest('[data-bill-remove]');
+            if (rmBtn) {
+                const idx = parseInt(rmBtn.getAttribute('data-bill-remove'), 10);
+                if (!Number.isNaN(idx)) {
+                    tempBillItems.splice(idx, 1);
+                    renderTempBill();
+                }
+            }
+        });
+        tempBillBody.addEventListener('change', (e) => {
+            const qtyInp = e.target.closest('[data-bill-qty]');
+            if (qtyInp) {
+                const idx = parseInt(qtyInp.getAttribute('data-bill-qty'), 10);
+                if (tempBillItems[idx]) {
+                    const maxS = Math.max(1, Number(tempBillItems[idx].maxStock || 1));
+                    tempBillItems[idx].qty = Math.max(1, Math.min(maxS, parseInt(qtyInp.value, 10) || 1));
+                    renderTempBill();
+                }
+                return;
+            }
+            const priceInp = e.target.closest('[data-bill-price]');
+            if (priceInp) {
+                const idx = parseInt(priceInp.getAttribute('data-bill-price'), 10);
+                if (tempBillItems[idx]) {
+                    tempBillItems[idx].unitPrice = Math.max(0, parseFloat(priceInp.value) || 0);
+                    renderTempBill();
+                }
             }
         });
     }
@@ -779,36 +843,96 @@ async function loadProducts() {
 
 function renderInventoryTable() {
     const tbody = document.getElementById('inventory-table-body');
+    if (!tbody) return;
     tbody.innerHTML = '';
 
-    if (liveProducts.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: var(--text-muted); padding: 24px;">No products found in database.</td></tr>`;
+    const lowCount = liveProducts.filter(p => Number(p.stock ?? p.stock_quantity ?? 0) <= 5).length;
+    const lowBadge = document.getElementById('adminLowStockCountBadge');
+    if (lowBadge) {
+        if (lowCount > 0) {
+            lowBadge.style.display = 'inline-flex';
+            lowBadge.innerHTML = `<i class="fa-solid fa-triangle-exclamation" style="margin-right: 4px;"></i> ${lowCount} Low / Out of Stock`;
+        } else {
+            lowBadge.style.display = 'none';
+        }
+    }
+
+    populateTempBillProductSelect();
+
+    const searchQ = (document.getElementById('adminCatalogSearch')?.value || '').trim().toLowerCase();
+    const catFilter = (document.getElementById('adminCatalogCategory')?.value || 'all').trim().toLowerCase();
+    const stockFilter = (document.getElementById('adminCatalogStockFilter')?.value || 'all').trim();
+    const sortMode = (document.getElementById('adminCatalogSort')?.value || 'default').trim();
+
+    let rows = [...liveProducts];
+    if (searchQ) {
+        rows = rows.filter(item =>
+            `${item.name || ''} ${item.sku || ''} ${item.brand || ''} ${item.category || ''}`.toLowerCase().includes(searchQ)
+        );
+    }
+    if (catFilter && catFilter !== 'all') {
+        rows = rows.filter(item => String(item.category || '').trim().toLowerCase() === catFilter);
+    }
+    if (stockFilter === 'low') {
+        rows = rows.filter(item => Number(item.stock ?? item.stock_quantity ?? 0) <= 5);
+    } else if (stockFilter === 'out') {
+        rows = rows.filter(item => Number(item.stock ?? item.stock_quantity ?? 0) <= 0);
+    } else if (stockFilter === 'in') {
+        rows = rows.filter(item => Number(item.stock ?? item.stock_quantity ?? 0) > 5);
+    }
+
+    if (sortMode === 'stock-asc') {
+        rows.sort((a, b) => Number(a.stock ?? a.stock_quantity ?? 0) - Number(b.stock ?? b.stock_quantity ?? 0));
+    } else if (sortMode === 'price-asc') {
+        rows.sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
+    } else if (sortMode === 'price-desc') {
+        rows.sort((a, b) => Number(b.price || 0) - Number(a.price || 0));
+    } else if (sortMode === 'name-asc') {
+        rows.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+    }
+
+    if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: var(--text-muted); padding: 24px;">No matching products found.</td></tr>`;
         return;
     }
 
-    liveProducts.forEach(item => {
+    rows.forEach(item => {
+        const stockVal = Number(item.stock ?? item.stock_quantity ?? 0);
+        const isOut = stockVal <= 0;
+        const isLow = stockVal > 0 && stockVal <= 5;
+        const stockTag = isOut
+            ? `<span style="display:inline-block;margin-top:3px;padding:2px 6px;border-radius:4px;background:#fee2e2;color:#b91c1c;font-size:0.68rem;font-weight:800;">OUT OF STOCK</span>`
+            : (isLow
+                ? `<span style="display:inline-block;margin-top:3px;padding:2px 6px;border-radius:4px;background:#fef3c7;color:#92400e;font-size:0.68rem;font-weight:800;">LOW STOCK</span>`
+                : '');
         const tr = document.createElement('tr');
+        if (isOut) tr.style.background = '#fff1f2';
+        else if (isLow) tr.style.background = '#fffbeb';
+
         tr.innerHTML = `
-            <td><code>${item.sku || 'N/A'}</code></td>
+            <td><code>${escapeHtml(item.sku || '-')}</code></td>
             <td>
-                <strong>${item.name}</strong><br>
-                <small style="color: var(--text-muted);">${item.brand || 'AlphaTails'}</small>
+                <strong>${escapeHtml(item.name)}</strong>${item.weight ? ` <small style="color:var(--primary-dark);font-weight:700;">(${escapeHtml(item.weight)})</small>` : ''}<br>
+                ${item.brand ? `<small style="color: var(--text-muted);">${escapeHtml(item.brand)}</small>` : ''}
             </td>
-            <td><span class="badge confirmed">${item.category || 'General'}</span></td>
-            <td>${item.pet_category || item.pet_type || 'All'}</td>
+            <td><span class="badge confirmed">${escapeHtml(item.category || 'General')}</span></td>
+            <td>${escapeHtml(item.pet_category || item.pet_type || '-')}</td>
             <td>
-                <span style="font-weight: bold; color: ${item.stock > 10 ? 'var(--primary-dark)' : 'var(--danger)'};">
-                    ${item.stock !== undefined ? item.stock : (item.stock_quantity || 0)} units
-                </span>
+                <span style="font-weight: bold; color: ${stockVal > 5 ? 'var(--primary-dark)' : 'var(--danger)'};">
+                    ${stockVal} units
+                </span><br>${stockTag}
             </td>
             <td><strong style="font-size: 1rem; color: #023047;">₹${Number(item.price).toFixed(2)}</strong></td>
-            <td><span style="text-decoration: line-through; color: var(--text-muted);">₹${Number(item.mrp || item.price).toFixed(2)}</span></td>
-            <td><span class="badge pending">${item.badge || 'Standard'}</span></td>
-            <td>
-                <button class="btn-confirm" data-prod-action="edit" data-prod-id="${item.id}" title="Edit Selling Price & Stock" style="padding: 6px 10px; font-size: 0.8rem;">
+            <td>${item.mrp ? `<span style="text-decoration: line-through; color: var(--text-muted);">₹${Number(item.mrp).toFixed(2)}</span>` : '<span style="color:var(--text-muted);">-</span>'}</td>
+            <td>${item.badge ? `<span class="badge pending">${escapeHtml(item.badge)}</span>` : '<span style="color:var(--text-muted);">-</span>'}</td>
+            <td style="white-space: nowrap;">
+                <button class="btn-confirm" data-prod-action="edit" data-prod-id="${escapeHtml(item.id)}" title="Edit Selling Price & Stock" style="padding: 6px 10px; font-size: 0.78rem;">
                     <i class="fa-solid fa-pen-to-square"></i> Edit Price
                 </button>
-                <button class="btn-delete" data-prod-action="delete" data-prod-id="${item.id}" data-prod-name="${escapeHtml(item.name)}" title="Delete Product" style="margin-left: 4px;">
+                <button type="button" data-prod-action="add-bill" data-prod-id="${escapeHtml(item.id)}" title="Add to Walk-in Temp Billing Center" style="margin-left: 4px; padding: 6px 9px; font-size: 0.78rem; border-radius: 6px; border: 1px solid #99f6e4; background: #f0fdfa; color: #0f766e; font-weight: 700; cursor: pointer;">
+                    + Bill
+                </button>
+                <button class="btn-delete" data-prod-action="delete" data-prod-id="${escapeHtml(item.id)}" data-prod-name="${escapeHtml(item.name)}" title="Delete Product" style="margin-left: 4px;">
                     <i class="fa-solid fa-trash"></i>
                 </button>
             </td>
@@ -1453,7 +1577,7 @@ function openEditProductModal(id) {
     document.getElementById('edit-prod-id').value = product.id;
     document.getElementById('edit-prod-title').innerText = `Edit: ${product.name}`;
     document.getElementById('edit-prod-price').value = Number(product.price);
-    document.getElementById('edit-prod-mrp').value = Number(product.mrp || product.price);
+    document.getElementById('edit-prod-mrp').value = product.mrp ? Number(product.mrp) : '';
     document.getElementById('edit-prod-stock').value = product.stock !== undefined ? product.stock : (product.stock_quantity || 0);
     document.getElementById('edit-prod-badge').value = product.badge || '';
     const editWeightEl = document.getElementById('edit-prod-weight');
@@ -1484,9 +1608,10 @@ function closeEditProductModal() {
 async function saveProductPriceChanges() {
     const id = document.getElementById('edit-prod-id').value;
     const newPrice = parseFloat(document.getElementById('edit-prod-price').value);
-    const newMrp = parseFloat(document.getElementById('edit-prod-mrp').value);
-    const newStock = parseInt(document.getElementById('edit-prod-stock').value) || 0;
-    const newBadge = document.getElementById('edit-prod-badge').value.trim() || 'Popular';
+    const mrpRaw = document.getElementById('edit-prod-mrp').value.trim();
+    const newMrp = mrpRaw ? parseFloat(mrpRaw) : null;
+    const newStock = parseInt(document.getElementById('edit-prod-stock').value, 10) || 0;
+    const newBadge = document.getElementById('edit-prod-badge').value.trim() || null;
     const newWeight = document.getElementById('edit-prod-weight')?.value.trim() || null;
     const newMfd = document.getElementById('edit-prod-mfd')?.value || null;
     const newExp = document.getElementById('edit-prod-exp')?.value || null;
@@ -4842,5 +4967,156 @@ async function mutateAdminCoupon(payload) {
             renderAdminCoupons(data.coupons || []);
         }
     } catch (_) {}
+}
+
+// ==============================================================================
+// TEMP BILLING CENTER (WALK-IN POS & LIVE STOCK SYNC)
+// ==============================================================================
+let tempBillItems = [];
+
+function populateTempBillProductSelect() {
+    const sel = document.getElementById('tempBillProductSelect');
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML = `<option value="">-- Choose a product from catalog --</option>`;
+    liveProducts.forEach((p) => {
+        const stockVal = Number(p.stock ?? p.stock_quantity ?? 0);
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = `${p.name} — ₹${Number(p.price || 0)} (${stockVal} in stock)`;
+        if (stockVal <= 0) opt.disabled = true;
+        sel.appendChild(opt);
+    });
+    if (prev) sel.value = prev;
+}
+
+function addTempBillItem(productId, qty = 1) {
+    if (!productId) {
+        showAdminToast('Please select a product to add to the bill.', 'warning');
+        return;
+    }
+    const prod = liveProducts.find((p) => String(p.id) === String(productId));
+    if (!prod) return;
+    const maxStock = Number(prod.stock ?? prod.stock_quantity ?? 0);
+    if (maxStock <= 0) {
+        showAdminToast(`${prod.name} is out of stock.`, 'warning');
+        return;
+    }
+
+    const existing = tempBillItems.find((b) => String(b.id) === String(prod.id));
+    if (existing) {
+        existing.qty = Math.min(maxStock, existing.qty + Math.max(1, qty));
+    } else {
+        tempBillItems.push({
+            id: prod.id,
+            name: prod.name,
+            unitPrice: Number(prod.price || 0),
+            qty: Math.min(maxStock, Math.max(1, qty)),
+            maxStock
+        });
+    }
+    renderTempBill();
+}
+
+function renderTempBill() {
+    const tbody = document.getElementById('temp-bill-items-body');
+    const totalEl = document.getElementById('tempBillGrandTotal');
+    if (!tbody) return;
+
+    if (tempBillItems.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="padding: 16px; text-align: center; color: var(--text-muted);">No items added yet. Select a product above or click "+ Bill" in the catalog.</td></tr>`;
+        if (totalEl) totalEl.textContent = '₹0';
+        return;
+    }
+
+    let grandTotal = 0;
+    tbody.innerHTML = tempBillItems.map((item, idx) => {
+        const lineTotal = (Number(item.unitPrice) || 0) * (Number(item.qty) || 1);
+        grandTotal += lineTotal;
+        return `
+            <tr style="border-bottom: 1px solid var(--border);">
+                <td style="padding: 8px 10px; font-weight: 700; color: var(--navy);">${escapeHtml(item.name)}</td>
+                <td style="padding: 8px 10px; color: ${item.maxStock <= 5 ? '#b45309' : '#0f766e'}; font-weight: 700;">${item.maxStock} left</td>
+                <td style="padding: 8px 10px;">
+                    <input type="number" min="0" step="0.01" value="${Number(item.unitPrice)}" data-bill-price="${idx}"
+                        style="width: 82px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; font-weight: 700;">
+                </td>
+                <td style="padding: 8px 10px;">
+                    <input type="number" min="1" max="${item.maxStock}" value="${item.qty}" data-bill-qty="${idx}"
+                        style="width: 64px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; font-weight: 700;">
+                </td>
+                <td style="padding: 8px 10px; font-weight: 800; color: #023047;">₹${lineTotal.toFixed(2)}</td>
+                <td style="padding: 8px 10px; text-align: right;">
+                    <button type="button" data-bill-remove="${idx}" style="padding: 4px 8px; border-radius: 6px; border: 1px solid #fecaca; background: #fee2e2; color: #dc2626; font-size: 0.74rem; font-weight: 700; cursor: pointer;">Remove</button>
+                </td>
+            </tr>
+        `;
+    }).join('');
+
+    if (totalEl) totalEl.textContent = `₹${grandTotal.toLocaleString('en-IN')}`;
+}
+
+async function submitTempBill() {
+    const notice = document.getElementById('tempBillNotice');
+    const btn = document.getElementById('tempBillSubmitBtn');
+    if (tempBillItems.length === 0) {
+        showAdminToast('Add products to the bill before submitting.', 'warning');
+        return;
+    }
+
+    const customer_name = (document.getElementById('tempBillCustomerName')?.value || '').trim() || 'Walk-in Customer';
+    const customer_phone = (document.getElementById('tempBillCustomerPhone')?.value || '').trim() || '0000000000';
+    const payment_method = document.getElementById('tempBillPaymentMode')?.value || 'Walk-in Cash';
+
+    if (btn) btn.disabled = true;
+    if (notice) {
+        notice.style.color = '#64748b';
+        notice.textContent = 'Recording bill & syncing live database stock...';
+    }
+
+    try {
+        const headers = await getAdminBearerHeaders();
+        const res = await fetch('/api/products', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+                action: 'walkin_bill',
+                customer_name,
+                customer_phone,
+                payment_method,
+                items: tempBillItems.map(i => ({ id: i.id, qty: i.qty, unit_price: i.unitPrice }))
+            })
+        });
+        const data = await parseAdminJsonSafe(res);
+        if (!res.ok || !data.ok) {
+            throw new Error(data.message || 'Could not complete walk-in bill.');
+        }
+
+        // Sync local liveProducts immediately & refresh catalog + storefront preview
+        if (Array.isArray(data.updated_products)) {
+            data.updated_products.forEach((up) => {
+                const idx = liveProducts.findIndex((p) => String(p.id) === String(up.id));
+                if (idx >= 0) liveProducts[idx] = { ...liveProducts[idx], ...up };
+            });
+        }
+        tempBillItems = [];
+        renderTempBill();
+        renderInventoryTable();
+        if (typeof renderLiveShop === 'function') renderLiveShop('all');
+
+        if (notice) {
+            notice.style.color = '#0f766e';
+            notice.textContent = `Bill ${data.order_ref} recorded (₹${Number(data.grand_total || 0).toLocaleString('en-IN')}). Live stock synced!`;
+        }
+        showAdminToast(`Walk-in bill ${data.order_ref} completed & live stock reduced.`, 'success');
+    } catch (err) {
+        if (notice) {
+            notice.style.color = '#dc2626';
+            notice.textContent = err.message;
+        }
+        showAdminToast(err.message, 'error');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
 }
 

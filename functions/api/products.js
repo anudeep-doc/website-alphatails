@@ -108,5 +108,100 @@ export async function onRequestPost(context) {
     return jsonResponse({ ok: true, data: rows }, 200);
   }
 
+  if (action === "walkin_bill") {
+    const items = Array.isArray(body?.items) ? body.items : [];
+    if (items.length === 0) {
+      return jsonResponse({ ok: false, error: "EMPTY_BILL", message: "Add at least one product to the bill." }, 400);
+    }
+
+    const updatedProducts = [];
+    const billedItems = [];
+    let grandTotal = 0;
+
+    for (const raw of items) {
+      const pid = String(raw?.id || "").trim();
+      const qty = Math.max(1, parseInt(raw?.qty, 10) || 1);
+      if (!pid) continue;
+
+      const getRes = await fetch(
+        `${cfg.supabaseUrl}/rest/v1/products?id=eq.${encodeURIComponent(pid)}&select=id,name,price,stock&limit=1`,
+        { headers: { apikey: cfg.serviceKey, Authorization: `Bearer ${cfg.serviceKey}` } }
+      );
+      if (!getRes.ok) {
+        return jsonResponse({ ok: false, error: "PRODUCT_LOOKUP_FAILED", message: "Unable to read product stock." }, 502);
+      }
+      const rows = await getRes.json().catch(() => []);
+      const prod = Array.isArray(rows) ? rows[0] : null;
+      if (!prod) {
+        return jsonResponse({ ok: false, error: "PRODUCT_NOT_FOUND", message: `Product ${pid} not found.` }, 404);
+      }
+
+      const currentStock = Number(prod.stock ?? 0);
+      if (currentStock < qty) {
+        return jsonResponse({
+          ok: false,
+          error: "INSUFFICIENT_STOCK",
+          message: `Insufficient stock for ${prod.name}: ${currentStock} available, requested ${qty}.`
+        }, 400);
+      }
+
+      const unitPrice = Number.isFinite(Number(raw?.unit_price)) && Number(raw.unit_price) >= 0
+        ? Number(raw.unit_price)
+        : Number(prod.price || 0);
+      const nextStock = Math.max(0, currentStock - qty);
+
+      const patchRes = await fetch(
+        `${cfg.supabaseUrl}/rest/v1/products?id=eq.${encodeURIComponent(pid)}&stock=eq.${currentStock}`,
+        {
+          method: "PATCH",
+          headers: sbHeaders,
+          body: JSON.stringify({ stock: nextStock })
+        }
+      );
+      if (!patchRes.ok) {
+        return jsonResponse({ ok: false, error: "STOCK_UPDATE_FAILED", message: `Could not update stock for ${prod.name}.` }, 502);
+      }
+      const patched = await patchRes.json().catch(() => []);
+      if (Array.isArray(patched) && patched[0]) updatedProducts.push(patched[0]);
+
+      grandTotal += unitPrice * qty;
+      billedItems.push({ id: prod.id, name: prod.name, price: unitPrice, qty });
+    }
+
+    const orderRef = `POS-${crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+    const orderPayload = {
+      order_ref: orderRef,
+      customer_name: String(body?.customer_name || "Walk-in Customer").trim().slice(0, 100) || "Walk-in Customer",
+      phone: String(body?.customer_phone || "0000000000").trim().slice(0, 20) || "0000000000",
+      delivery_address: "In-Store Walk-in Counter (Temp Billing Center)",
+      shipping_address: "In-Store Walk-in Counter (Temp Billing Center)",
+      city: "Tirupati",
+      pincode: "517501",
+      total_amount: Math.round(grandTotal * 100) / 100,
+      payment_method: String(body?.payment_method || "Walk-in Cash").trim().slice(0, 40),
+      payment_status: "Paid",
+      order_status: "Delivered",
+      items: billedItems,
+      raw_items_snapshot: {
+        items: billedItems,
+        source: "admin_temp_billing_center"
+      }
+    };
+
+    const ordRes = await fetch(`${cfg.supabaseUrl}/rest/v1/shop_orders`, {
+      method: "POST",
+      headers: { apikey: cfg.serviceKey, Authorization: `Bearer ${cfg.serviceKey}`, "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify(orderPayload)
+    });
+
+    return jsonResponse({
+      ok: true,
+      order_ref: orderRef,
+      order_recorded: ordRes.ok,
+      grand_total: Math.round(grandTotal * 100) / 100,
+      updated_products: updatedProducts
+    }, 200);
+  }
+
   return jsonResponse({ ok: false, error: "UNSUPPORTED_ACTION" }, 400);
 }

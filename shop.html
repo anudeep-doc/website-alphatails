@@ -325,11 +325,15 @@
         </div>
 
         <div class="form-group">
-          <label for="modalCouponInput">Coupon Code (Optional)</label>
+          <div class="flex items-center justify-between mb-1">
+            <label for="modalCouponInput" class="mb-0">Coupon Code (Optional)</label>
+            <button type="button" id="toggleModalCouponsBtn" class="text-[11px] font-extrabold text-teal-700 hover:text-teal-900 cursor-pointer underline">Show Coupons</button>
+          </div>
           <div class="flex items-center gap-2">
-            <input type="text" id="modalCouponInput" placeholder="Enter coupon code" class="flex-1 uppercase font-bold" />
+            <input type="text" id="modalCouponInput" placeholder="Enter or pick a coupon code" class="flex-1 uppercase font-bold" />
             <button type="button" id="applyModalCouponBtn" class="px-3 py-2 rounded-lg bg-[#0f766e] hover:bg-[#115e59] text-white text-xs font-bold cursor-pointer transition">Apply</button>
           </div>
+          <div id="modalAvailableCouponsList" class="hidden mt-1.5 flex flex-wrap gap-1.5"></div>
           <p id="modalCouponStatus" class="hidden mt-1 text-xs font-semibold"></p>
         </div>
 
@@ -356,6 +360,6 @@
   <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
   <script src="vendor/supabase.min.js"></script>
   <script src="auth.js?v=20261205a"></script>
-  <script src="shop.js?v=20261207b"></script>
+  <script src="shop.js?v=20261207c"></script>
 </body>
 </html>

@@ -1496,10 +1496,74 @@ function setupEventListeners() {
 
   const applyCouponBtn = document.getElementById("applyCouponBtn");
   const removeCouponBtn = document.getElementById("removeCouponBtn");
+  const toggleCouponsBtn = document.getElementById("toggleCouponsBtn");
+  const couponInput = document.getElementById("checkoutCouponInput");
+  const availableCouponsList = document.getElementById("availableCouponsList");
   if (applyCouponBtn) applyCouponBtn.addEventListener("click", applyCheckoutCoupon);
   if (removeCouponBtn) removeCouponBtn.addEventListener("click", removeCheckoutCoupon);
+  if (toggleCouponsBtn && availableCouponsList) {
+    toggleCouponsBtn.addEventListener("click", () => {
+      const isHidden = availableCouponsList.classList.toggle("hidden");
+      toggleCouponsBtn.textContent = isHidden ? "Show Coupons" : "Hide Coupons";
+    });
+  }
+  if (couponInput && availableCouponsList) {
+    couponInput.addEventListener("focus", () => {
+      if (availableCouponsList.children.length > 0) {
+        availableCouponsList.classList.remove("hidden");
+        if (toggleCouponsBtn) toggleCouponsBtn.textContent = "Hide Coupons";
+      }
+    });
+  }
+  loadCheckoutAvailableCoupons();
 
   setupPaymentOptionListeners();
+}
+
+async function loadCheckoutAvailableCoupons() {
+  const listEl = document.getElementById("availableCouponsList");
+  const toggleBtn = document.getElementById("toggleCouponsBtn");
+  if (!listEl) return;
+  try {
+    const res = await fetch("/api/coupons");
+    const raw = await res.text();
+    const data = JSON.parse(raw);
+    const coupons = Array.isArray(data?.coupons) ? data.coupons : [];
+    if (coupons.length === 0) {
+      if (toggleBtn) toggleBtn.classList.add("hidden");
+      return;
+    }
+    listEl.innerHTML = coupons
+      .map((c) => {
+        const reward =
+          c.discount_type === "free_sample"
+            ? `Free ${c.free_sample_name || "Sample"}`
+            : c.discount_type === "flat"
+              ? `₹${Number(c.discount_value || 0)} OFF`
+              : `${Number(c.discount_value || 0)}% OFF`;
+        const conds = [];
+        if ((c.condition_type === "price" || c.condition_type === "both") && Number(c.min_order_amount) > 0) {
+          conds.push(`Min ₹${c.min_order_amount}`);
+        }
+        if ((c.condition_type === "items" || c.condition_type === "both") && Number(c.min_item_count) > 0) {
+          conds.push(`Min ${c.min_item_count} items`);
+        }
+        const safeCode = escapeHtml(c.code || "");
+        const meta = conds.length ? ` (${conds.join(", ")})` : "";
+        return `<button type="button" data-pick-coupon="${safeCode}" class="cursor-pointer px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 border border-teal-200 text-[11px] font-bold text-teal-900 transition">${safeCode} &middot; ${escapeHtml(reward)}${escapeHtml(meta)}</button>`;
+      })
+      .join("");
+
+    listEl.querySelectorAll("[data-pick-coupon]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const inp = document.getElementById("checkoutCouponInput");
+        if (inp) inp.value = btn.getAttribute("data-pick-coupon") || "";
+        applyCheckoutCoupon();
+      });
+    });
+  } catch (_) {
+    if (toggleBtn) toggleBtn.classList.add("hidden");
+  }
 }
 
 async function applyCheckoutCoupon() {

@@ -302,16 +302,16 @@ async function loadRecommendedProducts(sb, current) {
         const safeId = encodeURIComponent(String(item.id || ""));
         const safeName = escapeHtml(item.name || "Pet Essential");
         const safeCat = escapeHtml(item.category || "Pet Care");
+        const safeBadge = escapeHtml(String(item.badge || "").trim());
         const safeImg = escapeHtml(item.image_url || "images/shop-placeholder.png");
         const price = Number(item.price || 0);
         const mrp = Number(item.mrp || 0);
-        const discountPct = mrp > price && mrp > 0 ? Math.round(((mrp - price) / mrp) * 100) : 0;
 
         return `
           <a href="/product?id=${safeId}" class="product-card cursor-pointer w-full snap-start flex flex-col justify-between bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition p-0">
             <div class="relative bg-white h-36 sm:h-48 overflow-hidden flex items-center justify-center p-2">
               <img src="${safeImg}" alt="${safeName}" loading="lazy" class="w-full h-full object-contain transition-transform duration-300 hover:scale-105" />
-              ${discountPct > 0 ? `<span class="absolute top-2.5 right-2.5 bg-[#D81B60] text-white text-[11px] font-bold px-2 py-0.5 rounded-full shadow">${discountPct}% OFF</span>` : ""}
+              ${safeBadge ? `<span class="absolute top-2.5 left-2.5 bg-[#0f766e] text-white text-[11px] font-bold px-2 py-0.5 rounded-full shadow">${safeBadge}</span>` : ""}
             </div>
             <div class="p-3 sm:p-4 flex-1 flex flex-col justify-between gap-1.5 border-t border-slate-100">
               <div>

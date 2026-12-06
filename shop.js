@@ -632,7 +632,6 @@ function renderProducts() {
           <a href="/product?id=${safeId}" class="product-image-wrap relative bg-white h-48 overflow-hidden flex items-center justify-center">
             <img src="${safeImage}" alt="${safeName}" loading="lazy" decoding="async" class="w-full h-full object-contain p-2 transition-transform duration-300 hover:scale-105">
             ${safeBadge ? `<span class="badge-left absolute top-3 left-3 bg-[#0f766e] text-white text-xs font-bold px-2.5 py-1 rounded-full shadow">${safeBadge}</span>` : ''}
-            ${discount > 0 ? `<span class="badge-right absolute top-3 right-3 bg-[#D81B60] text-white text-xs font-bold px-2.5 py-1 rounded-full shadow">${discount}% OFF</span>` : ''}
           </a>
           <div class="product-info p-4">
             <div class="product-meta flex justify-between text-xs text-slate-400 font-semibold mb-1">

@@ -183,8 +183,6 @@ function renderHomeProducts(filterCat = 'all') {
       <div>
         <div class="product-image-wrap">
           <img src="${safeImage}" alt="${safeName}" data-fallback="https://placehold.co/400x300/0f766e/ffffff?text=AlphaTails+Product">
-          <span class="badge-left">★ ${safeRating}</span>
-          <span class="badge-right">${safeDiscount}</span>
         </div>
         <div class="product-info">
           <div class="product-meta">

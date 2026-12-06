@@ -72,6 +72,7 @@
                 <li><a href="#" data-admin-tab="coupons-tab"><i class="fa-solid fa-ticket"></i> Coupon Codes</a></li>
                 <li><a href="#" data-admin-tab="shop-tab"><i class="fa-solid fa-store"></i> Live Shop Preview</a></li>
                 <li><a href="#" data-admin-tab="logs-tab"><i class="fa-solid fa-bug"></i> System Logs</a></li>
+                <li><a href="#" data-admin-tab="walkin-tab"><i class="fa-solid fa-cash-register"></i> Walk-In Counter</a></li>
                 <li style="margin-top: 12px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 12px;"><a
                         href="/"><i class="fa-solid fa-house"></i> View Website</a></li>
             </ul>
@@ -710,78 +711,6 @@
                         </tbody>
                     </table>
                 </div>
-
-                <!-- Temp Billing Center (Walk-In Counter & Live Stock Sync) -->
-                <div id="temp-billing-center" class="form-card" style="margin-top: 28px; padding: 22px; border-radius: 16px; border: 1.5px solid #99f6e4; background: #ffffff;">
-                    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px;">
-                        <div>
-                            <h3 style="margin: 0; font-size: 1.08rem; font-weight: 800; color: var(--navy); display: flex; align-items: center; gap: 8px;">
-                                <i class="fa-solid fa-cash-register" style="color: var(--primary);"></i>
-                                Temp Billing Center (Walk-In Counter)
-                            </h3>
-                            <p style="margin: 2px 0 0; font-size: 0.8rem; color: var(--text-muted);">
-                                Add store products manually to bill walk-in customers and automatically reduce live database stock across the admin &amp; website.
-                            </p>
-                        </div>
-                    </div>
-
-                    <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; background: #f8fafc; border: 1px solid var(--border); padding: 12px; border-radius: 10px; margin-bottom: 14px;">
-                        <div style="flex: 3; min-width: 220px;">
-                            <label style="display: block; font-size: 0.76rem; font-weight: 700; color: var(--navy); margin-bottom: 4px;">Select Product</label>
-                            <select id="tempBillProductSelect" style="width: 100%; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.85rem; background: #fff;">
-                                <option value="">-- Choose a product from catalog --</option>
-                            </select>
-                        </div>
-                        <div style="width: 110px;">
-                            <label style="display: block; font-size: 0.76rem; font-weight: 700; color: var(--navy); margin-bottom: 4px;">Quantity</label>
-                            <input type="number" id="tempBillQtyInput" min="1" value="1" style="width: 100%; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.85rem;">
-                        </div>
-                        <button type="button" id="tempBillAddBtn" style="padding: 9px 16px; border-radius: 8px; background: var(--primary); color: #fff; border: none; font-size: 0.84rem; font-weight: 800; cursor: pointer;">
-                            <i class="fa-solid fa-plus"></i> Add to Bill
-                        </button>
-                    </div>
-
-                    <div style="overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 14px;">
-                        <table style="width: 100%; border-collapse: collapse; font-size: 0.84rem; min-width: 620px;">
-                            <thead>
-                                <tr style="background: #f8fafc; border-bottom: 1px solid var(--border); text-align: left; font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">
-                                    <th style="padding: 9px 10px;">Product</th>
-                                    <th style="padding: 9px 10px;">Live Stock</th>
-                                    <th style="padding: 9px 10px;">Unit Price (₹)</th>
-                                    <th style="padding: 9px 10px;">Qty</th>
-                                    <th style="padding: 9px 10px;">Line Total</th>
-                                    <th style="padding: 9px 10px; text-align: right;">Remove</th>
-                                </tr>
-                            </thead>
-                            <tbody id="temp-bill-items-body">
-                                <tr><td colspan="6" style="padding: 16px; text-align: center; color: var(--text-muted);">No items added yet. Select a product above or click "+ Bill" in the catalog.</td></tr>
-                            </tbody>
-                        </table>
-                    </div>
-
-                    <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;">
-                        <div style="display: flex; flex-wrap: wrap; gap: 8px; flex: 1; min-width: 260px;">
-                            <input type="text" id="tempBillCustomerName" placeholder="Customer Name (optional)" style="padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.82rem; min-width: 160px;">
-                            <input type="tel" id="tempBillCustomerPhone" placeholder="Phone (optional)" style="padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.82rem; width: 140px;">
-                            <select id="tempBillPaymentMode" style="padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.82rem; background: #fff;">
-                                <option value="Walk-in Cash">Cash</option>
-                                <option value="Walk-in UPI">UPI / QR</option>
-                                <option value="Walk-in Card">Card</option>
-                            </select>
-                            <input type="text" id="tempBillTxnId" placeholder="Transaction / UPI Ref (optional)" style="padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.82rem; min-width: 185px;">
-                        </div>
-                        <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-                            <div style="font-size: 0.95rem; font-weight: 800; color: var(--navy);">
-                                Bill Total: <span id="tempBillGrandTotal" style="color: #0f766e; font-size: 1.15rem;">₹0</span>
-                            </div>
-                            <button type="button" id="tempBillClearBtn" style="padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); background: #f8fafc; color: var(--text-dark); font-size: 0.8rem; font-weight: 700; cursor: pointer;">Clear</button>
-                            <button type="button" id="tempBillSubmitBtn" style="padding: 9px 18px; border-radius: 8px; border: none; background: #023047; color: #fff; font-size: 0.85rem; font-weight: 800; cursor: pointer;">
-                                <i class="fa-solid fa-check-double"></i> Generate Bill &amp; Sync Stock
-                            </button>
-                        </div>
-                    </div>
-                    <div id="tempBillNotice" style="margin-top: 10px; font-size: 0.82rem; font-weight: 700;"></div>
-                </div>
             </section>
 
             <!-- TAB 4: CLINIC SERVICE PRICING -->
@@ -1403,6 +1332,112 @@
                 </div>
             </section>
 
+            <!-- TAB: WALK-IN COUNTER (FULL PAGE POS & LIVE STOCK SYNC) -->
+            <section id="walkin-tab" class="tab-section">
+                <div class="section-header">
+                    <h2>Walk-In Counter</h2>
+                    <p>Search store products, add items to a walk-in bill, and automatically reduce live database stock across the admin &amp; website.</p>
+                </div>
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px; align-items: start; margin-top: 16px;">
+                    <!-- Left Column: Search & Quick-Add Catalog -->
+                    <div class="form-card" style="padding: 20px; border-radius: 16px; border: 1px solid var(--border); background: #ffffff;">
+                        <h3 style="margin: 0 0 12px; font-size: 1rem; font-weight: 800; color: var(--navy); display: flex; align-items: center; gap: 8px;">
+                            <i class="fa-solid fa-magnifying-glass" style="color: var(--primary);"></i>
+                            Find Products to Add
+                        </h3>
+
+                        <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;">
+                            <input type="text" id="walkinCatalogSearch" placeholder="Search by product name, SKU, or brand..."
+                                style="flex: 2; min-width: 180px; padding: 9px 12px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.86rem;">
+                            <select id="walkinCatalogCategory" style="flex: 1; min-width: 135px; padding: 9px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.84rem; background: #fff;">
+                                <option value="all">All Categories</option>
+                                <option value="Dog Food">Dog Food</option>
+                                <option value="Cat Food">Cat Food</option>
+                                <option value="Dog Treats">Dog Treats</option>
+                                <option value="Cat Treats">Cat Treats</option>
+                                <option value="Tick and Flea">Tick &amp; Flea</option>
+                                <option value="deworming">Deworming &amp; Healthcare</option>
+                                <option value="Accessories">Collars &amp; Harnesses</option>
+                                <option value="Grooming">Grooming &amp; Shampoo</option>
+                                <option value="Toys">Interactive Toys</option>
+                                <option value="Bedding">Beds &amp; Bowls</option>
+                            </select>
+                        </div>
+
+                        <div id="walkinProductResults" style="max-height: 460px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px;">
+                            <div style="padding: 18px; text-align: center; color: var(--text-muted); font-size: 0.84rem;">Loading products...</div>
+                        </div>
+                    </div>
+
+                    <!-- Right Column: Walk-In Bill & Checkout -->
+                    <div id="walk-in-counter-panel" class="form-card" style="padding: 20px; border-radius: 16px; border: 1.5px solid #99f6e4; background: #ffffff;">
+                        <h3 style="margin: 0 0 12px; font-size: 1rem; font-weight: 800; color: var(--navy); display: flex; align-items: center; gap: 8px;">
+                            <i class="fa-solid fa-cash-register" style="color: var(--primary);"></i>
+                            Current Walk-In Bill
+                        </h3>
+
+                        <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; background: #f8fafc; border: 1px solid var(--border); padding: 10px; border-radius: 10px; margin-bottom: 12px;">
+                            <div style="flex: 3; min-width: 180px;">
+                                <label style="display: block; font-size: 0.74rem; font-weight: 700; color: var(--navy); margin-bottom: 4px;">Quick Product Select</label>
+                                <select id="tempBillProductSelect" style="width: 100%; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.84rem; background: #fff;">
+                                    <option value="">-- Choose a product from catalog --</option>
+                                </select>
+                            </div>
+                            <div style="width: 85px;">
+                                <label style="display: block; font-size: 0.74rem; font-weight: 700; color: var(--navy); margin-bottom: 4px;">Qty</label>
+                                <input type="number" id="tempBillQtyInput" min="1" value="1" style="width: 100%; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.84rem;">
+                            </div>
+                            <button type="button" id="tempBillAddBtn" style="padding: 9px 14px; border-radius: 8px; background: var(--primary); color: #fff; border: none; font-size: 0.82rem; font-weight: 800; cursor: pointer;">
+                                <i class="fa-solid fa-plus"></i> Add
+                            </button>
+                        </div>
+
+                        <div style="overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 12px;">
+                            <table style="width: 100%; border-collapse: collapse; font-size: 0.82rem; min-width: 500px;">
+                                <thead>
+                                    <tr style="background: #f8fafc; border-bottom: 1px solid var(--border); text-align: left; font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase;">
+                                        <th style="padding: 8px 8px;">Product</th>
+                                        <th style="padding: 8px 8px;">Stock</th>
+                                        <th style="padding: 8px 8px;">Price (₹)</th>
+                                        <th style="padding: 8px 8px;">Qty</th>
+                                        <th style="padding: 8px 8px;">Total</th>
+                                        <th style="padding: 8px 8px; text-align: right;"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="temp-bill-items-body">
+                                    <tr><td colspan="6" style="padding: 16px; text-align: center; color: var(--text-muted);">Search &amp; add products on the left to build a walk-in bill.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 8px; margin-bottom: 14px;">
+                            <input type="text" id="tempBillCustomerName" placeholder="Customer Name (optional)" style="padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.82rem;">
+                            <input type="tel" id="tempBillCustomerPhone" placeholder="Phone (optional)" style="padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.82rem;">
+                            <select id="tempBillPaymentMode" style="padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.82rem; background: #fff;">
+                                <option value="Walk-in Cash">Cash</option>
+                                <option value="Walk-in UPI">UPI / QR</option>
+                                <option value="Walk-in Card">Card</option>
+                            </select>
+                            <input type="text" id="tempBillTxnId" placeholder="Transaction / UPI Ref (optional)" style="padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.82rem;">
+                        </div>
+
+                        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-top: 10px; border-top: 1px solid var(--border);">
+                            <div style="font-size: 0.95rem; font-weight: 800; color: var(--navy);">
+                                Bill Total: <span id="tempBillGrandTotal" style="color: #0f766e; font-size: 1.2rem;">₹0</span>
+                            </div>
+                            <div style="display: flex; gap: 8px;">
+                                <button type="button" id="tempBillClearBtn" style="padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); background: #f8fafc; color: var(--text-dark); font-size: 0.8rem; font-weight: 700; cursor: pointer;">Clear</button>
+                                <button type="button" id="tempBillSubmitBtn" style="padding: 9px 16px; border-radius: 8px; border: none; background: #023047; color: #fff; font-size: 0.85rem; font-weight: 800; cursor: pointer;">
+                                    <i class="fa-solid fa-check-double"></i> Generate Bill &amp; Sync Stock
+                                </button>
+                            </div>
+                        </div>
+                        <div id="tempBillNotice" style="margin-top: 10px; font-size: 0.82rem; font-weight: 700;"></div>
+                    </div>
+                </div>
+            </section>
+
             <!-- TAB 9: PAYMENT REFUNDS (ADMIN ONLY) -->
             <section id="refunds-tab" class="tab-section">
                 <div class="form-card"
@@ -1802,7 +1837,7 @@
     <!-- Supabase Connection & Admin Script -->
     <script src="vendor/supabase.min.js"></script>
     <script src="auth.js?v=20261204f"></script>
-    <script src="admin.js?v=20261207f"></script>
+    <script src="admin.js?v=20261207g"></script>
 </body>
 
 </html>

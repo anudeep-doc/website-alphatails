@@ -93,6 +93,10 @@ function switchTab(tabId, event) {
     if (tabId === 'billing-tab' && typeof loadAndRenderBillingLedger === 'function') {
         loadAndRenderBillingLedger();
     }
+    if (tabId === 'walkin-tab') {
+        if (typeof populateTempBillProductSelect === 'function') populateTempBillProductSelect();
+        if (typeof renderWalkinProductResults === 'function') renderWalkinProductResults();
+    }
 }
 
 // Attach all static & delegated listeners for Admin Portal (Zero Inline Handlers for Strict CSP)
@@ -210,7 +214,13 @@ function attachAdminEventListeners() {
                 deleteProduct(id, name);
             } else if (action === 'add-bill') {
                 addTempBillItem(id, 1);
-                document.getElementById('temp-billing-center')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                switchTab('walkin-tab');
+                const walkinLink = document.querySelector('[data-admin-tab="walkin-tab"]');
+                if (walkinLink) {
+                    walkinLink.classList.add('active');
+                    const titleEl = document.getElementById('page-title');
+                    if (titleEl) titleEl.innerText = 'Walk-In Counter';
+                }
             }
         });
     }
@@ -238,6 +248,19 @@ function attachAdminEventListeners() {
         tempClearBtn.addEventListener('click', () => {
             tempBillItems = [];
             renderTempBill();
+        });
+    }
+
+    const walkinSearch = document.getElementById('walkinCatalogSearch');
+    const walkinCat = document.getElementById('walkinCatalogCategory');
+    const walkinResults = document.getElementById('walkinProductResults');
+    if (walkinSearch) walkinSearch.addEventListener('input', () => renderWalkinProductResults());
+    if (walkinCat) walkinCat.addEventListener('change', () => renderWalkinProductResults());
+    if (walkinResults) {
+        walkinResults.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-walkin-add]');
+            if (!btn) return;
+            addTempBillItem(btn.getAttribute('data-walkin-add'), 1);
         });
     }
     if (tempSubmitBtn) {
@@ -897,6 +920,7 @@ function renderInventoryTable() {
     }
 
     populateTempBillProductSelect();
+    if (typeof renderWalkinProductResults === 'function') renderWalkinProductResults();
 
     const searchQ = (document.getElementById('adminCatalogSearch')?.value || '').trim().toLowerCase();
     const catFilter = (document.getElementById('adminCatalogCategory')?.value || 'all').trim().toLowerCase();
@@ -5027,6 +5051,52 @@ function populateTempBillProductSelect() {
         sel.appendChild(opt);
     });
     if (prev) sel.value = prev;
+}
+
+function renderWalkinProductResults() {
+    const box = document.getElementById('walkinProductResults');
+    if (!box) return;
+
+    const q = (document.getElementById('walkinCatalogSearch')?.value || '').trim().toLowerCase();
+    const cat = (document.getElementById('walkinCatalogCategory')?.value || 'all').trim().toLowerCase();
+
+    let rows = Array.isArray(liveProducts) ? [...liveProducts] : [];
+    if (q) {
+        rows = rows.filter(p => `${p.name || ''} ${p.sku || ''} ${p.brand || ''} ${p.category || ''}`.toLowerCase().includes(q));
+    }
+    if (cat && cat !== 'all') {
+        rows = rows.filter(p => String(p.category || '').trim().toLowerCase() === cat);
+    }
+
+    if (rows.length === 0) {
+        box.innerHTML = `<div style="padding: 18px; text-align: center; color: var(--text-muted); font-size: 0.84rem;">No matching products found.</div>`;
+        return;
+    }
+
+    box.innerHTML = rows.map(p => {
+        const stockVal = Number(p.stock ?? p.stock_quantity ?? 0);
+        const disabled = stockVal <= 0;
+        const stockColor = disabled ? '#dc2626' : (stockVal <= 5 ? '#b45309' : '#0f766e');
+        return `
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: ${disabled ? '#fef2f2' : '#f8fafc'};">
+                <div style="min-width: 0; flex: 1;">
+                    <div style="font-weight: 800; font-size: 0.86rem; color: var(--navy);">${escapeHtml(p.name)}</div>
+                    <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">
+                        <span>${escapeHtml(p.category || 'Pet Product')}</span>
+                        ${p.sku ? ` &middot; <code>${escapeHtml(p.sku)}</code>` : ''}
+                        &middot; <strong style="color: ${stockColor};">${stockVal} in stock</strong>
+                    </div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 10px; shrink: 0;">
+                    <strong style="font-size: 0.92rem; color: #023047;">₹${Number(p.price || 0).toLocaleString('en-IN')}</strong>
+                    <button type="button" data-walkin-add="${escapeHtml(p.id)}" ${disabled ? 'disabled' : ''}
+                        style="padding: 6px 12px; border-radius: 8px; border: none; background: ${disabled ? '#cbd5e1' : 'var(--primary)'}; color: #fff; font-size: 0.78rem; font-weight: 800; cursor: ${disabled ? 'not-allowed' : 'pointer'};">
+                        ${disabled ? 'Out' : '+ Add'}
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
 }
 
 function addTempBillItem(productId, qty = 1) {

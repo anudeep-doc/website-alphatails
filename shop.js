@@ -630,7 +630,7 @@ function renderProducts() {
       <div class="product-card flex flex-col justify-between bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition p-0" data-card-id="${safeId}">
         <div>
           <a href="/product?id=${safeId}" class="product-image-wrap relative bg-white h-48 overflow-hidden flex items-center justify-center">
-            <img src="${safeImage}" alt="${safeName}" class="w-full h-full object-contain p-2 transition-transform duration-300 hover:scale-105">
+            <img src="${safeImage}" alt="${safeName}" loading="lazy" decoding="async" class="w-full h-full object-contain p-2 transition-transform duration-300 hover:scale-105">
             ${safeBadge ? `<span class="badge-left absolute top-3 left-3 bg-[#0f766e] text-white text-xs font-bold px-2.5 py-1 rounded-full shadow">${safeBadge}</span>` : ''}
             ${discount > 0 ? `<span class="badge-right absolute top-3 right-3 bg-[#D81B60] text-white text-xs font-bold px-2.5 py-1 rounded-full shadow">${discount}% OFF</span>` : ''}
           </a>
@@ -1634,7 +1634,13 @@ async function handleOrderSubmit(e) {
         })
       });
 
-      const createData = await createRes.json();
+      const rawCreateText = await createRes.text();
+      let createData = {};
+      try {
+        createData = JSON.parse(rawCreateText);
+      } catch (_) {
+        throw new Error(`Payment gateway returned invalid response (HTTP ${createRes.status}).`);
+      }
       if (!createRes.ok || !createData.success || !createData.payment_session_id) {
         alert(createData.message || "Failed to initialize online payment session.");
         if (submitBtn) {
@@ -1676,7 +1682,13 @@ async function handleOrderSubmit(e) {
           simulate: createData.env === "sandbox"
         })
       });
-      const verifyData = await verifyRes.json();
+      const rawVerifyText = await verifyRes.text();
+      let verifyData = {};
+      try {
+        verifyData = JSON.parse(rawVerifyText);
+      } catch (_) {
+        throw new Error(`Payment verification returned invalid response (HTTP ${verifyRes.status}).`);
+      }
       if (verifyData.success && (verifyData.is_paid || verifyData.payment_status === "Paid")) {
         isPaymentVerified = true;
       } else {

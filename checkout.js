@@ -1108,7 +1108,13 @@ async function handlePlaceOrder() {
         })
       });
 
-      const orderCreateData = await orderCreateRes.json();
+      const rawCreateText = await orderCreateRes.text();
+      let orderCreateData = {};
+      try {
+        orderCreateData = JSON.parse(rawCreateText);
+      } catch (_) {
+        throw new Error(`Payment gateway returned invalid response (HTTP ${orderCreateRes.status}).`);
+      }
       if (!orderCreateRes.ok || !orderCreateData.success || !orderCreateData.payment_session_id) {
         showAlert(orderCreateData.message || "Failed to initialize Cashfree payment. Please try again.");
         if (placeOrderBtn) placeOrderBtn.disabled = false;
@@ -1151,7 +1157,13 @@ async function handlePlaceOrder() {
         })
       });
 
-      const verifyData = await verifyRes.json();
+      const rawVerifyText = await verifyRes.text();
+      let verifyData = {};
+      try {
+        verifyData = JSON.parse(rawVerifyText);
+      } catch (_) {
+        throw new Error(`Payment verification returned invalid response (HTTP ${verifyRes.status}).`);
+      }
       if (verifyData.success && (verifyData.is_paid || verifyData.payment_status === "Paid")) {
         isPaymentVerified = true;
       } else {

@@ -100,7 +100,8 @@ export async function sendWhatsAppTemplate({
       body: {
         ok: false,
         skipped: true,
-        reason: "WHATSAPP_NOT_CONFIGURED"
+        reason: "WHATSAPP_NOT_CONFIGURED",
+        message: "WhatsApp credentials (WHATSAPP_ACCESS_TOKEN or WHATSAPP_PHONE_NUMBER_ID) are not configured on the server."
       }
     };
   }

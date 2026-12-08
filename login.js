@@ -362,7 +362,7 @@ async function requestSignupOtp(isResend = false) {
         }
 
         if (!res.ok || !data.ok) {
-            throw new Error(data.message || 'Unable to send WhatsApp OTP.');
+            throw new Error(data.message || data.reason || 'Unable to send WhatsApp OTP.');
         }
 
         signupOtpSent = true;

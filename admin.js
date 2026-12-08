@@ -75,7 +75,12 @@ function switchTab(tabId, event) {
     const target = document.getElementById(tabId);
     if (target) target.classList.add('active');
 
-    if (event && event.currentTarget) {
+    const sidebarLink = document.querySelector(`.sidebar .nav-links a[data-admin-tab="${tabId}"]`);
+    if (sidebarLink) {
+        sidebarLink.classList.add('active');
+        const titleEl = document.getElementById('page-title');
+        if (titleEl) titleEl.innerText = sidebarLink.innerText.trim();
+    } else if (event && event.currentTarget) {
         event.currentTarget.classList.add('active');
         const titleEl = document.getElementById('page-title');
         if (titleEl) titleEl.innerText = event.currentTarget.innerText.trim();
@@ -162,8 +167,18 @@ function attachAdminEventListeners() {
             }
             const delBtn = e.target.closest('[data-coupon-delete]');
             if (delBtn) {
-                mutateAdminCoupon({ action: 'delete', id: delBtn.getAttribute('data-coupon-delete') });
+                const delId = delBtn.getAttribute('data-coupon-delete');
+                const delCode = delBtn.getAttribute('data-coupon-code') || '';
+                confirmAndDeleteCoupon(delId, delCode);
             }
+        });
+    }
+    const deleteCouponFormBtn = document.getElementById('deleteCouponFormBtn');
+    if (deleteCouponFormBtn) {
+        deleteCouponFormBtn.addEventListener('click', () => {
+            const editId = (document.getElementById('cpnEditId')?.value || '').trim();
+            const code = (document.getElementById('cpnCode')?.value || '').trim().toUpperCase();
+            confirmAndDeleteCoupon(editId, code);
         });
     }
     syncCouponFormFields();
@@ -185,6 +200,11 @@ function attachAdminEventListeners() {
     const bookingsTableBody = document.getElementById('bookings-table-body');
     if (bookingsTableBody) {
         bookingsTableBody.addEventListener('click', (e) => {
+            const revealBtn = e.target.closest('[data-reveal-id]');
+            if (revealBtn) {
+                handleRevealPiiClick(revealBtn);
+                return;
+            }
             const btn = e.target.closest('[data-appt-action]');
             if (!btn) return;
             const action = btn.getAttribute('data-appt-action');
@@ -346,7 +366,13 @@ function attachAdminEventListeners() {
         servicesTableBody.addEventListener('click', (e) => {
             const btn = e.target.closest('[data-srv-action]');
             if (!btn) return;
-            openEditServiceModal(btn.getAttribute('data-srv-id'));
+            const action = btn.getAttribute('data-srv-action');
+            const id = btn.getAttribute('data-srv-id');
+            if (action === 'delete') {
+                deleteAdminService(id);
+            } else {
+                openEditServiceModal(id);
+            }
         });
         servicesTableBody.addEventListener('input', (e) => {
             if (e.target.matches('.srv-inline-name, .srv-inline-price')) {
@@ -367,13 +393,19 @@ function attachAdminEventListeners() {
     const saveAllSlotsBtn = document.getElementById('saveAllSlotsBtn');
     if (saveAllSlotsBtn) saveAllSlotsBtn.addEventListener('click', saveAllSlotsConfig);
 
-    // 7. Delegated Status Updates on Orders Table
+    // 7. Delegated Status Updates & Audited PII Reveal on Orders Table
     const ordersTableBody = document.getElementById('orders-table-body');
     if (ordersTableBody) {
         ordersTableBody.addEventListener('change', (e) => {
             const select = e.target.closest('.order-status-select');
             if (select && select.value) {
                 updateOrderStatus(select.getAttribute('data-order-id'), select.value);
+            }
+        });
+        ordersTableBody.addEventListener('click', (e) => {
+            const revealBtn = e.target.closest('[data-reveal-id]');
+            if (revealBtn) {
+                handleRevealPiiClick(revealBtn);
             }
         });
     }
@@ -657,7 +689,12 @@ async function loadAppointments(offset = appointmentsPageOffset) {
         const token = sessData?.session?.access_token;
         const [bkRes, consultsRes] = await Promise.all([
             token ? fetch(`/api/bookings?limit=${ADMIN_PAGE_LIMIT}&offset=${appointmentsPageOffset}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }).then(r => r.json()).catch(() => ({ bookings: [] })) : Promise.resolve({ bookings: [] }),
-            supabaseClient.from('doctor_consultations').select('*').order('created_at', { ascending: false })
+            token
+                ? fetch('/api/consultations?limit=100&offset=0', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+                    .then(r => r.json())
+                    .then(d => (d?.ok && Array.isArray(d.consultations) ? { data: d.consultations } : supabaseClient.from('doctor_consultations').select('*').order('created_at', { ascending: false })))
+                    .catch(() => supabaseClient.from('doctor_consultations').select('*').order('created_at', { ascending: false }))
+                : supabaseClient.from('doctor_consultations').select('*').order('created_at', { ascending: false })
         ]);
         const bookingsRes = { data: bkRes?.bookings || [] };
         rawBillingBookings = Array.isArray(bkRes?.bookings) ? bkRes.bookings : [];
@@ -672,7 +709,7 @@ async function loadAppointments(offset = appointmentsPageOffset) {
                     type: 'Grooming / Clinic',
                     ref: b.booking_ref || 'BK-' + b.id.slice(0, 6),
                     parentName: b.owner_name || 'Customer',
-                    phone: b.phone || 'N/A',
+                    phone: maskPhoneNumber(b.phone),
                     petName: b.pet_name || 'Pet',
                     petType: b.pet_type || 'Dog',
                     service: b.service_type || 'Grooming',
@@ -691,7 +728,7 @@ async function loadAppointments(offset = appointmentsPageOffset) {
                     type: 'Doctor Visit',
                     ref: c.consultation_ref || 'DOC-' + c.id.slice(0, 6),
                     parentName: c.owner_name || 'Customer',
-                    phone: c.phone || 'N/A',
+                    phone: maskPhoneNumber(c.phone),
                     petName: c.pet_name || 'Pet',
                     petType: c.pet_type || 'Dog',
                     service: `${c.doctor_name || 'Vet'} (${c.consultation_mode || 'Clinic'})`,
@@ -753,10 +790,11 @@ function renderAppointments(filter) {
         const safeStatus = escapeHtml(item.status);
 
         const tr = document.createElement('tr');
+        const revealResourceType = item.rawTable === 'doctor_consultations' ? 'consultation' : 'booking';
         tr.innerHTML = `
             <td><code>${safeRef}</code></td>
             <td><span style="font-size: 0.75rem; font-weight: bold; background: #e0f2fe; color: #0369a1; padding: 3px 8px; border-radius: 6px;">${safeType}</span></td>
-            <td><strong>${safeParent}</strong><br><small style="color: var(--text-muted);">${safePhone}</small></td>
+            <td><strong>${safeParent}</strong><br><small data-pii-phone style="color: var(--text-muted);">${safePhone}</small></td>
             <td>${safePetName} <small>(${safePetType})</small></td>
             <td><strong>${safeService}</strong></td>
             <td>${safeDate} ${safeTime}</td>
@@ -765,6 +803,7 @@ function renderAppointments(filter) {
                 <button class="btn-confirm" data-appt-action="status" data-appt-id="${safeId}" data-appt-table="${safeRawTable}" data-appt-status="Confirmed" title="Confirm Appointment"><i class="fa-solid fa-check"></i></button>
                 <button class="btn-postpone" data-appt-action="postpone" data-appt-id="${safeId}" data-appt-table="${safeRawTable}" title="Reschedule Date"><i class="fa-solid fa-calendar-days"></i></button>
                 <button class="btn-reject" data-appt-action="status" data-appt-id="${safeId}" data-appt-table="${safeRawTable}" data-appt-status="Cancelled" title="Cancel Appointment"><i class="fa-solid fa-xmark"></i></button>
+                <button type="button" class="btn-secondary" data-reveal-type="${revealResourceType}" data-reveal-id="${safeId}" title="Reveal Contact (Audited)" style="font-size:0.7rem;padding:4px 7px;margin-left:3px;">Reveal</button>
             </td>
         `;
         tbody.appendChild(tr);
@@ -2032,8 +2071,17 @@ function trackInlineServiceEdit(id, tr) {
     if (!orig) return;
     const nameInput = tr.querySelector('.srv-inline-name');
     const priceInput = tr.querySelector('.srv-inline-price');
-    const newName = nameInput ? nameInput.value.trim() : orig.name;
+    const rawName = nameInput ? nameInput.value : String(orig.name || '');
+    const newName = rawName.trim();
     const newPrice = priceInput ? parseFloat(priceInput.value) : Number(orig.price);
+
+    // Ignore rows whose name was cleared to blank/empty spaces
+    if (nameInput && !newName) {
+        pendingServiceEdits.delete(String(id));
+        tr.style.background = '';
+        updateSaveAllServicesBadge();
+        return;
+    }
 
     const nameChanged = newName && newName !== String(orig.name || '').trim();
     const priceChanged = !isNaN(newPrice) && newPrice >= 0 && Math.abs(newPrice - Number(orig.price)) > 0.001;
@@ -2041,7 +2089,7 @@ function trackInlineServiceEdit(id, tr) {
     if (nameChanged || priceChanged) {
         pendingServiceEdits.set(String(id), {
             id: orig.id,
-            name: newName || orig.name,
+            name: String(orig.category || '').trim().toLowerCase() === 'diagnostics' ? newName.toUpperCase() : newName,
             price: isNaN(newPrice) ? Number(orig.price) : newPrice
         });
         tr.style.background = '#fffbeb';
@@ -2068,7 +2116,39 @@ function renderServicesTable() {
     const catVal = (document.getElementById('services-category-filter')?.value || 'ALL').trim().toLowerCase();
     tbody.innerHTML = '';
 
-    const activeServices = (liveServices || []).filter(s => s.is_active !== false);
+    const ALLOWED_DIAGNOSTICS_CAPS = new Set([
+        'VIRAL MARKER PANEL',
+        'TICK FEVER PANEL',
+        'CBC',
+        'LFT',
+        'KFT',
+        'LP',
+        'TOTAL PROFILE',
+        'ULTRA SONOGRAPHY',
+        'X-RAY'
+    ]);
+    const JUNK_SERVICE_NAMES = new Set(['doomsday', 'aa', 'avengers']);
+
+    const seenServiceKeys = new Set();
+    const activeServices = (liveServices || []).filter(s => {
+        if (s.is_active === false) return false;
+        const cleanCat = String(s.category || '').trim();
+        const cleanName = String(s.name || '').trim();
+        if (!cleanCat || !cleanName) return false; // Ignore blank/whitespace-only services
+        if (JUNK_SERVICE_NAMES.has(cleanName.toLowerCase())) return false;
+        if (cleanCat.toLowerCase() === 'diagnostics' && !ALLOWED_DIAGNOSTICS_CAPS.has(cleanName.toUpperCase())) {
+            return false;
+        }
+        const key = `${cleanCat.toLowerCase()}::${cleanName.toLowerCase()}`;
+        if (seenServiceKeys.has(key)) return false;
+        seenServiceKeys.add(key);
+        return true;
+    }).map(s => {
+        if (String(s.category || '').trim().toLowerCase() === 'diagnostics') {
+            return { ...s, name: String(s.name || '').trim().toUpperCase() };
+        }
+        return s;
+    });
     const filtered = activeServices.filter(srv => {
         const srvCat = String(srv.category || 'General').toLowerCase();
         if (catVal !== 'all' && srvCat !== catVal) return false;
@@ -2082,7 +2162,7 @@ function renderServicesTable() {
     }
 
     if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 24px;">No matching services found.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 24px;">No matching services found.</td></tr>`;
         return;
     }
 
@@ -2092,6 +2172,12 @@ function renderServicesTable() {
         const displayPrice = pending ? Number(pending.price) : Number(srv.price);
         const tr = document.createElement('tr');
         if (isServicesEditMode && pending) tr.style.background = '#fffbeb';
+        const deleteActionHtml = `
+            <button type="button" class="btn-reject" data-srv-action="delete" data-srv-id="${escapeHtml(srv.id)}"
+                style="padding: 5px 10px; font-size: 0.78rem; border-radius: 6px; white-space: nowrap;">
+                <i class="fa-solid fa-trash"></i> Delete
+            </button>
+        `;
 
         if (isServicesEditMode) {
             tr.innerHTML = `
@@ -2105,6 +2191,7 @@ function renderServicesTable() {
                     <input type="number" class="srv-inline-price" data-srv-id="${srv.id}" value="${Number(displayPrice).toFixed(2)}" step="0.01" min="0" style="width: 110px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.92rem; font-weight: 700; color: #0f766e;">
                 </td>
                 <td><span class="badge ${srv.is_active ? 'confirmed' : 'rejected'}">${srv.is_active ? 'Active' : 'Inactive'}</span></td>
+                <td>${deleteActionHtml}</td>
             `;
         } else {
             tr.innerHTML = `
@@ -2113,11 +2200,65 @@ function renderServicesTable() {
                 <td>${srv.duration_minutes || 30} mins</td>
                 <td><strong style="font-size: 1rem; color: #0f766e;">₹${Number(srv.price).toFixed(2)}</strong></td>
                 <td><span class="badge ${srv.is_active ? 'confirmed' : 'rejected'}">${srv.is_active ? 'Active' : 'Inactive'}</span></td>
+                <td>${deleteActionHtml}</td>
             `;
         }
         tbody.appendChild(tr);
     });
     updateSaveAllServicesBadge();
+}
+
+async function deleteAdminService(id) {
+    const srv = (liveServices || []).find(s => String(s.id) === String(id));
+    if (!srv) return;
+    const srvLabel = String(srv.name || '').trim() || 'this service';
+    if (!confirm(`Delete "${srvLabel}" (${srv.category || 'Service'})? It will be removed from customer booking.`)) {
+        return;
+    }
+
+    const statusEl = document.getElementById('services-save-all-status');
+    if (statusEl) {
+        statusEl.style.color = 'var(--primary)';
+        statusEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> Deleting "${escapeHtml(srvLabel)}"...`;
+    }
+
+    try {
+        const token = await getAdminAuthToken();
+        if (!token) throw new Error('Admin session token missing.');
+
+        const res = await fetch('/api/services', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify({ action: 'delete', id: srv.id })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+            throw new Error(data.message || data.error || `HTTP ${res.status}`);
+        }
+
+        srv.is_active = false;
+        pendingServiceEdits.delete(String(id));
+        renderServicesTable();
+        loadDashboardStats();
+
+        if (statusEl) {
+            statusEl.style.color = 'var(--success)';
+            statusEl.innerHTML = `<i class="fa-solid fa-check-circle mr-1"></i> Deleted "${escapeHtml(srvLabel)}".`;
+            setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 3500);
+        }
+        if (typeof showAdminToast === 'function') {
+            showAdminToast(`🗑️ Deleted "${srvLabel}"`, 'success', 3500);
+        }
+    } catch (err) {
+        if (statusEl) {
+            statusEl.style.color = 'var(--danger)';
+            statusEl.textContent = `Delete failed: ${err.message}`;
+        }
+        alert('Could not delete service: ' + err.message);
+    }
 }
 
 async function saveAllServicesChanges() {
@@ -2127,7 +2268,7 @@ async function saveAllServicesChanges() {
         if (id) trackInlineServiceEdit(id, tr);
     });
 
-    const updates = Array.from(pendingServiceEdits.values());
+    const updates = Array.from(pendingServiceEdits.values()).filter(u => String(u?.name || '').trim().length > 0);
     if (updates.length === 0) {
         cancelServicesEditMode();
         if (statusEl) {
@@ -2314,8 +2455,12 @@ function renderOrdersTable(hasMore = false, totalCount = null) {
 
         const safeOrderRef = escapeHtml(o.order_ref || 'ORD-' + o.id.slice(0, 6));
         const safeCustomerName = escapeHtml(o.customer_name || 'Customer');
-        const safePhone = escapeHtml(o.phone || 'N/A');
-        const safeAddress = escapeHtml(o.delivery_address || o.city || 'Tirupati');
+        const safePhone = escapeHtml(maskPhoneNumber(o.phone));
+        const rawAddr = String(o.delivery_address || o.city || 'Tirupati');
+        const maskedAddr = (rawAddr.startsWith('In-Store') || rawAddr.startsWith('[Address masked') || rawAddr === 'Not Specified')
+            ? rawAddr
+            : `[Address masked — click Reveal] (${o.city || 'Tirupati'}${o.pincode ? ' ' + o.pincode : ''})`;
+        const safeAddress = escapeHtml(maskedAddr);
         const safeItemsDesc = escapeHtml(itemsDesc);
         const safeTotal = Number(o.total_amount || 0).toFixed(2);
         const safePayment = escapeHtml(o.payment_status || 'Pending');
@@ -2326,21 +2471,24 @@ function renderOrdersTable(hasMore = false, totalCount = null) {
         tr.innerHTML = `
             <td><code>${safeOrderRef}</code></td>
             <td><strong>${safeCustomerName}</strong></td>
-            <td>${safePhone}</td>
-            <td>${safeAddress}${o.delivery_distance_km ? `<br><small style="color:var(--primary-dark); font-weight:700;"><i class="fa-solid fa-location-dot"></i> ${o.delivery_distance_km} km (Del: ₹${o.delivery_fee || 0})</small>` : ''}</td>
+            <td><span data-pii-phone>${safePhone}</span></td>
+            <td><span data-pii-address>${safeAddress}</span>${o.delivery_distance_km ? `<br><small style="color:var(--primary-dark); font-weight:700;"><i class="fa-solid fa-location-dot"></i> ${o.delivery_distance_km} km (Del: ₹${o.delivery_fee || 0})</small>` : ''}</td>
             <td><small>${safeItemsDesc}</small></td>
             <td><strong>₹${safeTotal}</strong>${o.delivery_fee ? `<br><small style="color:var(--text-muted); font-size:0.7rem;">Items: ₹${Number(o.items_subtotal || (o.total_amount - o.delivery_fee)).toFixed(0)} + Del: ₹${Number(o.delivery_fee).toFixed(0)}</small>` : ''}</td>
             <td><span class="badge ${o.payment_status === 'Paid' ? 'confirmed' : 'pending'}">${safePayment}</span></td>
             <td><span class="badge ${badgeClass}">${safeStatus}</span></td>
             <td>
-                <select data-order-id="${safeId}" class="order-status-select" style="font-size: 0.8rem; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--border);">
-                    <option value="">Change Status...</option>
-                    <option value="Processing">Processing</option>
-                    <option value="Confirmed">Confirmed</option>
-                    <option value="Dispatched">Dispatched</option>
-                    <option value="Delivered">Delivered</option>
-                    <option value="Cancelled">Cancelled</option>
-                </select>
+                <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
+                    <select data-order-id="${safeId}" class="order-status-select" style="font-size: 0.8rem; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--border);">
+                        <option value="">Change Status...</option>
+                        <option value="Processing">Processing</option>
+                        <option value="Confirmed">Confirmed</option>
+                        <option value="Dispatched">Dispatched</option>
+                        <option value="Delivered">Delivered</option>
+                        <option value="Cancelled">Cancelled</option>
+                    </select>
+                    <button type="button" class="btn-secondary" data-reveal-type="order" data-reveal-id="${safeId}" title="Reveal Contact &amp; Address (Audited)" style="font-size:0.7rem;padding:4px 7px;">Reveal</button>
+                </div>
             </td>
         `;
         tbody.appendChild(tr);
@@ -3422,8 +3570,8 @@ async function renderVaccinationSlotInspector(dateStr) {
                         <span style="font-weight: 800; font-size: 0.95rem; color: #0369a1;"><i class="fa-solid fa-syringe mr-1"></i> ${slot.slot_label}</span>
                         <span class="badge" style="background: #e0f2fe; color: #0369a1;">BOOKED (${matchingBookings.length})</span>
                     </div>
-                    <p style="font-size: 0.85rem; font-weight: 700; color: #0c4a6e; margin-bottom: 2px;">${first.owner_name || first.customerName || 'Customer'}</p>
-                    <p style="font-size: 0.78rem; color: #0284c7;"><i class="fa-solid fa-phone mr-1"></i> ${first.phone || ''}</p>
+                    <p style="font-size: 0.85rem; font-weight: 700; color: #0c4a6e; margin-bottom: 2px;">${escapeHtml(first.owner_name || first.customerName || 'Customer')}</p>
+                    <p style="font-size: 0.78rem; color: #0284c7;"><i class="fa-solid fa-phone mr-1"></i> ${escapeHtml(maskPhoneNumber(first.phone))}</p>
                     <p style="font-size: 0.78rem; color: #64748b; margin-top: 4px;">${first.service_type || first.service || 'Vaccination'}</p>
                 </div>
                 <div style="font-size: 0.75rem; color: #0369a1; font-weight: 600; text-align: right;">
@@ -4936,8 +5084,8 @@ function renderAdminCoupons(coupons) {
                     <button type="button" data-coupon-toggle="${escapeHtml(c.id)}" style="padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border); background: #fff; font-size: 0.75rem; font-weight: 700; cursor: pointer; margin-right: 4px;">
                         ${active ? 'Pause' : 'Enable'}
                     </button>
-                    <button type="button" data-coupon-delete="${escapeHtml(c.id)}" style="padding: 4px 8px; border-radius: 6px; border: 1px solid #fecaca; background: #fee2e2; color: #dc2626; font-size: 0.75rem; font-weight: 700; cursor: pointer;">
-                        Delete
+                    <button type="button" data-coupon-delete="${escapeHtml(c.id)}" data-coupon-code="${escapeHtml(c.code || '')}" style="padding: 4px 8px; border-radius: 6px; border: 1px solid #fecaca; background: #fee2e2; color: #dc2626; font-size: 0.75rem; font-weight: 700; cursor: pointer;">
+                        <i class="fa-solid fa-trash"></i> Delete
                     </button>
                 </td>
             </tr>
@@ -4949,6 +5097,7 @@ function editAdminCoupon(couponId) {
     const list = Array.isArray(window.__adminCouponsCache) ? window.__adminCouponsCache : [];
     const c = list.find((item) => String(item.id) === String(couponId));
     if (!c) return;
+    const editIdEl = document.getElementById('cpnEditId');
     const codeEl = document.getElementById('cpnCode');
     const typeEl = document.getElementById('cpnDiscountType');
     const valEl = document.getElementById('cpnDiscountValue');
@@ -4956,6 +5105,8 @@ function editAdminCoupon(couponId) {
     const condEl = document.getElementById('cpnConditionType');
     const minPriceEl = document.getElementById('cpnMinPrice');
     const minItemsEl = document.getElementById('cpnMinItems');
+    const deleteFormBtn = document.getElementById('deleteCouponFormBtn');
+    if (editIdEl) editIdEl.value = c.id || '';
     if (codeEl) codeEl.value = c.code || '';
     if (typeEl) typeEl.value = c.discount_type || 'percent';
     if (valEl) valEl.value = c.discount_value || '';
@@ -4963,6 +5114,7 @@ function editAdminCoupon(couponId) {
     if (condEl) condEl.value = c.condition_type || 'none';
     if (minPriceEl) minPriceEl.value = c.min_order_amount || 0;
     if (minItemsEl) minItemsEl.value = c.min_item_count || 1;
+    if (deleteFormBtn) deleteFormBtn.style.display = 'inline-flex';
     syncCouponFormFields();
     codeEl?.focus();
 }
@@ -4970,6 +5122,7 @@ function editAdminCoupon(couponId) {
 async function saveAdminCoupon(e) {
     e.preventDefault();
     const notice = document.getElementById('couponAdminNotice');
+    const editId = (document.getElementById('cpnEditId')?.value || '').trim();
     const code = (document.getElementById('cpnCode')?.value || '').trim().toUpperCase();
     const discount_type = document.getElementById('cpnDiscountType')?.value || 'percent';
     const discount_value = Number(document.getElementById('cpnDiscountValue')?.value || 0);
@@ -4990,6 +5143,7 @@ async function saveAdminCoupon(e) {
             headers,
             body: JSON.stringify({
                 action: 'upsert',
+                ...(editId ? { id: editId } : {}),
                 code,
                 discount_type,
                 discount_value,
@@ -5006,6 +5160,10 @@ async function saveAdminCoupon(e) {
             notice.style.color = '#0f766e';
             notice.textContent = `Coupon ${code} saved!`;
         }
+        const editIdEl = document.getElementById('cpnEditId');
+        const deleteFormBtn = document.getElementById('deleteCouponFormBtn');
+        if (editIdEl) editIdEl.value = '';
+        if (deleteFormBtn) deleteFormBtn.style.display = 'none';
         document.getElementById('coupon-admin-form')?.reset();
         syncCouponFormFields();
         renderAdminCoupons(data.coupons || []);
@@ -5017,7 +5175,18 @@ async function saveAdminCoupon(e) {
     }
 }
 
+function confirmAndDeleteCoupon(couponId, couponCode = '') {
+    const label = couponCode || couponId || 'this coupon';
+    if (!confirm(`Delete coupon "${label}" permanently?`)) return;
+    return mutateAdminCoupon({
+        action: 'delete',
+        ...(couponId ? { id: couponId } : {}),
+        ...(couponCode ? { code: couponCode } : {})
+    });
+}
+
 async function mutateAdminCoupon(payload) {
+    const notice = document.getElementById('couponAdminNotice');
     try {
         const headers = await getAdminBearerHeaders();
         const res = await fetch('/api/coupons', {
@@ -5026,10 +5195,37 @@ async function mutateAdminCoupon(payload) {
             body: JSON.stringify(payload)
         });
         const data = await parseAdminJsonSafe(res);
-        if (res.ok && data.ok) {
-            renderAdminCoupons(data.coupons || []);
+        if (!res.ok || !data.ok) {
+            throw new Error(data.message || data.error || `HTTP ${res.status}`);
         }
-    } catch (_) {}
+        renderAdminCoupons(data.coupons || []);
+        if (payload?.action === 'delete') {
+            const editIdEl = document.getElementById('cpnEditId');
+            const editingCode = (document.getElementById('cpnCode')?.value || '').trim().toUpperCase();
+            if ((editIdEl && payload.id && editIdEl.value === String(payload.id)) || (editingCode && editingCode === String(payload.code || '').toUpperCase())) {
+                editIdEl.value = '';
+                document.getElementById('coupon-admin-form')?.reset();
+                const deleteFormBtn = document.getElementById('deleteCouponFormBtn');
+                if (deleteFormBtn) deleteFormBtn.style.display = 'none';
+                syncCouponFormFields();
+            }
+            if (notice) {
+                notice.style.color = '#0f766e';
+                notice.textContent = `Coupon ${payload.code || ''} deleted.`.trim();
+            }
+            if (typeof showAdminToast === 'function') {
+                showAdminToast(`🗑️ Coupon ${payload.code || ''} deleted`.trim(), 'success', 3500);
+            }
+        }
+    } catch (err) {
+        if (notice) {
+            notice.style.color = '#dc2626';
+            notice.textContent = err.message || 'Coupon action failed';
+        }
+        if (typeof showAdminToast === 'function') {
+            showAdminToast(`Coupon update failed: ${err.message}`, 'error', 4000);
+        }
+    }
 }
 
 // ==============================================================================
@@ -5203,11 +5399,14 @@ async function submitTempBill() {
             throw new Error(data.message || 'Could not complete walk-in bill.');
         }
 
-        // Sync local liveProducts immediately & refresh catalog + storefront preview
+        // Sync local liveProducts immediately & refresh catalog, walk-in counter + storefront preview
         if (Array.isArray(data.updated_products)) {
             data.updated_products.forEach((up) => {
                 const idx = liveProducts.findIndex((p) => String(p.id) === String(up.id));
-                if (idx >= 0) liveProducts[idx] = { ...liveProducts[idx], ...up };
+                if (idx >= 0) {
+                    const syncedStock = up.stock ?? up.stock_quantity ?? liveProducts[idx].stock;
+                    liveProducts[idx] = { ...liveProducts[idx], ...up, stock: syncedStock, stock_quantity: syncedStock };
+                }
             });
         }
         tempBillItems = [];
@@ -5215,6 +5414,8 @@ async function submitTempBill() {
         if (txnInput) txnInput.value = '';
         renderTempBill();
         renderInventoryTable();
+        if (typeof populateTempBillProductSelect === 'function') populateTempBillProductSelect();
+        if (typeof renderWalkinProductResults === 'function') renderWalkinProductResults();
         if (typeof renderLiveShop === 'function') renderLiveShop('all');
         if (typeof loadOrders === 'function') await loadOrders();
         if (document.getElementById('billing-tab')?.classList.contains('active')) {
@@ -5270,9 +5471,12 @@ async function loadAndRenderBillingLedger(forceRefresh = false) {
                     .then(r => r.json())
                     .catch(() => ({ ok: false }))
                 : Promise.resolve({ ok: false }),
-            sb
-                ? sb.from('doctor_consultations').select('*').order('created_at', { ascending: false }).limit(100)
-                : Promise.resolve({ data: [] })
+            token
+                ? fetch('/api/consultations?limit=100&offset=0', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+                    .then(r => r.json())
+                    .then(d => (d?.ok && Array.isArray(d.consultations) ? { data: d.consultations } : (sb ? sb.from('doctor_consultations').select('*').order('created_at', { ascending: false }).limit(100) : { data: [] })))
+                    .catch(() => (sb ? sb.from('doctor_consultations').select('*').order('created_at', { ascending: false }).limit(100) : { data: [] }))
+                : (sb ? sb.from('doctor_consultations').select('*').order('created_at', { ascending: false }).limit(100) : Promise.resolve({ data: [] }))
         ]);
 
         if (ordersJson?.ok && Array.isArray(ordersJson.orders)) {
@@ -5583,12 +5787,82 @@ function renderBillingLedger() {
     }).join('');
 }
 
+function logAdminClientAudit(action, resourceType, resourceId, reason, meta = {}) {
+    try {
+        getAdminAuthToken().then((token) => {
+            if (!token) return;
+            fetch('/api/privacy/audit', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`
+                },
+                keepalive: true,
+                body: JSON.stringify({ action, resourceType, resourceId, reason, meta })
+            }).catch(() => {});
+        }).catch(() => {});
+    } catch (_) {}
+}
+
+async function handleRevealPiiClick(btn) {
+    const resourceType = btn.getAttribute('data-reveal-type');
+    const resourceId = btn.getAttribute('data-reveal-id');
+    const rowEl = btn.closest('tr');
+    if (!resourceType || !resourceId || !rowEl) return;
+
+    const origText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '...';
+    try {
+        const token = await getAdminAuthToken();
+        const res = await fetch('/api/privacy/reveal', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify({
+                resourceType,
+                resourceId,
+                reason: 'Admin fulfillment / customer coordination'
+            })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok || !data.revealed) {
+            throw new Error(data.message || 'Unable to reveal contact details.');
+        }
+
+        const phoneEl = rowEl.querySelector('[data-pii-phone]');
+        if (phoneEl) {
+            phoneEl.textContent = data.revealed.phone || 'N/A';
+        }
+        const addrEl = rowEl.querySelector('[data-pii-address]');
+        if (addrEl && data.revealed.delivery_address) {
+            const extra = [data.revealed.city, data.revealed.pincode].filter(Boolean).join(' ');
+            addrEl.textContent = `${data.revealed.delivery_address}${extra ? ` (${extra})` : ''}`;
+        }
+        btn.textContent = 'Revealed';
+        if (typeof showAdminToast === 'function') {
+            showAdminToast('Contact details revealed (logged to audit trail).', 'info');
+        }
+    } catch (err) {
+        btn.disabled = false;
+        btn.textContent = origText || 'Reveal';
+        if (typeof showAdminToast === 'function') {
+            showAdminToast(err.message || 'Reveal failed.', 'warning');
+        }
+    }
+}
+
 function exportBillingLedgerCsv() {
     const { filtered } = getFilteredBillingEntries();
     if (!filtered.length) {
         showAdminToast('No billing rows to export.', 'warning');
         return;
     }
+    logAdminClientAudit('ADMIN_EXPORT_CSV', 'billing_ledger', 'csv_export', 'Admin Billing Ledger CSV download', {
+        rowCount: filtered.length
+    });
     const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const headers = 'Date,Source,Customer Name,Masked Phone,Transaction ID,Products / Services,Product Types,Total Qty,MRP Amount,Price Paid,Payment Method,Payment Status\n';
     const lines = filtered.map(r => [

@@ -1,8 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Secure Checkout | AlphaTails Pet Care</title>
   <!-- Tailwind CSS CDN -->
   <link rel="stylesheet" href="styles/tailwind.css" />
@@ -12,8 +14,9 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <!-- Stylesheets -->
   <link rel="stylesheet" href="shop-style.css?v=20261202c">
-  <link rel="stylesheet" href="checkout.css?v=20261202c">
+  <link rel="stylesheet" href="checkout.css?v=20261207a">
 </head>
+
 <body class="checkout-page pet-pattern-bg">
 
   <!-- ========================================================
@@ -37,7 +40,8 @@
       </div>
     </div>
     <!-- Trust Banner -->
-    <div class="bg-teal-50/90 border-t border-b border-teal-100 py-1.5 px-3 text-center text-xs text-teal-800 font-medium flex items-center justify-center gap-2">
+    <div
+      class="bg-teal-50/90 border-t border-b border-teal-100 py-1.5 px-3 text-center text-xs text-teal-800 font-medium flex items-center justify-center gap-2">
       <i class="fa-solid fa-shield-halved text-teal-600"></i>
       <span>Secure 256-bit Encrypted Checkout &bull; Official AlphaTails Express Delivery</span>
     </div>
@@ -89,7 +93,8 @@
       </div>
 
       <div class="flex items-start gap-3">
-        <div class="w-10 h-10 rounded-xl bg-teal-100 text-teal-800 flex items-center justify-center flex-shrink-0 text-base shadow-sm">
+        <div
+          class="w-10 h-10 rounded-xl bg-teal-100 text-teal-800 flex items-center justify-center flex-shrink-0 text-base shadow-sm">
           <i class="fa-solid fa-truck-fast"></i>
         </div>
         <div class="flex-1 min-w-0">
@@ -126,7 +131,8 @@
         <!-- GPS Status feedback box -->
         <div id="gpsStatusBox" class="gps-status-indicator gps-status-pending">
           <i class="fa-solid fa-circle-info"></i>
-          <span id="gpsStatusMessage">Click Auto-Detect GPS or enter your delivery address &amp; pincode below to calculate delivery fee.</span>
+          <span id="gpsStatusMessage">Click Auto-Detect GPS or enter your delivery address &amp; pincode below to
+            calculate delivery fee.</span>
         </div>
       </div>
 
@@ -135,28 +141,49 @@
         <div class="space-y-3">
           <div>
             <label for="customerFullName" class="form-field-label">Full Name *</label>
-            <input type="text" id="customerFullName" class="form-field-input" placeholder="e.g. Rahul Sharma" required autocomplete="name">
+            <input type="text" id="customerFullName" class="form-field-input" placeholder="e.g. Rahul Sharma" required
+              autocomplete="name">
           </div>
 
           <div>
             <label for="customerPhone" class="form-field-label">Phone Number *</label>
-            <input type="tel" id="customerPhone" class="form-field-input" placeholder="e.g. +91 98765 43210" required autocomplete="tel">
+            <input type="tel" id="customerPhone" class="form-field-input" placeholder="e.g. +91 98765 43210" required
+              autocomplete="tel">
           </div>
 
           <div>
             <label for="customerAddress" class="form-field-label">Complete Delivery Address *</label>
-            <textarea id="customerAddress" rows="2" class="form-field-input" placeholder="Flat/House No., Apartment name, Street, Landmark..." required autocomplete="street-address"></textarea>
+            <textarea id="customerAddress" rows="2" class="form-field-input"
+              placeholder="Flat/House No., Apartment name, Street, Landmark..." required
+              autocomplete="street-address"></textarea>
           </div>
 
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label for="customerCity" class="form-field-label">City *</label>
-              <input type="text" id="customerCity" class="form-field-input" value="Tirupati" required autocomplete="address-level2">
+              <input type="text" id="customerCity" class="form-field-input" value="Tirupati" required
+                autocomplete="address-level2">
             </div>
             <div>
               <label for="customerPincode" class="form-field-label">Pincode *</label>
-              <input type="text" id="customerPincode" class="form-field-input" placeholder="517501" required autocomplete="postal-code">
+              <input type="text" id="customerPincode" class="form-field-input" placeholder="517501" required
+                autocomplete="postal-code">
             </div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1.5">
+            <p class="leading-relaxed">
+              <strong>Privacy Notice (DPDP Rule 3):</strong> Your name, phone number, delivery address, and optional GPS
+              coordinates are used strictly to process payment, calculate delivery distance, and deliver your order.
+              View our <a href="/privacy" target="_blank" class="text-teal-700 font-bold underline">Privacy Notice</a>
+              (Grievance Desk: <a href="mailto:alphatails.clinic@gmail.com"
+                class="text-teal-700 underline">alphatails.clinic@gmail.com</a>).
+            </p>
+            <label class="flex items-start gap-2 cursor-pointer">
+              <input type="checkbox" id="checkoutMarketingOptIn" class="mt-0.5 accent-teal-700">
+              <span>Send me optional pet-care offers &amp; restock alerts on WhatsApp (optional, unticked by
+                default).</span>
+            </label>
           </div>
         </div>
       </form>
@@ -177,12 +204,17 @@
       <div class="mb-3 pb-3 border-b border-slate-100">
         <div class="flex items-center justify-between mb-1.5">
           <label for="checkoutCouponInput" class="block text-xs font-bold text-slate-600">Have a Coupon Code?</label>
-          <button type="button" id="toggleCouponsBtn" class="text-[11px] font-extrabold text-teal-700 hover:text-teal-900 cursor-pointer underline">Show Coupons</button>
+          <button type="button" id="toggleCouponsBtn"
+            class="text-[11px] font-extrabold text-teal-700 hover:text-teal-900 cursor-pointer underline">Show
+            Coupons</button>
         </div>
         <div class="flex items-center gap-2">
-          <input type="text" id="checkoutCouponInput" placeholder="Enter or pick a coupon code" class="flex-1 px-3 py-2 text-xs font-bold uppercase border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600" />
-          <button type="button" id="applyCouponBtn" class="px-3.5 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold cursor-pointer transition">Apply</button>
-          <button type="button" id="removeCouponBtn" class="hidden px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer transition">Remove</button>
+          <input type="text" id="checkoutCouponInput" placeholder="Enter or pick a coupon code"
+            class="flex-1 px-3 py-2 text-xs font-bold uppercase border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600" />
+          <button type="button" id="applyCouponBtn"
+            class="px-3.5 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold cursor-pointer transition">Apply</button>
+          <button type="button" id="removeCouponBtn"
+            class="hidden px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer transition">Remove</button>
         </div>
         <div id="availableCouponsList" class="hidden mt-2 flex flex-wrap gap-1.5"></div>
         <p id="couponStatusMsg" class="hidden mt-1.5 text-xs font-semibold"></p>
@@ -207,12 +239,15 @@
         <div class="bill-row">
           <span>Delivery Fee:</span>
           <!-- Show only the calculated delivery fee amount -->
-          <span id="billDeliveryFee" class="bill-amount-val text-slate-400 bg-slate-100 border border-slate-200 rounded px-2 py-0.5 text-xs font-medium">Detect location to calculate</span>
+          <span id="billDeliveryFee"
+            class="bill-amount-val text-slate-400 bg-slate-100 border border-slate-200 rounded px-2 py-0.5 text-xs font-medium">Detect
+            location to calculate</span>
         </div>
 
         <div class="bill-row total-row">
           <span>Total Amount Payable:</span>
-          <span id="billTotalAmount" class="bill-amount-val text-slate-400 font-medium text-xs">₹0 (Excl. delivery)</span>
+          <span id="billTotalAmount" class="bill-amount-val text-slate-400 font-medium text-xs">₹0 (Excl.
+            delivery)</span>
         </div>
       </div>
     </section>
@@ -226,7 +261,8 @@
           <i class="fa-solid fa-credit-card text-teal-700"></i>
           <span>Payment Option</span>
         </h2>
-        <span class="text-xs text-teal-800 font-bold bg-teal-50 px-2 py-0.5 rounded-full border border-teal-200">Secure Online Payment</span>
+        <span class="text-xs text-teal-800 font-bold bg-teal-50 px-2 py-0.5 rounded-full border border-teal-200">Secure
+          Online Payment</span>
       </div>
 
       <!-- Payment Method: Pay Online via Cashfree PG -->
@@ -238,7 +274,9 @@
         <div class="payment-option-text">
           <div class="payment-option-title flex items-center gap-2">
             <span>Pay Online</span>
-            <span class="text-[10px] bg-teal-100 text-teal-800 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">Cashfree PG</span>
+            <span
+              class="text-[10px] bg-[#ede9fe] text-[#5222b8] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">Cashfree
+              PG</span>
           </div>
           <div class="payment-option-desc">Cards, UPI, NetBanking, Wallets (Instant & Secure)</div>
         </div>
@@ -254,7 +292,8 @@
     <div class="sticky-bar-inner">
       <div class="sticky-price-block">
         <span class="sticky-price-label">Total Payable</span>
-        <span id="stickyGrandTotal" class="sticky-price-val text-slate-400 font-semibold text-sm">Location Required</span>
+        <span id="stickyGrandTotal" class="sticky-price-val text-slate-400 font-semibold text-sm">Location
+          Required</span>
       </div>
 
       <button type="button" id="placeOrderBtn" class="sticky-order-btn" disabled>
@@ -267,15 +306,18 @@
   <!-- ========================================================
        ORDER CONFIRMATION OVERLAY (POST-SUBMISSION)
        ======================================================== -->
-  <div id="confirmationOverlay" class="confirmation-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirmationHeading">
+  <div id="confirmationOverlay" class="confirmation-overlay hidden" role="dialog" aria-modal="true"
+    aria-labelledby="confirmationHeading">
     <div class="conf-check-circle">
       <i class="fa-solid fa-check"></i>
     </div>
     <h1 id="confirmationHeading" class="text-2xl font-extrabold text-slate-900 text-center">Order Confirmed!</h1>
-    <p class="text-xs text-slate-500 text-center mt-1" id="confirmationSubheading">Thank you for shopping with AlphaTails Pet Care.</p>
+    <p class="text-xs text-slate-500 text-center mt-1" id="confirmationSubheading">Thank you for shopping with
+      AlphaTails Pet Care.</p>
 
     <!-- Beyond 517501 Delivery Charges Prominent Notice -->
-    <div id="confirmBeyondNotice" class="hidden my-3 p-3 bg-amber-50 border border-amber-300 rounded-xl text-center text-amber-900 font-bold text-sm shadow-sm">
+    <div id="confirmBeyondNotice"
+      class="hidden my-3 p-3 bg-amber-50 border border-amber-300 rounded-xl text-center text-amber-900 font-bold text-sm shadow-sm">
       Order is placed. For delivery charges, our representative will contact you.
     </div>
 
@@ -283,7 +325,8 @@
     <div class="conf-card">
       <div class="flex items-center justify-between pb-3 border-b border-slate-100">
         <span class="text-xs text-slate-500 font-semibold">Order Reference:</span>
-        <span id="confirmOrderRef" class="text-sm font-extrabold text-teal-800 bg-teal-50 px-2.5 py-1 rounded-lg border border-teal-200">
+        <span id="confirmOrderRef"
+          class="text-sm font-extrabold text-teal-800 bg-teal-50 px-2.5 py-1 rounded-lg border border-teal-200">
           ORD-XXXXXX
         </span>
       </div>
@@ -295,7 +338,8 @@
         </div>
         <div class="conf-meta-row">
           <span class="text-slate-500">Delivery Address:</span>
-          <span id="confirmDeliveryAddress" class="font-medium text-slate-800 text-right max-w-[240px] truncate">—</span>
+          <span id="confirmDeliveryAddress"
+            class="font-medium text-slate-800 text-right max-w-[240px] truncate">—</span>
         </div>
         <div class="conf-meta-row">
           <span class="text-slate-500">Payment Mode:</span>
@@ -316,8 +360,10 @@
       </div>
 
       <div class="mt-4 pt-3 border-t border-slate-100 text-center space-y-2">
-        <p class="text-xs text-slate-500 font-medium">Returning to homepage in <span id="confCountdown" class="font-bold text-teal-800">4</span>s...</p>
-        <a href="/" id="returnHomepageBtn" class="inline-flex items-center justify-center gap-2 w-full py-3 bg-teal-700 hover:bg-teal-800 text-white font-bold rounded-xl text-sm transition">
+        <p class="text-xs text-slate-500 font-medium">Returning to homepage in <span id="confCountdown"
+            class="font-bold text-teal-800">4</span>s...</p>
+        <a href="/" id="returnHomepageBtn"
+          class="inline-flex items-center justify-center gap-2 w-full py-3 bg-teal-700 hover:bg-teal-800 text-white font-bold rounded-xl text-sm transition">
           <i class="fa-solid fa-house"></i>
           <span>Return to Homepage</span>
         </a>
@@ -329,6 +375,7 @@
   <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
   <script src="vendor/supabase.min.js"></script>
   <script src="auth.js?v=20261205a"></script>
-  <script src="checkout.js?v=20261207c"></script>
+  <script src="checkout.js?v=20261207d"></script>
 </body>
+
 </html>

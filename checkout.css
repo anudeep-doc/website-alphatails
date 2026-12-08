@@ -379,9 +379,9 @@ body.checkout-page {
 }
 
 .payment-card-option.active {
-  border-color: var(--brand-primary);
-  background: #f0fdfa;
-  box-shadow: 0 0 0 1px var(--brand-primary);
+  border-color: #6933d3;
+  background: #f5f3ff;
+  box-shadow: 0 0 0 1px #6933d3;
 }
 
 .payment-radio-circle {
@@ -397,8 +397,8 @@ body.checkout-page {
 }
 
 .payment-card-option.active .payment-radio-circle {
-  border-color: var(--brand-primary);
-  background-color: var(--brand-primary);
+  border-color: #6933d3;
+  background-color: #6933d3;
 }
 
 .payment-card-option.active .payment-radio-circle::after {
@@ -439,8 +439,8 @@ body.checkout-page {
 }
 
 .payment-card-option.active .payment-icon-pill {
-  background: #ccfbf1;
-  color: #0f766e;
+  background: #ede9fe;
+  color: #6933d3;
 }
 
 /* Sticky Bottom Action Bar */
@@ -491,7 +491,7 @@ body.checkout-page {
   flex: 1;
   max-width: 240px;
   padding: 0.85rem 1.25rem;
-  background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
+  background: linear-gradient(135deg, #6933d3 0%, #5222b8 100%);
   color: #ffffff;
   font-size: 0.925rem;
   font-weight: 700;
@@ -502,13 +502,13 @@ body.checkout-page {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  box-shadow: 0 4px 12px rgba(15, 118, 110, 0.28);
+  box-shadow: 0 4px 14px rgba(105, 51, 211, 0.34);
   transition: all 0.15s ease;
 }
 
 .sticky-order-btn:hover:not(:disabled) {
-  background: linear-gradient(135deg, #115e59 0%, #0f766e 100%);
-  box-shadow: 0 6px 16px rgba(15, 118, 110, 0.35);
+  background: linear-gradient(135deg, #5a23c8 0%, #43189d 100%);
+  box-shadow: 0 6px 18px rgba(105, 51, 211, 0.42);
 }
 
 .sticky-order-btn:active:not(:disabled) {
@@ -516,7 +516,8 @@ body.checkout-page {
 }
 
 .sticky-order-btn:disabled {
-  background: #94a3b8;
+  background: linear-gradient(135deg, rgba(105, 51, 211, 0.48) 0%, rgba(82, 34, 184, 0.52) 100%);
+  color: #ffffff;
   cursor: not-allowed;
   box-shadow: none;
 }

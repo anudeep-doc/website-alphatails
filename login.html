@@ -90,6 +90,20 @@
                 <input type="text" id="authOtpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Enter 6-digit WhatsApp code" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0f766e] focus:outline-none text-sm tracking-[0.25em] font-bold text-center transition">
             </div>
 
+            <div id="signupConsentBox" class="hidden p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs text-slate-600">
+                <p class="leading-relaxed">
+                    <strong>Privacy Notice (DPDP Rule 3):</strong> AlphaTails Pet Clinic &amp; Store uses your name, mobile number, and optional email solely for account authentication, WhatsApp OTP verification, and order/appointment fulfillment. Read our <a href="/privacy" target="_blank" class="text-[#0f766e] font-bold underline">Standalone Privacy Notice</a>.
+                </p>
+                <label class="flex items-start gap-2 cursor-pointer">
+                    <input type="checkbox" id="authAgeConfirm" class="mt-0.5 accent-[#0f766e]">
+                    <span class="font-semibold text-[#023047]">I confirm that I am <strong>18 years of age or older</strong> (required under DPDP Rule 10). <span class="text-red-500">*</span></span>
+                </label>
+                <label class="flex items-start gap-2 cursor-pointer">
+                    <input type="checkbox" id="authMarketingOptIn" class="mt-0.5 accent-[#0f766e]">
+                    <span>Send me optional pet-care offers &amp; updates via WhatsApp/email (optional, unticked by default).</span>
+                </label>
+            </div>
+
             <button type="submit" id="authSubmitBtn" class="w-full py-3.5 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-bold text-sm shadow-md transition transform active:scale-[0.99] flex items-center justify-center gap-2">
                 <span>Login to AlphaTails</span>
             </button>
@@ -102,6 +116,7 @@
             <a href="/" class="font-semibold hover:text-[#0f766e] flex items-center gap-1">
                 <i class="fa-solid fa-arrow-left"></i> Home
             </a>
+            <a href="/privacy" class="font-semibold hover:text-[#0f766e]">Privacy Notice</a>
             <a id="adminToggleLink" href="/login?redirect=/admin" class="font-bold text-slate-500 hover:text-[#0f766e] flex items-center gap-1">
                 <i class="fa-solid fa-shield-halved"></i> Admin Portal
             </a>

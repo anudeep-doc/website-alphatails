@@ -149,6 +149,50 @@ export async function onRequestGet(context) {
   return jsonResponse({ ok: true, coupons: active }, 200);
 }
 
+async function deleteStoredCoupon(cfg, targetId, targetCode, actorEmail = null) {
+  if (!targetId && !targetCode) {
+    return { ok: false, status: 400, error: "COUPON_ID_REQUIRED", message: "Coupon id or code is required." };
+  }
+  const coupons = await fetchStoredCoupons(cfg);
+  const next = coupons.filter((c) => {
+    const cId = String(c?.id || "").trim();
+    const cCode = String(c?.code || "").trim().toUpperCase();
+    if (targetId && cId === targetId) return false;
+    if (targetCode && cCode === targetCode) return false;
+    return true;
+  });
+  await saveStoredCoupons(cfg, next, actorEmail);
+  return { ok: true, coupons: next, deleted: next.length < coupons.length };
+}
+
+export async function onRequestDelete(context) {
+  const { request, env } = context;
+  const authCheck = await verifyAdminAuth(request, env);
+  if (!authCheck.authorized) {
+    return jsonResponse({ ok: false, error: "UNAUTHORIZED", message: authCheck.message || "Admin access required." }, authCheck.status || 401);
+  }
+  const cfg = getSupabaseAdminConfig(env);
+  if (!cfg.configured) {
+    return jsonResponse({ ok: false, error: "SERVER_UNCONFIGURED", message: "Supabase service credentials missing." }, 503);
+  }
+
+  const url = new URL(request.url);
+  let body = {};
+  try {
+    if ((request.headers.get("Content-Type") || "").toLowerCase().includes("application/json")) {
+      body = await request.json();
+    }
+  } catch (_) {}
+
+  const targetId = String(body?.id || url.searchParams.get("id") || "").trim();
+  const targetCode = String(body?.code || url.searchParams.get("code") || "").trim().toUpperCase();
+  const result = await deleteStoredCoupon(cfg, targetId, targetCode, authCheck.user?.email || null);
+  if (!result.ok) {
+    return jsonResponse({ ok: false, error: result.error, message: result.message }, result.status || 400);
+  }
+  return jsonResponse({ ok: true, deleted: result.deleted, coupons: result.coupons }, 200);
+}
+
 export async function onRequestPost(context) {
   const { request, env } = context;
   const ct = (request.headers.get("Content-Type") || "").toLowerCase();
@@ -174,14 +218,18 @@ export async function onRequestPost(context) {
   }
 
   const action = String(body.action || "upsert").trim().toLowerCase();
-  const coupons = await fetchStoredCoupons(cfg);
 
   if (action === "delete") {
     const targetId = String(body.id || "").trim();
-    const next = coupons.filter((c) => String(c.id) !== targetId);
-    await saveStoredCoupons(cfg, next, authCheck.user?.email || null);
-    return jsonResponse({ ok: true, coupons: next }, 200);
+    const targetCode = String(body.code || "").trim().toUpperCase();
+    const result = await deleteStoredCoupon(cfg, targetId, targetCode, authCheck.user?.email || null);
+    if (!result.ok) {
+      return jsonResponse({ ok: false, error: result.error, message: result.message }, result.status || 400);
+    }
+    return jsonResponse({ ok: true, deleted: result.deleted, coupons: result.coupons }, 200);
   }
+
+  const coupons = await fetchStoredCoupons(cfg);
 
   if (action === "toggle") {
     const targetId = String(body.id || "").trim();

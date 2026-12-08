@@ -1,12 +1,5 @@
 let toastTimeout;
 
-// Initialize EmailJS safely
-if (typeof emailjs !== 'undefined') {
-    try {
-        emailjs.init({ publicKey: "_tlvikFq2NM_veQBy" });
-    } catch (e) { }
-}
-
 document.addEventListener('DOMContentLoaded', async () => {
     if (typeof window.ensureSupabaseClient === 'function') {
         await window.ensureSupabaseClient();
@@ -152,7 +145,9 @@ const packageData = {
         { name: 'LP', price: 500 },
         { name: 'TOTAL PROFILE', price: 1500 },
         { name: 'ULTRA SONOGRAPHY', price: 1200 },
-        { name: 'X-RAY', price: 800 }
+        { name: 'X-RAY', price: 800 },
+        { name: 'VIRAL MARKER PANEL', price: 1200 },
+        { name: 'TICK FEVER PANEL', price: 1200 }
     ],
     'Vaccination': {
         hasSubCats: true,
@@ -245,8 +240,7 @@ async function syncServicePricesFromSupabase() {
     try {
         const { data, error } = await supabaseClient
             .from('services')
-            .select('*')
-            .eq('is_active', true);
+            .select('*');
 
         if (error || !data || data.length === 0) return;
 
@@ -258,14 +252,46 @@ async function syncServicePricesFromSupabase() {
             return null;
         };
 
+        const ALLOWED_DIAGNOSTICS_CAPS = new Set([
+            'VIRAL MARKER PANEL',
+            'TICK FEVER PANEL',
+            'CBC',
+            'LFT',
+            'KFT',
+            'LP',
+            'TOTAL PROFILE',
+            'ULTRA SONOGRAPHY',
+            'X-RAY'
+        ]);
+
         const byCat = {};
+        const seenByCatName = new Set();
+        const activeDiagKeys = new Set();
+        const inactiveDiagKeys = new Set();
         data.forEach(srv => {
             const cat = (srv.category || '').toLowerCase().trim();
+            let cleanName = String(srv.name || '').trim();
+            const isActive = srv.is_active !== false;
+            if (!cat || !cleanName) return;
+            if (cat === 'diagnostics') {
+                const upperName = cleanName.toUpperCase();
+                if (!ALLOWED_DIAGNOSTICS_CAPS.has(upperName)) return;
+                cleanName = upperName;
+                if (isActive) {
+                    activeDiagKeys.add(cleanName.toLowerCase());
+                } else {
+                    inactiveDiagKeys.add(cleanName.toLowerCase());
+                }
+            }
+            if (!isActive) return;
             const price = Number(srv.price ?? srv.base_price);
-            if (!cat || isNaN(price) || price <= 0) return;
+            if (isNaN(price) || price <= 0) return;
+            const dedupKey = `${cat}::${cleanName.toLowerCase()}`;
+            if (seenByCatName.has(dedupKey)) return;
+            seenByCatName.add(dedupKey);
             if (!byCat[cat]) byCat[cat] = [];
             byCat[cat].push({
-                name: String(srv.name || '').trim(),
+                name: cleanName,
                 price
             });
         });
@@ -295,12 +321,32 @@ async function syncServicePricesFromSupabase() {
             if (catItems.length > 0) packageData['Deworming'].subCategories['Cat Deworming'] = catItems;
         }
 
-        // 2. Diagnostics
-        if (byCat['diagnostics']) {
-            packageData['Diagnostics'] = byCat['diagnostics'].map(i => ({ name: i.name, price: i.price }));
-            const minDiag = Math.min(...packageData['Diagnostics'].map(p => Number(p.price) || 350));
+        // 2. Diagnostics (merge unseeded default diagnostics panels, respect deactivated/deleted items, & deduplicate)
+        const strictlyDeactivatedDiag = new Set(
+            [...inactiveDiagKeys].filter(k => !activeDiagKeys.has(k))
+        );
+        if (byCat['diagnostics'] || strictlyDeactivatedDiag.size > 0) {
+            const mergedDiag = [];
+            const seenDiag = new Set();
+            (byCat['diagnostics'] || []).forEach(i => {
+                const k = i.name.toLowerCase();
+                if (!seenDiag.has(k)) {
+                    seenDiag.add(k);
+                    mergedDiag.push({ name: i.name, price: i.price });
+                }
+            });
+            (packageData['Diagnostics'] || []).forEach(defItem => {
+                const k = String(defItem.name || '').trim().toLowerCase();
+                if (k && !seenDiag.has(k) && !strictlyDeactivatedDiag.has(k)) {
+                    seenDiag.add(k);
+                    mergedDiag.push({ name: defItem.name, price: defItem.price });
+                }
+            });
+            packageData['Diagnostics'] = mergedDiag;
+            const prices = packageData['Diagnostics'].map(p => Number(p.price)).filter(n => Number.isFinite(n) && n > 0);
+            const minDiag = prices.length > 0 ? Math.min(...prices) : null;
             const minDiagLabel = document.getElementById('diagnosticsMinPriceLabel');
-            if (minDiagLabel && Number.isFinite(minDiag)) {
+            if (minDiagLabel && minDiag !== null) {
                 minDiagLabel.textContent = `From ₹${minDiag}/-`;
             }
         }
@@ -425,8 +471,41 @@ async function syncServicePricesFromSupabase() {
     }
 }
 
-function selectCategory(category) {
+function appendStep2VisitModeToggle(grid, category, onModeChange) {
+    if (category !== 'Vaccination' && category !== 'Deworming') return;
+    const homeFee = getAdminHomeVisitFee();
+    const isHome = window.__preferredVisitMode === 'at_home';
+    const bar = document.createElement('div');
+    bar.className = "col-span-full flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-sky-50 border border-sky-200 mb-1";
+    bar.innerHTML = `
+        <span class="text-xs font-extrabold text-[#023047]">
+            <i class="fa-solid fa-house-medical text-sky-600 mr-1.5"></i>${category} Service Mode:
+        </span>
+        <div class="flex items-center gap-2">
+            <button type="button" data-step2-visit="at_clinic" class="px-3 py-1.5 rounded-lg text-xs font-bold border transition ${!isHome ? 'bg-[#0f766e] text-white border-[#0f766e]' : 'bg-white text-slate-700 border-slate-200 hover:border-[#0f766e]'}">
+                At Clinic (+₹0)
+            </button>
+            <button type="button" data-step2-visit="at_home" class="px-3 py-1.5 rounded-lg text-xs font-bold border transition ${isHome ? 'bg-amber-600 text-white border-amber-600' : 'bg-white text-slate-700 border-slate-200 hover:border-amber-500'}">
+                <i class="fa-solid fa-house mr-1"></i>At Home (+₹${homeFee})
+            </button>
+        </div>
+    `;
+    bar.querySelectorAll('[data-step2-visit]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            window.__preferredVisitMode = btn.getAttribute('data-step2-visit') === 'at_home' ? 'at_home' : 'at_clinic';
+            onModeChange();
+        });
+    });
+    grid.appendChild(bar);
+}
+
+function selectCategory(category, opts = {}) {
     window.__activeBookingCategory = category;
+    if (opts && (opts.preferVisitMode === 'at_home' || opts.preferVisitMode === 'at_clinic')) {
+        window.__preferredVisitMode = opts.preferVisitMode;
+    } else if (!opts || !opts.preserveVisitMode) {
+        window.__preferredVisitMode = 'at_clinic';
+    }
     const existingDate = document.getElementById('bookingDate')?.value;
     if (existingDate && category !== 'Boarding') {
         loadAndRenderGroomingSlots(existingDate);
@@ -470,6 +549,7 @@ function selectCategory(category) {
     } else if (packageData[category].hasSubCats) {
         const isBathing = category.toLowerCase().includes('bathing');
         header.innerText = isBathing ? `Step 2: Select Bathing Type for ${category}` : `Step 2: Select Pet Type for ${category}`;
+        appendStep2VisitModeToggle(grid, category, () => selectCategory(category, { preserveVisitMode: true }));
         const subCats = Object.keys(packageData[category].subCategories);
 
         subCats.forEach(subCat => {
@@ -478,6 +558,28 @@ function selectCategory(category) {
             btn.innerHTML = `<span class="font-extrabold text-sm text-[#023047]"><i class="fa-solid ${parentIcon} mr-2 text-base"></i>${subCat}</span><span class="text-xs font-bold text-slate-500">View Options <i class="fa-solid fa-chevron-right ml-1"></i></span>`;
             btn.onclick = () => showSubCategoryPackages(category, subCat, parentIcon);
             grid.appendChild(btn);
+        });
+    } else if (category === 'Vet at Home') {
+        const homeFee = getAdminHomeVisitFee();
+        header.innerText = `Step 2: Select Home Visit Service`;
+        packageData[category].forEach(item => {
+            const btn = document.createElement('div');
+            btn.className = "sub-item p-4 rounded-xl border border-slate-200 hover:border-[#0f766e] hover:bg-slate-50 cursor-pointer flex items-center justify-between transition";
+            btn.innerHTML = `<span class="font-semibold text-sm text-slate-700"><i class="fa-solid ${parentIcon} mr-2"></i>${item.name}</span><span class="price-tag font-bold text-[#0f766e]">₹${item.price}/-</span>`;
+            btn.onclick = () => selectPackage(`${category} - ${item.name}`, item.price);
+            grid.appendChild(btn);
+        });
+
+        const homeExtras = [
+            { targetCategory: 'Vaccination', title: 'Vaccination at Home (Dog / Cat)', icon: 'fa-shield-dog text-sky-600', priceLabel: `From ₹${499 + homeFee}/-` },
+            { targetCategory: 'Deworming', title: 'Deworming at Home (Dog / Cat)', icon: 'fa-capsules text-[#00796B]', priceLabel: `From ₹${149 + homeFee}/-` }
+        ];
+        homeExtras.forEach(extra => {
+            const card = document.createElement('div');
+            card.className = "sub-item p-4 rounded-xl border border-amber-200 bg-amber-50/40 hover:border-[#0f766e] hover:bg-amber-50 cursor-pointer flex items-center justify-between transition";
+            card.innerHTML = `<span class="font-bold text-sm text-[#023047]"><i class="fa-solid ${extra.icon} mr-2"></i>${extra.title}</span><span class="price-tag font-bold text-amber-800">${extra.priceLabel}</span>`;
+            card.onclick = () => selectCategory(extra.targetCategory, { preferVisitMode: 'at_home' });
+            grid.appendChild(card);
         });
     } else {
         header.innerText = `Step 2: Select ${category} Package`;
@@ -523,13 +625,20 @@ function showSubCategoryPackages(category, subCat, parentIcon = 'fa-paw text-tea
     const backBtn = document.createElement('div');
     backBtn.className = "col-span-full mb-1 text-xs font-bold text-[#0f766e] cursor-pointer hover:underline flex items-center gap-1";
     backBtn.innerHTML = `<i class="fa-solid fa-arrow-left"></i> Change ${category} Option`;
-    backBtn.onclick = () => selectCategory(category);
+    backBtn.onclick = () => selectCategory(category, { preserveVisitMode: true });
     grid.appendChild(backBtn);
 
+    appendStep2VisitModeToggle(grid, category, () => showSubCategoryPackages(category, subCat, parentIcon));
+
+    const isAtHome = (category === 'Vaccination' || category === 'Deworming') && window.__preferredVisitMode === 'at_home';
+    const homeAddon = isAtHome ? getAdminHomeVisitFee() : 0;
+
     packageData[category].subCategories[subCat].forEach(item => {
+        const shownPrice = Number(item.price) + homeAddon;
+        const modeHint = isAtHome ? ' <span class="text-[11px] font-bold text-amber-700">(At Home)</span>' : '';
         const btn = document.createElement('div');
         btn.className = "sub-item p-4 rounded-xl border border-slate-200 hover:border-[#0f766e] hover:bg-slate-50 cursor-pointer flex items-center justify-between transition";
-        btn.innerHTML = `<span class="font-semibold text-sm text-slate-700"><i class="fa-solid ${parentIcon} mr-2"></i>${subCat} - ${item.name}</span><span class="price-tag font-bold text-[#0f766e]">₹${item.price}/-</span>`;
+        btn.innerHTML = `<span class="font-semibold text-sm text-slate-700"><i class="fa-solid ${parentIcon} mr-2"></i>${subCat} - ${item.name}${modeHint}</span><span class="price-tag font-bold text-[#0f766e]">₹${shownPrice}/-</span>`;
         btn.onclick = () => selectPackage(`${subCat} (${item.name})`, item.price);
         grid.appendChild(btn);
     });
@@ -821,6 +930,17 @@ function refreshSelectedServiceTotalPrice() {
     if (visitHomeFeeLabel) visitHomeFeeLabel.textContent = `+ ₹${homeFee}/-`;
 
     const mode = getSelectedVisitMode();
+    window.__preferredVisitMode = mode;
+    const clinicCard = document.getElementById('visitLocationClinicCard');
+    const homeCard = document.getElementById('visitLocationHomeCard');
+    if (clinicCard) {
+        clinicCard.classList.toggle('border-[#0f766e]', mode === 'at_clinic');
+        clinicCard.classList.toggle('border-slate-200', mode !== 'at_clinic');
+    }
+    if (homeCard) {
+        homeCard.classList.toggle('border-amber-500', mode === 'at_home');
+        homeCard.classList.toggle('border-slate-200', mode !== 'at_home');
+    }
     const total = basePrice + (mode === 'at_home' ? homeFee : 0);
     const priceEl = document.getElementById('finalSelectedPrice');
     if (priceEl) priceEl.innerText = `₹${total}/-`;
@@ -840,8 +960,9 @@ function selectPackage(serviceName, price) {
     const visitSection = document.getElementById('visitLocationSection');
     if (visitSection) {
         visitSection.classList.toggle('hidden', !showVisitLocation);
-        const clinicRadio = document.querySelector('input[name="visitLocationMode"][value="at_clinic"]');
-        if (clinicRadio) clinicRadio.checked = true;
+        const targetVal = showVisitLocation && window.__preferredVisitMode === 'at_home' ? 'at_home' : 'at_clinic';
+        const targetRadio = document.querySelector(`input[name="visitLocationMode"][value="${targetVal}"]`);
+        if (targetRadio) targetRadio.checked = true;
     }
     if (!window.__visitLocationListenersAttached) {
         window.__visitLocationListenersAttached = true;
@@ -980,8 +1101,6 @@ async function sendBookingConfirmation(booking) {
             return false;
         }
 
-        const sid = result.sid || result.messageSid || 'confirmed';
-        console.log('[SMS/CONFIRMED] Booking SMS sent successfully:', { ok: true, sid, bookingId: result.bookingId || booking.id });
         return true;
     } catch (error) {
         console.warn('[SMS/DISPATCH_NOTICE] Non-blocking SMS notice:', error.message || error);
@@ -997,6 +1116,17 @@ async function handleFinalBooking(event) {
 
     const loggedInUser = await requireCustomerLogin();
     if (!loggedInUser) return; // Preserved in draft; redirects smoothly to login.html
+
+    if (typeof window.recordDpdpConsent === 'function') {
+        const mktOptIn = Boolean(document.getElementById('bookingMarketingOptIn')?.checked);
+        void window.recordDpdpConsent({
+            consents: [
+                { purpose: 'booking_fulfillment', consented: true },
+                { purpose: 'marketing_whatsapp', consented: mktOptIn }
+            ],
+            sourcePage: '/booking'
+        });
+    }
 
     const submitBtn = document.getElementById('bookingSubmitBtn');
     const statusEl = document.getElementById('bookingStatus');
@@ -1188,8 +1318,9 @@ async function handleFinalBooking(event) {
             }
 
             cashfreeOrderId = createData.cf_order_id || bookingPayload.id;
+            const visitLocLabel = getSelectedVisitMode() === 'at_home' ? 'at home' : 'at clinic';
             const paymentTag = payInfo.mode === 'clinic_advance'
-                ? `[Payment: Clinic Advance ₹${payableAmount} Paid | Balance ₹${payInfo.balanceAtClinic} at clinic | CF Order: ${cashfreeOrderId}]`
+                ? `[Payment: Clinic Advance ₹${payableAmount} Paid | Balance ₹${payInfo.balanceAtClinic} ${visitLocLabel} | CF Order: ${cashfreeOrderId}]`
                 : `[Payment: Full Online ₹${payableAmount} Paid | CF Order: ${cashfreeOrderId}]`;
             notes = notes ? `${notes} | ${paymentTag}` : paymentTag;
             bookingPayload.paymentMode = payInfo.mode;
@@ -1241,24 +1372,7 @@ async function handleFinalBooking(event) {
         existingBookings.unshift(bookingPayload);
         localStorage.setItem('alphatails_bookings', JSON.stringify(existingBookings));
 
-        // 3. Send Email via EmailJS (if configured)
-        if (typeof emailjs !== 'undefined') {
-            try {
-                await emailjs.send('service_ID', 'template_ID', {
-                    to_name: customerName,
-                    customer_phone: phone,
-                    customer_email: email,
-                    selected_service: service,
-                    booking_date: date,
-                    booking_time: time,
-                    booking_id: bookingPayload.id
-                });
-            } catch (emailErr) {
-                console.warn('Email notification notice:', emailErr);
-            }
-        }
-
-        // 4. Trigger Backend WhatsApp Notification
+        // 3. Trigger Backend WhatsApp Notification (Legacy EmailJS relay removed per DPDP Rule 15)
         let smsSuccess = false;
         try {
             smsSuccess = await sendBookingConfirmation(bookingPayload);
@@ -1327,6 +1441,7 @@ const BOOKING_DRAFT_KEY = 'alphatails_booking_draft';
                     const draft = {
                         service,
                         price,
+                        visitMode: getSelectedVisitMode(),
                         name,
                         phone,
                         email,
@@ -1373,9 +1488,20 @@ const BOOKING_DRAFT_KEY = 'alphatails_booking_draft';
                         const formSection = document.getElementById('appointmentFormSection');
                         const step3Badge = document.getElementById('step3Badge');
                         const step3Text = document.getElementById('step3Text');
+                        const lowerSrv = String(draft.service).toLowerCase();
+                        const showVisit = lowerSrv.includes('vaccin') || lowerSrv.includes('deworm');
+                        const visitSection = document.getElementById('visitLocationSection');
 
                         if (serviceInput) serviceInput.value = draft.service;
                         if (priceTag && draft.price) priceTag.innerText = draft.price;
+                        if (visitSection) {
+                            visitSection.classList.toggle('hidden', !showVisit);
+                            if (showVisit && (draft.visitMode === 'at_home' || draft.visitMode === 'at_clinic')) {
+                                window.__preferredVisitMode = draft.visitMode;
+                                const r = document.querySelector(`input[name="visitLocationMode"][value="${draft.visitMode}"]`);
+                                if (r) r.checked = true;
+                            }
+                        }
 
                         if (formSection) formSection.classList.remove('hidden');
                         if (step3Badge) step3Badge.className = "w-8 h-8 mx-auto rounded-full bg-[#0f766e] text-white font-bold flex items-center justify-center text-sm shadow-sm";
@@ -1861,9 +1987,10 @@ const BOOKING_DRAFT_KEY = 'alphatails_booking_draft';
                 });
 
                 if (visibleCount === 0) {
+                    const slotScopeLabel = activeCat ? activeCat.toLowerCase() : 'appointment';
                     grid.innerHTML = `
             <div class="col-span-full p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold text-center">
-                <i class="fa-solid fa-clock-rotate-left mr-1.5"></i> All grooming slots for today have already passed. Please select another date.
+                <i class="fa-solid fa-clock-rotate-left mr-1.5"></i> All ${slotScopeLabel} slots for today have already passed. Please select another date.
             </div>
         `;
                 } else {

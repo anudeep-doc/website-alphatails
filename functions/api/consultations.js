@@ -1,4 +1,57 @@
 import { jsonResponse } from "./payments/_shared.js";
+import { verifyAdminAuth } from "./upload-image.js";
+import { getSupabaseAdminConfig, logAuditEvent, maskConsultationForAdmin } from "../_lib/privacy.js";
+
+/**
+ * GET /api/consultations — Admin-only masked list of doctor_consultations.
+ */
+export async function onRequestGet(context) {
+  const { request, env } = context;
+
+  const authCheck = await verifyAdminAuth(request, env);
+  if (!authCheck.authorized) {
+    return jsonResponse({ ok: false, error: authCheck.error || "UNAUTHORIZED" }, authCheck.status || 401);
+  }
+
+  const cfg = getSupabaseAdminConfig(env);
+  if (!cfg.configured) {
+    return jsonResponse({ ok: false, error: "SUPABASE_NOT_CONFIGURED" }, 503);
+  }
+
+  const url = new URL(request.url);
+  const limitRaw = parseInt(url.searchParams.get("limit") || "100", 10);
+  const offsetRaw = parseInt(url.searchParams.get("offset") || "0", 10);
+  const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(limitRaw, 1), 200) : 100;
+  const offset = Number.isFinite(offsetRaw) && offsetRaw >= 0 ? offsetRaw : 0;
+
+  const res = await fetch(
+    `${cfg.supabaseUrl}/rest/v1/doctor_consultations?select=*&order=created_at.desc&limit=${limit}&offset=${offset}`,
+    {
+      method: "GET",
+      headers: {
+        apikey: cfg.serviceKey,
+        Authorization: `Bearer ${cfg.serviceKey}`
+      }
+    }
+  );
+  if (!res.ok) {
+    const errText = await res.text().catch(() => `HTTP ${res.status}`);
+    return jsonResponse({ ok: false, error: "CONSULTATIONS_FETCH_FAILED", message: errText }, 502);
+  }
+
+  const rows = await res.json().catch(() => []);
+  const consultations = (Array.isArray(rows) ? rows : []).map(maskConsultationForAdmin);
+
+  await logAuditEvent(env, {
+    actorId: authCheck.user?.id || null,
+    actorRole: authCheck.user?.role || "admin",
+    action: "ADMIN_LIST_CONSULTATIONS",
+    resourceType: "doctor_consultations",
+    meta: { limit, offset, count: consultations.length }
+  });
+
+  return jsonResponse({ ok: true, consultations }, 200);
+}
 
 /**
  * Cloudflare Pages Function: POST /api/consultations

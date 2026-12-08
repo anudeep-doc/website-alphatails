@@ -153,7 +153,7 @@ export async function onRequestPost(context) {
 
   if (!upsertRes.ok) {
     const errText = await upsertRes.text().catch(() => `HTTP ${upsertRes.status}`);
-    log.error("WHATSAPP_OTP_STORE_FAILED", errText, { phoneDigits });
+    log.error("WHATSAPP_OTP_STORE_FAILED", errText, { phoneLast4: phoneDigits.slice(-4) });
     return jsonResponse(
       {
         ok: false,

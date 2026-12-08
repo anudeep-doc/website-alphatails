@@ -369,6 +369,18 @@ async function handleBookingSubmit(e) {
     console.warn('Consultation WhatsApp dispatch notice:', waErr);
   }
 
+  if (typeof window.recordDpdpConsent === 'function') {
+    const mktOptIn = Boolean(document.getElementById('consultMarketingOptIn')?.checked);
+    void window.recordDpdpConsent({
+      consents: [
+        { purpose: 'consultation_fulfillment', consented: true },
+        { purpose: 'marketing_whatsapp', consented: mktOptIn }
+      ],
+      sourcePage: '/consultation',
+      subjectPhone: phone
+    });
+  }
+
   try { localStorage.removeItem('alphatails_consult_draft'); } catch (_) {}
   closeBookingModal();
   showToast(`Doctor consultation booked successfully! (Ref: ${consultRef}). Our team will contact you shortly.`);

@@ -110,6 +110,10 @@
                 <i class="fa-solid fa-user-pen mr-1.5"></i>
                 Edit Profile
             </button>
+            <button data-profile-tab="privacy" id="tabBtn-privacy" class="profile-tab tab-inactive px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-600 border border-slate-200 hover:border-[#0f766e] transition">
+                <i class="fa-solid fa-shield-halved mr-1.5"></i>
+                Privacy &amp; Data Rights
+            </button>
         </div>
 
         <!-- TAB 1: MY BOOKINGS -->
@@ -205,11 +209,110 @@
             </div>
         </section>
 
+        <!-- TAB 5: PRIVACY & DATA RIGHTS (DPDP ACT 2023 / RULES 2025) -->
+        <section id="tabContent-privacy" class="hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Access / Portability & Optional Consent Withdrawal -->
+                <div class="bg-white rounded-3xl p-6 sm:p-7 border border-[#ccfbf1] shadow-sm space-y-5">
+                    <div>
+                        <h2 class="text-lg font-extrabold text-[#023047]">Data Access &amp; Consent Preferences</h2>
+                        <p class="text-xs text-slate-500 mt-1">Exercise your DPDP Rule 14 rights to export your data or withdraw optional marketing consents. Core transactional OTPs and order/booking updates remain active for fulfilled services.</p>
+                    </div>
+
+                    <div class="p-4 rounded-2xl bg-[#f0fdfa] border border-[#ccfbf1] space-y-2">
+                        <p class="text-xs font-bold text-[#023047]">Download Your Stored Personal Data</p>
+                        <p class="text-[11px] text-slate-600">Exports your profile, pet details, bookings, consultations, shop orders, consent history, and grievance tickets as JSON.</p>
+                        <button type="button" id="downloadMyDataBtn" class="px-4 py-2.5 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-bold text-xs transition">
+                            <i class="fa-solid fa-download mr-1.5"></i> Download My Data (JSON)
+                        </button>
+                        <p id="exportDataStatus" class="text-xs font-semibold text-teal-700"></p>
+                    </div>
+
+                    <div class="space-y-3 pt-2 border-t border-slate-100">
+                        <p class="text-xs font-bold text-[#023047] uppercase tracking-wide">Optional Communication Consents</p>
+                        <label class="flex items-start gap-2.5 text-xs text-slate-700 cursor-pointer">
+                            <input type="checkbox" id="consentMktWhatsapp" class="mt-0.5 accent-[#0f766e]">
+                            <span>Optional WhatsApp promotional offers &amp; restock alerts</span>
+                        </label>
+                        <label class="flex items-start gap-2.5 text-xs text-slate-700 cursor-pointer">
+                            <input type="checkbox" id="consentMktEmail" class="mt-0.5 accent-[#0f766e]">
+                            <span>Optional Email pet-care newsletters &amp; offers</span>
+                        </label>
+                        <button type="button" id="saveConsentsBtn" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs transition">
+                            Save Consent Preferences
+                        </button>
+                        <p id="consentSaveStatus" class="text-xs font-semibold text-teal-700"></p>
+                    </div>
+                </div>
+
+                <!-- Grievance / Correction / Nomination -->
+                <div class="bg-white rounded-3xl p-6 sm:p-7 border border-[#ccfbf1] shadow-sm space-y-4">
+                    <div>
+                        <h2 class="text-lg font-extrabold text-[#023047]">Grievance, Correction &amp; Nomination</h2>
+                        <p class="text-xs text-slate-500 mt-1">Contact: <strong>Grievance Officer — AlphaTails Privacy Desk</strong> (<a href="mailto:alphatails.clinic@gmail.com" class="text-[#0f766e] underline">alphatails.clinic@gmail.com</a>)</p>
+                    </div>
+
+                    <form id="grievanceForm" class="space-y-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Request Type</label>
+                            <select id="grievanceCategory" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:border-[#0f766e] focus:outline-none">
+                                <option value="grievance">Privacy Grievance</option>
+                                <option value="correction">Data Correction Request</option>
+                                <option value="nomination">Nominate Representative (DPDP Rule 14)</option>
+                                <option value="consent_withdrawal">Consent Withdrawal Follow-up</option>
+                                <option value="erasure_support">Erasure Support Request</option>
+                            </select>
+                        </div>
+                        <div id="nomineeFieldsWrap" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Nominee Full Name</label>
+                                <input type="text" id="grievanceNomineeName" placeholder="Full Name" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:border-[#0f766e] focus:outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Relationship</label>
+                                <input type="text" id="grievanceNomineeRelation" placeholder="e.g. Spouse / Parent" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:border-[#0f766e] focus:outline-none">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Subject</label>
+                            <input type="text" id="grievanceSubject" required placeholder="Brief summary of your request" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:border-[#0f766e] focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Details</label>
+                            <textarea id="grievanceDescription" rows="3" required placeholder="Provide details so our Grievance Officer can assist..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:border-[#0f766e] focus:outline-none"></textarea>
+                        </div>
+                        <button type="submit" id="submitGrievanceBtn" class="px-5 py-2.5 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-bold text-xs transition">
+                            Submit Request
+                        </button>
+                        <p id="grievanceStatusMsg" class="text-xs font-semibold"></p>
+                    </form>
+
+                    <div id="grievanceHistoryList" class="pt-3 border-t border-slate-100 space-y-2 text-xs text-slate-600"></div>
+                </div>
+            </div>
+
+            <!-- Account Erasure / Anonymization -->
+            <div class="bg-red-50/60 rounded-3xl p-6 sm:p-7 border border-red-200 space-y-3">
+                <h2 class="text-lg font-extrabold text-red-900">Delete Account &amp; Erase Personal Data (DPDP Rule 8 &amp; 14)</h2>
+                <p class="text-xs text-red-800 leading-relaxed">
+                    Permanently deletes your login account and anonymizes your personal identifiers (name, phone, email, address, pet details). Anonymized invoice totals and transaction references are retained solely for statutory Indian GST/tax compliance. Accounts with active paid orders in transit or upcoming paid appointments cannot be erased until fulfillment completes.
+                </p>
+                <div class="flex flex-col sm:flex-row sm:items-center gap-3 pt-1">
+                    <input type="text" id="eraseConfirmInput" placeholder='Type "DELETE" to confirm' class="px-4 py-2.5 rounded-xl border border-red-300 bg-white text-sm font-bold text-red-900 focus:outline-none focus:border-red-600 sm:w-60">
+                    <button type="button" id="eraseAccountBtn" class="px-5 py-2.5 rounded-xl bg-red-700 hover:bg-red-800 text-white font-bold text-xs transition">
+                        Permanently Erase My Account
+                    </button>
+                </div>
+                <p id="eraseAccountMsg" class="text-xs font-bold"></p>
+            </div>
+        </section>
+
     </main>
 
     <!-- Footer -->
-    <footer class="bg-[#023047] text-slate-300 py-6 text-center text-xs mt-12">
-        <p>&copy; 2026 AlphaTails Pet Care. All rights reserved.</p>
+    <footer class="bg-[#023047] text-slate-300 py-6 text-center text-xs mt-12 px-4 space-y-1">
+        <p>&copy; 2026 AlphaTails Pet Clinic &amp; Store. All rights reserved. &middot; <a href="/privacy" class="text-[#2dd4bf] underline">Privacy Notice</a></p>
+        <p class="text-slate-400">Grievance Officer — AlphaTails Privacy Desk &middot; <a href="mailto:alphatails.clinic@gmail.com" class="underline hover:text-white">alphatails.clinic@gmail.com</a> &middot; Air Bypass Road, Near New Balaji Colony, Tirupati, AP 517502</p>
     </footer>
 
     <!-- Auth & Profile Scripts -->

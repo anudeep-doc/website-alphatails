@@ -1070,7 +1070,7 @@ async function handlePlaceOrder() {
     if (placeOrderBtnText) placeOrderBtnText.textContent = "Placing Order...";
   }
 
-  const orderRef = "ORD-" + Math.floor(100000 + Math.random() * 900000);
+  let orderRef = "ORD-" + Math.floor(100000 + Math.random() * 900000);
   const assignedStore = customerLocation.assignedStore || findNearestStore(customerLocation.lat || 13.6288, customerLocation.lon || 79.4192);
   const distKm = customerLocation.distanceKm !== null ? customerLocation.distanceKm : (assignedStore.distanceKm || 0);
 
@@ -1080,6 +1080,18 @@ async function handlePlaceOrder() {
   const discountedSub = Math.max(0, itemsSubtotal - couponDiscountVal);
   const finalGrandTotal = isBeyond517501 ? discountedSub : (discountedSub + deliveryFeeVal);
   const deliveryNotes = isBeyond517501 ? "Pincode beyond 517501 - representative will contact for delivery charges" : null;
+
+  if (typeof window.recordDpdpConsent === "function") {
+    const mktOptIn = Boolean(document.getElementById("checkoutMarketingOptIn")?.checked);
+    void window.recordDpdpConsent({
+      consents: [
+        { purpose: "order_fulfillment", consented: true },
+        { purpose: "marketing_whatsapp", consented: mktOptIn }
+      ],
+      sourcePage: "/checkout",
+      subjectPhone: phone
+    });
+  }
 
   // 1. ONLINE PAYMENT HANDLING (Cashfree Payment Gateway)
   let cashfreeMetadata = null;
@@ -1191,7 +1203,7 @@ async function handlePlaceOrder() {
       }
     } catch (paymentErr) {
       console.error("[CASHFREE_CHECKOUT_ERROR]", paymentErr);
-      showAlert("Payment network error. Please try again.");
+      showAlert(paymentErr?.message ? `Payment error: ${paymentErr.message}` : "Payment network error. Please try again.");
       if (placeOrderBtn) placeOrderBtn.disabled = false;
       if (placeOrderBtnText) placeOrderBtnText.textContent = "Confirm & Place Order";
       return;

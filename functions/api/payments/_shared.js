@@ -155,7 +155,7 @@ export async function decrementProductStockForOrder(supabaseUrl, serviceKey, ord
             "Content-Type": "application/json",
             Prefer: "return=representation"
           },
-          body: JSON.stringify({ stock: nextStock })
+          body: JSON.stringify({ stock: nextStock, stock_quantity: nextStock })
         }
       );
       if (!updRes.ok) break;

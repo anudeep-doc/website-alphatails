@@ -3,7 +3,22 @@
  * and optional non-blocking persistence to Supabase public.app_logs.
  */
 
-const SENSITIVE_KEY_RE = /(secret|token|password|authorization|auth_token|api_key|service_role|x-admin-key|signature)/i;
+const SENSITIVE_KEY_RE = /(secret|token|password|authorization|auth_token|api_key|service_role|x-admin-key|signature|otp_hash|^otp$)/i;
+const PII_KEY_RE = /(phone|phonedigits|mobile|email|address|delivery_address|shipping_address|owner_name|customer_name)/i;
+
+function maskPiiValue(key, value) {
+  const str = String(value ?? "");
+  if (!str) return value;
+  if (/phone|mobile/i.test(key)) {
+    const digits = str.replace(/\D/g, "");
+    return digits.length >= 4 ? `******${digits.slice(-4)}` : "[REDACTED_PHONE]";
+  }
+  if (/email/i.test(key) && str.includes("@")) {
+    const [local, domain] = str.split("@");
+    return `${local.slice(0, 1) || "*"}***@${domain}`;
+  }
+  return "[REDACTED_PII]";
+}
 
 export function redactSensitive(value, depth = 0) {
   if (depth > 4 || value === null || value === undefined) return value;
@@ -18,6 +33,8 @@ export function redactSensitive(value, depth = 0) {
     for (const [k, v] of Object.entries(value)) {
       if (SENSITIVE_KEY_RE.test(k)) {
         out[k] = "[REDACTED]";
+      } else if (PII_KEY_RE.test(k)) {
+        out[k] = maskPiiValue(k, v);
       } else {
         out[k] = redactSensitive(v, depth + 1);
       }

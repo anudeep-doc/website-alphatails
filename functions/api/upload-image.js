@@ -1,4 +1,5 @@
 import { createLogger } from "../_lib/logger.js";
+import { logAuditEvent } from "../_lib/privacy.js";
 
 const ALLOWED_MIMES = new Set([
   "image/jpeg",
@@ -134,6 +135,14 @@ export async function verifyAdminAuth(request, env) {
     });
 
     if (!userRes.ok) {
+      await logAuditEvent(env, {
+        actorRole: "anonymous",
+        action: "ADMIN_AUTH_FAILURE",
+        resourceType: "admin_auth",
+        outcome: "denied",
+        reason: "INVALID_SUPABASE_TOKEN",
+        meta: { path: new URL(request.url).pathname }
+      });
       return { authorized: false, status: 401, reason: "INVALID_SUPABASE_TOKEN" };
     }
 
@@ -165,6 +174,15 @@ export async function verifyAdminAuth(request, env) {
       }
     }
 
+    await logAuditEvent(env, {
+      actorId: user.id,
+      actorRole: "customer",
+      action: "ADMIN_AUTH_FAILURE",
+      resourceType: "admin_auth",
+      outcome: "forbidden",
+      reason: "FORBIDDEN_NOT_ADMIN",
+      meta: { path: new URL(request.url).pathname }
+    });
     return { authorized: false, status: 403, reason: "FORBIDDEN_NOT_ADMIN" };
   } catch (err) {
     console.error("[AUTH/ADMIN_VERIFY_ERROR]", err.message);

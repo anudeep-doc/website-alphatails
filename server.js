@@ -49,8 +49,6 @@ app.use(helmet({
                 "'self'",
                 "https://*.supabase.co",
                 "wss://*.supabase.co",
-                "https://formspree.io",
-                "https://api.emailjs.com",
                 "https://sandbox.cashfree.com",
                 "https://api.cashfree.com"
             ],
@@ -63,7 +61,6 @@ app.use(helmet({
             baseUri: ["'self'"],
             formAction: [
                 "'self'",
-                "https://formspree.io",
                 "https://sandbox.cashfree.com",
                 "https://api.cashfree.com"
             ],

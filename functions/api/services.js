@@ -18,9 +18,64 @@ function getSupabaseAdminConfig(env = {}) {
   return { supabaseUrl, serviceKey, configured: Boolean(supabaseUrl && serviceKey) };
 }
 
+async function deactivateServiceById(cfg, serviceId) {
+  const id = String(serviceId || "").trim();
+  if (!id) {
+    return jsonResponse({ ok: false, error: "SERVICE_ID_REQUIRED" }, 400);
+  }
+
+  const res = await fetch(`${cfg.supabaseUrl}/rest/v1/services?id=eq.${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: {
+      apikey: cfg.serviceKey,
+      Authorization: `Bearer ${cfg.serviceKey}`,
+      "Content-Type": "application/json",
+      Prefer: "return=representation"
+    },
+    body: JSON.stringify({ is_active: false })
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => `HTTP ${res.status}`);
+    return jsonResponse({ ok: false, error: "SERVICE_DELETE_FAILED", message: errText }, 502);
+  }
+
+  const rows = await res.json().catch(() => []);
+  return jsonResponse({ ok: true, deleted: true, id, service: Array.isArray(rows) ? rows[0] || null : null }, 200);
+}
+
+/**
+ * DELETE /api/services?id=...
+ * Admin-only endpoint to deactivate/delete a service row in Supabase.
+ */
+export async function onRequestDelete(context) {
+  const { request, env } = context;
+  const authCheck = await verifyAdminAuth(request, env);
+  if (!authCheck.authorized) {
+    return jsonResponse({ ok: false, error: authCheck.error || "UNAUTHORIZED" }, authCheck.status || 401);
+  }
+
+  const cfg = getSupabaseAdminConfig(env);
+  if (!cfg.configured) {
+    return jsonResponse({ ok: false, error: "SUPABASE_NOT_CONFIGURED" }, 503);
+  }
+
+  const url = new URL(request.url);
+  let bodyId = "";
+  try {
+    if ((request.headers.get("Content-Type") || "").toLowerCase().includes("application/json")) {
+      const body = await request.json();
+      bodyId = String(body?.id || "").trim();
+    }
+  } catch (_) {}
+
+  const id = bodyId || String(url.searchParams.get("id") || "").trim();
+  return deactivateServiceById(cfg, id);
+}
+
 /**
  * POST /api/services
- * Admin-only endpoint to update clinic/grooming/boarding service prices in Supabase.
+ * Admin-only endpoint to update or delete clinic/grooming/boarding services in Supabase.
  */
 export async function onRequestPost(context) {
   const { request, env } = context;
@@ -46,6 +101,10 @@ export async function onRequestPost(context) {
     return jsonResponse({ ok: false, error: "INVALID_JSON" }, 400);
   }
 
+  if (String(body?.action || "").trim().toLowerCase() === "delete") {
+    return deactivateServiceById(cfg, body?.id);
+  }
+
   // Batch update support: { updates: [{ id, name?, price }, ...] }
   if (Array.isArray(body?.updates)) {
     const updates = body.updates;
@@ -57,7 +116,12 @@ export async function onRequestPost(context) {
     for (const item of updates) {
       const itemId = String(item?.id || "").trim();
       const itemPrice = Number(item?.price);
+      const hasNameProp = Object.prototype.hasOwnProperty.call(item || {}, "name");
       const itemName = typeof item?.name === "string" ? item.name.trim().slice(0, 200) : "";
+      // Ignore items with blank/empty-space names during batch save
+      if (hasNameProp && !itemName) {
+        continue;
+      }
       if (!itemId || !Number.isFinite(itemPrice) || itemPrice < 0) {
         return jsonResponse({ ok: false, error: "INVALID_BATCH_ITEM", message: "Each item requires valid id and non-negative price." }, 400);
       }
@@ -67,6 +131,10 @@ export async function onRequestPost(context) {
       };
       if (itemName) patch.name = itemName;
       normalized.push({ id: itemId, patch });
+    }
+
+    if (normalized.length === 0) {
+      return jsonResponse({ ok: true, updatedCount: 0, services: [], ignoredBlankCount: updates.length }, 200);
     }
 
     const results = await Promise.all(
@@ -99,10 +167,14 @@ export async function onRequestPost(context) {
 
   const id = String(body?.id || "").trim();
   const price = Number(body?.price);
+  const hasNameProp = Object.prototype.hasOwnProperty.call(body || {}, "name");
   const name = typeof body?.name === "string" ? body.name.trim().slice(0, 200) : "";
 
   if (!id) {
     return jsonResponse({ ok: false, error: "SERVICE_ID_REQUIRED" }, 400);
+  }
+  if (hasNameProp && !name) {
+    return jsonResponse({ ok: true, ignored: true, message: "Blank service name ignored." }, 200);
   }
   if (!Number.isFinite(price) || price < 0) {
     return jsonResponse({ ok: false, error: "INVALID_PRICE" }, 400);

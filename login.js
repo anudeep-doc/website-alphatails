@@ -205,6 +205,9 @@ function switchTab(selectedMode) {
     const phoneField = document.getElementById('phoneField');
     const emailField = document.getElementById('emailField');
     const otpCodeField = document.getElementById('otpCodeField');
+    const signupConsentBox = document.getElementById('signupConsentBox');
+    const authAgeConfirm = document.getElementById('authAgeConfirm');
+    const authMarketingOptIn = document.getElementById('authMarketingOptIn');
     const submitBtn = document.getElementById('authSubmitBtn');
     const tabLogin = document.getElementById('tabLogin');
     const tabSignup = document.getElementById('tabSignup');
@@ -231,12 +234,15 @@ function switchTab(selectedMode) {
         if (phoneField) phoneField.classList.remove('hidden');
         if (emailField) emailField.classList.remove('hidden');
         if (otpCodeField) otpCodeField.classList.add('hidden');
+        if (signupConsentBox) signupConsentBox.classList.remove('hidden');
 
         if (authName) authName.required = true;
         if (authIdentifier) authIdentifier.required = false;
         if (authPhone) authPhone.required = true;
         if (authEmail) authEmail.required = false;
         if (authPassword) authPassword.required = true;
+        if (authAgeConfirm) authAgeConfirm.checked = false;
+        if (authMarketingOptIn) authMarketingOptIn.checked = false;
         if (authOtpCode) {
             authOtpCode.required = false;
             authOtpCode.value = '';
@@ -248,6 +254,7 @@ function switchTab(selectedMode) {
         if (phoneField) phoneField.classList.add('hidden');
         if (emailField) emailField.classList.add('hidden');
         if (otpCodeField) otpCodeField.classList.add('hidden');
+        if (signupConsentBox) signupConsentBox.classList.add('hidden');
 
         if (authName) authName.required = false;
         if (authIdentifier) authIdentifier.required = true;
@@ -307,6 +314,15 @@ async function requestSignupOtp(isResend = false) {
         if (msgEl) {
             msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
             msgEl.textContent = "Password is mandatory and must be at least 6 characters.";
+        }
+        return;
+    }
+
+    const ageChecked = Boolean(document.getElementById('authAgeConfirm')?.checked);
+    if (!ageChecked) {
+        if (msgEl) {
+            msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
+            msgEl.textContent = "Please confirm that you are 18 years or older to create an account.";
         }
         return;
     }
@@ -401,6 +417,15 @@ async function verifySignupOtp() {
         return;
     }
 
+    const ageChecked = Boolean(document.getElementById('authAgeConfirm')?.checked);
+    if (!ageChecked) {
+        if (msgEl) {
+            msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
+            msgEl.textContent = "Please confirm that you are 18 years or older to create an account.";
+        }
+        return;
+    }
+
     const sb = (typeof window.ensureSupabaseClient === 'function' ? await window.ensureSupabaseClient() : null) || window.supabaseClient || getSupabase();
     if (!sb) return;
 
@@ -431,6 +456,19 @@ async function verifySignupOtp() {
             type: 'magiclink'
         });
         if (sessionErr) throw sessionErr;
+
+        if (typeof window.recordDpdpConsent === 'function') {
+            const mktOptIn = Boolean(document.getElementById('authMarketingOptIn')?.checked);
+            await window.recordDpdpConsent({
+                consents: [
+                    { purpose: 'signup_age_18_plus', consented: true },
+                    { purpose: 'marketing_whatsapp', consented: mktOptIn }
+                ],
+                sourcePage: '/login',
+                subjectPhone: normalizedPhone,
+                subjectEmail: optionalEmail
+            });
+        }
 
         if (msgEl) {
             msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";

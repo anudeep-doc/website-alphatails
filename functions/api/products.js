@@ -156,7 +156,7 @@ export async function onRequestPost(context) {
         {
           method: "PATCH",
           headers: sbHeaders,
-          body: JSON.stringify({ stock: nextStock })
+          body: JSON.stringify({ stock: nextStock, stock_quantity: nextStock })
         }
       );
       if (!patchRes.ok) {

@@ -258,9 +258,64 @@ async function requireCustomerLogin() {
 }
 
 /**
+ * Clear PII cached in browser storage upon sign-out (DPDP Rule 8 hygiene).
+ */
+function clearLocalPiiCaches() {
+    const keys = [
+        'alphatails_checkout_draft',
+        'alphatails_booking_draft',
+        'alphatails_consult_draft',
+        'alphatails_customer_loc',
+        'alphatails_user_profile',
+        'alphatails_orders',
+        'alphatails_bookings',
+        'alphatails_consultations'
+    ];
+    keys.forEach((k) => {
+        try { localStorage.removeItem(k); } catch (_) {}
+        try { sessionStorage.removeItem(k); } catch (_) {}
+    });
+}
+
+/**
+ * Non-blocking helper to record DPDP Rule 3 consent / opt-in events.
+ */
+window.recordDpdpConsent = async function recordDpdpConsent({
+    consents = [],
+    sourcePage = '',
+    subjectPhone = '',
+    subjectEmail = ''
+} = {}) {
+    try {
+        if (!Array.isArray(consents) || consents.length === 0) return;
+        const headers = { 'Content-Type': 'application/json' };
+        const sb = getSupabase();
+        if (sb?.auth) {
+            const { data } = await sb.auth.getSession().catch(() => ({ data: null }));
+            if (data?.session?.access_token) {
+                headers['Authorization'] = `Bearer ${data.session.access_token}`;
+            }
+        }
+        await fetch('/api/privacy/consent', {
+            method: 'POST',
+            headers,
+            keepalive: true,
+            body: JSON.stringify({
+                consents,
+                sourcePage: sourcePage || (typeof window !== 'undefined' ? window.location.pathname : ''),
+                subjectPhone,
+                subjectEmail,
+                noticeVersion: 'dpdp-2026-v1'
+            })
+        }).catch(() => {});
+    } catch (_) {}
+};
+
+/**
  * Sign out from Supabase and return to Home.
  */
 async function logoutCustomer() {
+    clearLocalPiiCaches();
     const sb = getSupabase();
     if (sb) {
         await sb.auth.signOut();
@@ -272,6 +327,7 @@ async function logoutCustomer() {
  * Sign out and direct to Admin Login.
  */
 async function logoutCustomerAndGoAdminLogin() {
+    clearLocalPiiCaches();
     const sb = getSupabase();
     if (sb) {
         await sb.auth.signOut();

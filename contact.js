@@ -67,11 +67,18 @@ async function submitContactForm(event) {
     const email = document.getElementById('contactEmail').value.trim();
     const subject = document.getElementById('contactSubject').value;
     const message = document.getElementById('contactMessage').value.trim();
-    const formData = new FormData(form);
+    const marketingOptIn = Boolean(document.getElementById('contactMarketingOptIn')?.checked);
 
     try {
-        // 1. Save to Supabase contact table if available
-        if (typeof _supabase !== 'undefined') {
+        let savedToSupabase = false;
+        // Ensure Supabase client is initialized if available
+        if (typeof window.ensureSupabaseClient === 'function' && typeof _supabase === 'undefined') {
+            await window.ensureSupabaseClient();
+        }
+        const sb = typeof _supabase !== 'undefined' ? _supabase : window.supabaseClient;
+
+        // 1. Save to Supabase contact table (Formspree PII relay removed per DPDP Rule 15)
+        if (sb) {
             const payload = {
                 full_name: fullName,
                 phone: phone,
@@ -80,28 +87,37 @@ async function submitContactForm(event) {
                 message: message,
                 status: 'Unread'
             };
-            let { error: sbError } = await _supabase
+            let { error: sbError } = await sb
                 .from('contact_enquiries')
                 .insert([payload]);
 
             if (sbError) {
-                const fallback = await _supabase
+                const fallback = await sb
                     .from('contact_inquiries')
                     .insert([payload]);
-                if (fallback.error) {
+                if (!fallback.error) {
+                    savedToSupabase = true;
+                } else {
                     console.warn('Supabase contact notice:', sbError.message, fallback.error.message);
                 }
+            } else {
+                savedToSupabase = true;
             }
         }
 
-        // 2. Also send via Formspree
-        const response = await fetch('https://formspree.io/f/xnpdpvba', {
-            method: 'POST',
-            body: formData,
-            headers: { 'Accept': 'application/json' }
-        });
+        if (typeof window.recordDpdpConsent === 'function') {
+            void window.recordDpdpConsent({
+                consents: [
+                    { purpose: 'contact_enquiry', consented: true },
+                    { purpose: 'marketing_email', consented: marketingOptIn }
+                ],
+                sourcePage: '/contact',
+                subjectPhone: phone,
+                subjectEmail: email
+            });
+        }
 
-        if (response.ok) {
+        if (savedToSupabase) {
             showToast('Thank you! Your message has been sent. We will get back to you shortly.');
             form.reset();
         } else {

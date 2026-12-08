@@ -1,4 +1,5 @@
 import { verifyAdminAuth } from "./upload-image.js";
+import { logAuditEvent, maskOrderForAdmin } from "../_lib/privacy.js";
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -61,8 +62,18 @@ export async function onRequestGet(context) {
   const rows = await res.json().catch(() => []);
   const list = Array.isArray(rows) ? rows : [];
   const hasMore = list.length > limit;
-  const orders = hasMore ? list.slice(0, limit) : list;
+  const sliced = hasMore ? list.slice(0, limit) : list;
+  const orders = sliced.map(maskOrderForAdmin);
   const totalCount = totalCountMatch ? Number(totalCountMatch[1]) : offset + orders.length;
+
+  await logAuditEvent(env, {
+    actorId: authCheck.user?.id || null,
+    actorRole: authCheck.user?.role || "admin",
+    action: "ADMIN_LIST_ORDERS",
+    resourceType: "shop_orders",
+    meta: { limit, offset, count: orders.length }
+  });
+
   return jsonResponse({ ok: true, orders, limit, offset, hasMore, totalCount }, 200);
 }
 

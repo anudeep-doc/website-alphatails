@@ -1,6 +1,7 @@
 import { verifyAdminAuth } from "./upload-image.js";
 import { verifySupabaseUserRequest } from "./_whatsapp.js";
 import { getCashfreeConfig } from "./payments/_shared.js";
+import { logAuditEvent, maskBookingForAdmin } from "../_lib/privacy.js";
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -60,8 +61,18 @@ export async function onRequestGet(context) {
   const rows = await res.json().catch(() => []);
   const list = Array.isArray(rows) ? rows : [];
   const hasMore = list.length > limit;
-  const bookings = hasMore ? list.slice(0, limit) : list;
+  const sliced = hasMore ? list.slice(0, limit) : list;
+  const bookings = sliced.map(maskBookingForAdmin);
   const totalCount = totalCountMatch ? Number(totalCountMatch[1]) : offset + bookings.length;
+
+  await logAuditEvent(env, {
+    actorId: authCheck.user?.id || null,
+    actorRole: authCheck.user?.role || "admin",
+    action: "ADMIN_LIST_BOOKINGS",
+    resourceType: "bookings",
+    meta: { limit, offset, dateFilter: dateFilter || null, count: bookings.length }
+  });
+
   return jsonResponse({ ok: true, bookings, limit, offset, hasMore, totalCount }, 200);
 }
 

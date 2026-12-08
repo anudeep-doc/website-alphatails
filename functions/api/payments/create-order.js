@@ -125,7 +125,7 @@ async function computeAuthoritativeOrderAmount(body, env, authUserId = null) {
     const uniqueIds = [...qtyById.keys()];
     const inFilter = uniqueIds.map((id) => `"${id.replace(/"/g, "")}"`).join(",");
     const prodRes = await fetch(
-      `${supabaseUrl}/rest/v1/products?id=in.(${encodeURIComponent(inFilter)})&select=id,name,category,price,mrp,is_active`,
+      `${supabaseUrl}/rest/v1/products?id=in.(${encodeURIComponent(inFilter)})&select=id,name,category,price,mrp,stock,is_active`,
       { method: "GET", headers: sbHeaders }
     );
     if (!prodRes.ok) {
@@ -147,7 +147,8 @@ async function computeAuthoritativeOrderAmount(body, env, authUserId = null) {
             name: p.name || String(p.id),
             category: p.category || "Pet Store",
             mrp: Number(p.mrp || p.price),
-            price: Number(p.price)
+            price: Number(p.price),
+            stock: p.stock !== undefined && p.stock !== null ? Number(p.stock) : null
           }
         ])
     );
@@ -158,6 +159,16 @@ async function computeAuthoritativeOrderAmount(body, env, authUserId = null) {
       const prod = productMap.get(id);
       if (!prod || !Number.isFinite(prod.price) || prod.price < 0) {
         return { ok: false, status: 400, error: "INVALID_CART_ITEM", message: `Product ${id} is unavailable or inactive.` };
+      }
+      if (prod.stock !== null && Number.isFinite(prod.stock) && prod.stock < qty) {
+        return {
+          ok: false,
+          status: 400,
+          error: "INSUFFICIENT_STOCK",
+          message: prod.stock <= 0
+            ? `${prod.name} is currently out of stock.`
+            : `Only ${prod.stock} unit(s) of ${prod.name} available in stock.`
+        };
       }
       subtotal += prod.price * qty;
       resolvedItems.push({ id: prod.id, name: prod.name, category: prod.category, mrp: prod.mrp, price: prod.price, qty });
@@ -290,6 +301,8 @@ async function computeAuthoritativeOrderAmount(body, env, authUserId = null) {
       { category: "Diagnostics", name: "TOTAL PROFILE", price: 1500 },
       { category: "Diagnostics", name: "ULTRA SONOGRAPHY", price: 1200 },
       { category: "Diagnostics", name: "X-RAY", price: 800 },
+      { category: "Diagnostics", name: "VIRAL MARKER PANEL", price: 1200 },
+      { category: "Diagnostics", name: "TICK FEVER PANEL", price: 1200 },
       { category: "Deworming", name: "Dog Deworming - Puppy Deworming", price: 149 },
       { category: "Deworming", name: "Dog Deworming - Adult Dog Deworming", price: 199 },
       { category: "Deworming", name: "Cat Deworming - Kitten Deworming", price: 149 },
@@ -357,7 +370,7 @@ async function computeAuthoritativeOrderAmount(body, env, authUserId = null) {
       const homeRow = list.find((s) =>
         String(s.category || "").toLowerCase() === "vet at home" ||
         String(s.name || "").toLowerCase().includes("vet at home")
-      );
+      ) || OFFICIAL_CATALOG_SERVICES.find((s) => String(s.category || "").toLowerCase() === "vet at home");
       homeVisitAddon = Number(homeRow?.price ?? homeRow?.base_price) || 0;
     }
     const fullPrice = Math.round((unitPrice * (isBoarding ? days : 1) + homeVisitAddon) * 100) / 100;

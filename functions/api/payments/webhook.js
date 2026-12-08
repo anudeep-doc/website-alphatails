@@ -302,9 +302,10 @@ export async function onRequestPost(context) {
     const orderId = orderData.order_id || paymentData.order_id || payload.order_id;
     const paymentStatus = String(paymentData.payment_status || orderData.order_status || "");
 
-    console.log(
-      `[CASHFREE_WEBHOOK] Verified event=${eventType} order=${orderId} status=${paymentStatus}`
-    );
+    log.info("CASHFREE_WEBHOOK_VERIFIED", `Verified webhook event=${eventType}`, {
+      orderId: orderId || null,
+      paymentStatus
+    });
 
     const idempotencyKey = (request.headers.get("x-idempotency-header") || "").trim();
     const cfPaymentId = paymentData.cf_payment_id ? String(paymentData.cf_payment_id).trim() : "";

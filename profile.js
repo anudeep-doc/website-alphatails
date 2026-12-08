@@ -46,11 +46,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const profileForm = document.getElementById('profileForm');
     if (profileForm) profileForm.addEventListener('submit', saveProfileDetails);
+
+    initPrivacyRightsTab();
 });
 
 // ─── Tab Switching ─────────────────────────────────────────────────────────────
 function switchProfileTab(tabName) {
-    const tabs = ['bookings', 'consultations', 'orders', 'details'];
+    const tabs = ['bookings', 'consultations', 'orders', 'details', 'privacy'];
     tabs.forEach(t => {
         document.getElementById(`tabContent-${t}`).classList.toggle('hidden', t !== tabName);
         const btn = document.getElementById(`tabBtn-${t}`);
@@ -489,4 +491,226 @@ async function loadMyOrders() {
 async function syncLocalOrders() {
     // shop_orders are created and managed server-side (/api/payments/create-order, verify-order, webhook)
     return;
+}
+
+// ─── 5. DPDP Privacy & Data Rights Tab ─────────────────────────────────────────
+async function getAuthHeaders() {
+    const headers = { 'Content-Type': 'application/json' };
+    if (typeof supabaseClient !== 'undefined' && supabaseClient?.auth) {
+        const { data } = await supabaseClient.auth.getSession().catch(() => ({ data: null }));
+        if (data?.session?.access_token) {
+            headers['Authorization'] = `Bearer ${data.session.access_token}`;
+        }
+    }
+    return headers;
+}
+
+function initPrivacyRightsTab() {
+    const downloadBtn = document.getElementById('downloadMyDataBtn');
+    const saveConsentsBtn = document.getElementById('saveConsentsBtn');
+    const grievanceCat = document.getElementById('grievanceCategory');
+    const grievanceForm = document.getElementById('grievanceForm');
+    const eraseBtn = document.getElementById('eraseAccountBtn');
+
+    if (downloadBtn) downloadBtn.addEventListener('click', handleDownloadPersonalData);
+    if (saveConsentsBtn) saveConsentsBtn.addEventListener('click', handleSaveConsents);
+    if (grievanceCat) {
+        grievanceCat.addEventListener('change', () => {
+            const wrap = document.getElementById('nomineeFieldsWrap');
+            if (wrap) wrap.classList.toggle('hidden', grievanceCat.value !== 'nomination');
+        });
+    }
+    if (grievanceForm) grievanceForm.addEventListener('submit', handleSubmitGrievance);
+    if (eraseBtn) eraseBtn.addEventListener('click', handleEraseAccount);
+
+    loadPrivacyPreferencesAndTickets();
+}
+
+async function loadPrivacyPreferencesAndTickets() {
+    try {
+        const headers = await getAuthHeaders();
+        if (!headers.Authorization) return;
+
+        const [consentRes, grvRes] = await Promise.all([
+            fetch('/api/privacy/consent', { headers }),
+            fetch('/api/privacy/grievance', { headers })
+        ]);
+
+        if (consentRes.ok) {
+            const cData = await consentRes.json().catch(() => ({}));
+            const latest = cData.latestByPurpose || {};
+            const waEl = document.getElementById('consentMktWhatsapp');
+            const emEl = document.getElementById('consentMktEmail');
+            if (waEl && latest.marketing_whatsapp) waEl.checked = Boolean(latest.marketing_whatsapp.consented);
+            if (emEl && latest.marketing_email) emEl.checked = Boolean(latest.marketing_email.consented);
+        }
+
+        if (grvRes.ok) {
+            const gData = await grvRes.json().catch(() => ({}));
+            renderGrievanceHistory(gData.requests || []);
+        }
+    } catch (_) {}
+}
+
+function renderGrievanceHistory(requests) {
+    const listEl = document.getElementById('grievanceHistoryList');
+    if (!listEl) return;
+    if (!Array.isArray(requests) || requests.length === 0) {
+        listEl.innerHTML = '<p class="text-slate-400">No privacy requests or grievances submitted yet.</p>';
+        return;
+    }
+    listEl.innerHTML = '<p class="font-bold text-[#023047]">Your Submitted Requests:</p>' + requests.map((r) => `
+        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+            <div>
+                <span class="font-bold text-[#0f766e]">${escapeHtml(r.ticket_ref)}</span>
+                <span class="text-slate-500">&middot; ${escapeHtml(r.category)}</span>
+                <p class="font-semibold text-[#023047]">${escapeHtml(r.subject)}</p>
+            </div>
+            <span class="px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 font-bold text-[10px]">${escapeHtml(r.status || 'Open')}</span>
+        </div>
+    `).join('');
+}
+
+async function handleDownloadPersonalData() {
+    const statusEl = document.getElementById('exportDataStatus');
+    if (statusEl) statusEl.textContent = 'Preparing your personal data export...';
+    try {
+        const headers = await getAuthHeaders();
+        const res = await fetch('/api/privacy/export?download=1', { headers });
+        if (!res.ok) throw new Error('Unable to export personal data.');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `alphatails-personal-data-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        if (statusEl) statusEl.textContent = 'Personal data JSON downloaded.';
+    } catch (err) {
+        if (statusEl) statusEl.textContent = err.message || 'Export failed.';
+    }
+}
+
+async function handleSaveConsents() {
+    const statusEl = document.getElementById('consentSaveStatus');
+    if (statusEl) statusEl.textContent = 'Saving consent preferences...';
+    try {
+        const headers = await getAuthHeaders();
+        const waChecked = Boolean(document.getElementById('consentMktWhatsapp')?.checked);
+        const emChecked = Boolean(document.getElementById('consentMktEmail')?.checked);
+        const res = await fetch('/api/privacy/consent', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+                sourcePage: '/profile',
+                noticeVersion: 'dpdp-2026-v1',
+                consents: [
+                    { purpose: 'marketing_whatsapp', consented: waChecked },
+                    { purpose: 'marketing_email', consented: emChecked }
+                ]
+            })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error('Could not save consent preferences.');
+        if (statusEl) statusEl.textContent = 'Consent preferences updated and logged.';
+    } catch (err) {
+        if (statusEl) statusEl.textContent = err.message || 'Update failed.';
+    }
+}
+
+async function handleSubmitGrievance(e) {
+    e.preventDefault();
+    const statusEl = document.getElementById('grievanceStatusMsg');
+    const btn = document.getElementById('submitGrievanceBtn');
+    const category = document.getElementById('grievanceCategory')?.value || 'grievance';
+    const subject = document.getElementById('grievanceSubject')?.value.trim() || '';
+    const description = document.getElementById('grievanceDescription')?.value.trim() || '';
+    const nomineeName = document.getElementById('grievanceNomineeName')?.value.trim() || '';
+    const nomineeRelation = document.getElementById('grievanceNomineeRelation')?.value.trim() || '';
+
+    if (btn) btn.disabled = true;
+    if (statusEl) {
+        statusEl.className = 'text-xs font-semibold text-slate-600';
+        statusEl.textContent = 'Submitting request...';
+    }
+
+    try {
+        const headers = await getAuthHeaders();
+        const res = await fetch('/api/privacy/grievance', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ category, subject, description, nomineeName, nomineeRelation })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.message || 'Unable to submit request.');
+        if (statusEl) {
+            statusEl.className = 'text-xs font-semibold text-teal-700';
+            statusEl.textContent = `Submitted successfully (Ticket: ${data.ticketRef}).`;
+        }
+        e.target.reset();
+        const wrap = document.getElementById('nomineeFieldsWrap');
+        if (wrap) wrap.classList.add('hidden');
+        await loadPrivacyPreferencesAndTickets();
+    } catch (err) {
+        if (statusEl) {
+            statusEl.className = 'text-xs font-semibold text-red-600';
+            statusEl.textContent = err.message || 'Submission failed.';
+        }
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+async function handleEraseAccount() {
+    const confirmInput = document.getElementById('eraseConfirmInput');
+    const msgEl = document.getElementById('eraseAccountMsg');
+    const btn = document.getElementById('eraseAccountBtn');
+    const confirmText = (confirmInput?.value || '').trim();
+
+    if (confirmText !== 'DELETE') {
+        if (msgEl) {
+            msgEl.className = 'text-xs font-bold text-red-700';
+            msgEl.textContent = 'Please type "DELETE" in the confirmation box to proceed.';
+        }
+        return;
+    }
+
+    if (btn) btn.disabled = true;
+    if (msgEl) {
+        msgEl.className = 'text-xs font-bold text-slate-700';
+        msgEl.textContent = 'Processing account erasure & anonymization...';
+    }
+
+    try {
+        const headers = await getAuthHeaders();
+        const res = await fetch('/api/privacy/erase', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ confirmText: 'DELETE' })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+            throw new Error(data.message || 'Unable to erase account.');
+        }
+
+        if (msgEl) {
+            msgEl.className = 'text-xs font-bold text-teal-700';
+            msgEl.textContent = 'Account erased and personal data anonymized. Signing out...';
+        }
+        setTimeout(() => {
+            if (typeof logoutCustomer === 'function') {
+                logoutCustomer();
+            } else {
+                window.location.href = '/';
+            }
+        }, 1200);
+    } catch (err) {
+        if (msgEl) {
+            msgEl.className = 'text-xs font-bold text-red-700';
+            msgEl.textContent = err.message || 'Erasure failed.';
+        }
+        if (btn) btn.disabled = false;
+    }
 }

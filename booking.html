@@ -23,9 +23,6 @@
     <!-- Supabase JS Client Library -->
     <script src="vendor/supabase.min.js"></script>
 
-    <!-- EmailJS -->
-    <script src="vendor/email.min.js"></script>
-
     <!-- Custom CSS -->
     <link rel="stylesheet" href="booking.css" />
   <link rel="canonical" href="https://alphatails.in/booking" />
@@ -174,11 +171,12 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 sm:gap-4">
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
                     <button type="button" data-category="Deworming" class="category-btn p-3 rounded-2xl border-2 border-slate-100 hover:border-[#0f766e] text-center transition group bg-slate-50/50">
                         <i class="fa-solid fa-capsules text-xl text-[#00796B] mb-1.5 group-hover:scale-110 transition"></i>
                         <h4 class="font-bold text-xs text-[#023047]">Deworming</h4>
-                        <span class="text-[10px] text-slate-500">From ₹149/-</span>
+                        <span class="text-[10px] text-slate-500 block">From ₹149/-</span>
+                        <span class="text-[9px] font-bold text-sky-700 block mt-0.5">Clinic &amp; At Home</span>
                     </button>
 
                     <button type="button" data-category="Diagnostics" class="category-btn p-3 rounded-2xl border-2 border-slate-100 hover:border-[#0f766e] text-center transition group bg-slate-50/50">
@@ -190,7 +188,14 @@
                     <button type="button" data-category="Vaccination" class="category-btn p-3 rounded-2xl border-2 border-slate-100 hover:border-[#0f766e] text-center transition group bg-slate-50/50">
                         <i class="fa-solid fa-shield-dog text-xl text-sky-600 mb-1.5 group-hover:scale-110 transition"></i>
                         <h4 class="font-bold text-xs text-[#023047]">Vaccination</h4>
-                        <span class="text-[10px] text-slate-500">From ₹499/-</span>
+                        <span class="text-[10px] text-slate-500 block">From ₹499/-</span>
+                        <span class="text-[9px] font-bold text-sky-700 block mt-0.5">Clinic &amp; At Home</span>
+                    </button>
+
+                    <button type="button" data-category="Vet at Home" class="category-btn p-3 rounded-2xl border-2 border-amber-100 hover:border-[#0f766e] text-center transition group bg-amber-50/40">
+                        <i class="fa-solid fa-house-medical text-xl text-amber-600 mb-1.5 group-hover:scale-110 transition"></i>
+                        <h4 class="font-bold text-xs text-[#023047]">Home Visits</h4>
+                        <span class="text-[10px] text-amber-800 font-semibold block">Vaccination, Deworming &amp; Vet</span>
                     </button>
 
                     <button type="button" data-category="Grooming" class="category-btn p-3 rounded-2xl border-2 border-slate-100 hover:border-[#0f766e] text-center transition group bg-slate-50/50">
@@ -274,6 +279,29 @@
 
                 <!-- BOOKING FORM -->
                 <form id="bookingForm" class="space-y-4">
+                    <!-- VISIT LOCATION (At Clinic vs At Home — Shown immediately for Vaccination & Deworming) -->
+                    <div id="visitLocationSection" class="hidden space-y-2.5 p-4 rounded-2xl bg-sky-50/60 border border-sky-200">
+                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-[#023047]">
+                            <i class="fa-solid fa-location-dot mr-1.5 text-sky-600"></i> Visit Location (At Clinic vs At Home)
+                        </h4>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <label id="visitLocationClinicCard" class="flex items-center justify-between p-3 rounded-xl border-2 border-[#0f766e] bg-white cursor-pointer hover:border-[#0f766e] transition">
+                                <span class="flex items-center gap-2 text-xs font-bold text-[#023047]">
+                                    <input type="radio" name="visitLocationMode" value="at_clinic" checked class="accent-[#0f766e]">
+                                    At Clinic
+                                </span>
+                                <span class="text-xs font-extrabold text-emerald-700">+ ₹0</span>
+                            </label>
+                            <label id="visitLocationHomeCard" class="flex items-center justify-between p-3 rounded-xl border-2 border-slate-200 bg-white cursor-pointer hover:border-[#0f766e] transition">
+                                <span class="flex items-center gap-2 text-xs font-bold text-[#023047]">
+                                    <input type="radio" name="visitLocationMode" value="at_home" class="accent-[#0f766e]">
+                                    At Home
+                                </span>
+                                <span id="visitHomeFeeLabel" class="text-xs font-extrabold text-amber-700">+ ₹399/-</span>
+                            </label>
+                        </div>
+                    </div>
+
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <!-- CUSTOMER NAME -->
                         <div>
@@ -343,29 +371,6 @@
                             required
                             class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0f766e] focus:outline-none text-sm transition"
                         />
-                    </div>
-
-                    <!-- VISIT LOCATION (At Clinic vs At Home — Shown for Vaccination & Deworming) -->
-                    <div id="visitLocationSection" class="hidden space-y-2.5 p-4 rounded-2xl bg-sky-50/50 border border-sky-100">
-                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-[#023047]">
-                            <i class="fa-solid fa-location-dot mr-1.5 text-sky-600"></i> Where would you like this service?
-                        </h4>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <label class="flex items-center justify-between p-3 rounded-xl border border-slate-200 bg-white cursor-pointer hover:border-[#0f766e] transition">
-                                <span class="flex items-center gap-2 text-xs font-bold text-[#023047]">
-                                    <input type="radio" name="visitLocationMode" value="at_clinic" checked class="accent-[#0f766e]">
-                                    At Clinic
-                                </span>
-                                <span class="text-xs font-extrabold text-emerald-700">+ ₹0</span>
-                            </label>
-                            <label class="flex items-center justify-between p-3 rounded-xl border border-slate-200 bg-white cursor-pointer hover:border-[#0f766e] transition">
-                                <span class="flex items-center gap-2 text-xs font-bold text-[#023047]">
-                                    <input type="radio" name="visitLocationMode" value="at_home" class="accent-[#0f766e]">
-                                    At Home
-                                </span>
-                                <span id="visitHomeFeeLabel" class="text-xs font-extrabold text-amber-700">+ ₹399/-</span>
-                            </label>
-                        </div>
                     </div>
 
                     <!-- DEWORMING PET & STAGE DETAILS (Shown when Deworming is selected) -->
@@ -514,6 +519,16 @@
                         </p>
                     </div>
 
+                    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-2">
+                        <p class="leading-relaxed">
+                            <strong>Privacy Notice (DPDP Rule 3):</strong> Your name, phone number, optional email, and pet details are used solely to schedule your appointment, process payment, and send WhatsApp booking confirmations. Read our <a href="/privacy" target="_blank" class="text-[#0f766e] font-bold underline">Privacy Notice</a>.
+                        </p>
+                        <label class="flex items-start gap-2 cursor-pointer">
+                            <input type="checkbox" id="bookingMarketingOptIn" class="mt-0.5 accent-[#0f766e]">
+                            <span>Send me optional grooming reminders &amp; seasonal offers on WhatsApp (optional, unticked by default).</span>
+                        </label>
+                    </div>
+
                     <!-- SUBMIT -->
                     <button
                         type="submit"
@@ -555,6 +570,7 @@
                     <li><a href="/booking">Services & Grooming</a></li>
                     <li><a href="/shop">Shop</a></li>
                     <li><a href="/about">About Us</a></li>
+                    <li><a href="/privacy">Privacy Notice (DPDP)</a></li>
                 </ul>
             </div>
 
@@ -570,13 +586,14 @@
 
             <div class="footer-col">
                 <h3>Get In Touch</h3>
-                <p>📍 Tirupati</p>
+                <p>📍 Air Bypass Road, Near New Balaji Colony, Tirupati, AP 517502</p>
                 <p>
                     📞 <a href="tel:+918639215804" class="hover:text-[#2dd4bf] transition underline">
                         +91 863921 5804
                     </a>
                 </p>
-                <p>✉️ alphatails.clinic@gmail.com</p>
+                <p>✉️ <a href="mailto:alphatails.clinic@gmail.com" class="hover:text-[#2dd4bf] transition underline">alphatails.clinic@gmail.com</a></p>
+                <p>🛡️ Grievance Officer — AlphaTails Privacy Desk (<a href="/privacy" class="hover:text-[#2dd4bf] transition underline">Privacy Notice</a>)</p>
                 <p>🕒 Mon – Sat: 9:00 AM – 8:30 PM</p>
             </div>
         </div>
@@ -603,6 +620,6 @@
     <!-- CASHFREE SDK & BOOKING JAVASCRIPT -->
     <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
     <script src="auth.js?v=20261205a"></script>
-    <script src="booking.js?v=20261207b"></script>
+    <script src="booking.js?v=20261207c"></script>
 </body>
 </html>

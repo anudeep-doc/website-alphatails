@@ -53,3 +53,8 @@ All migrations in `supabase/migrations/` use unique 14-digit `YYYYMMDDHHMMSS` ti
 29. `20261205001100_seed_vet_at_home_service.sql` — Seed `Vet at Home Visit` into `public.services` for Admin pricing sync and server-side checkout.
 30. `20261205001200_sync_full_service_catalog.sql` — Deactivate `Tick Treatment` (`De-tick`) & superseded generic rows; seed `Diagnostics` (`CBC`, `LFT`, `KFT`, `LP`, `TOTAL PROFILE`, `ULTRA SONOGRAPHY`, `X-RAY`) and full 56-service catalog into `public.services`.
 31. `20261205001300_seed_dhppirl_vaccine.sql` — Seed `Dog Vaccination - DHPPI+RL(Combined Vaccine)` (₹1499) into `public.services`.
+
+### Phase 5 — Performance & DPDP Compliance (`20261207*`)
+32. `20261207000100_performance_indexes.sql` — Composite performance indexes for orders, bookings, consultations, and products.
+33. `20261207000200_dpdp_compliance_tables_and_rls.sql` — Tighten legacy RLS policies (`pets`, `customer_pets`, `orders`, `order_items`, `payments`), add `consent_records`, immutable `audit_logs`, `grievance_requests`, TTL purge helpers, and GST-preserving `anonymize_customer_account()`.
+34. `20261207000300_add_diagnostics_panels_and_dedup_services.sql` — Deduplicate `public.services`, enforce `idx_services_active_cat_name_unique`, and seed `VIRAL MARKER PANEL` & `TICK FEVER PANEL` under `Diagnostics`.

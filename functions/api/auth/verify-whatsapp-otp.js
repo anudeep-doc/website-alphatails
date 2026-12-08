@@ -1,5 +1,6 @@
 import { createLogger } from "../../_lib/logger.js";
 import { hashOtp } from "../../_lib/otp.js";
+import { logAuditEvent } from "../../_lib/privacy.js";
 import { normalizeWhatsAppPhone } from "../_whatsapp.js";
 
 function jsonResponse(payload, status = 200) {
@@ -98,6 +99,13 @@ export async function onRequestPost(context) {
   }
 
   if (Number(otpRow.attempts || 0) >= 5) {
+    await logAuditEvent(env, {
+      actorRole: "anonymous",
+      action: "OTP_MAX_ATTEMPTS",
+      resourceType: "whatsapp_otp",
+      resourceId: `******${phoneDigits.slice(-4)}`,
+      outcome: "rate_limited"
+    });
     return jsonResponse(
       { ok: false, error: "OTP_MAX_ATTEMPTS", message: "Too many failed attempts. Please request a new OTP." },
       429
@@ -201,7 +209,7 @@ export async function onRequestPost(context) {
 
   if (!authUser || !authUser.id) {
     const errText = await createUserRes.text().catch(() => "Unknown user creation failure");
-    log.error("AUTH_USER_CREATE_FAILED", errText, { phoneDigits });
+    log.error("AUTH_USER_CREATE_FAILED", errText, { phoneLast4: phoneDigits.slice(-4) });
     return jsonResponse(
       { ok: false, error: "USER_PROVISION_FAILED", message: "Unable to create user account." },
       500

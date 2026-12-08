@@ -41,14 +41,11 @@ export function normalizeWhatsAppPhone(rawPhone) {
  * Retrieve verified Meta WhatsApp Cloud API configuration from Cloudflare Pages env.
  */
 export function getWhatsAppConfig(env = {}) {
-  const accessToken =
-    typeof env.WHATSAPP_ACCESS_TOKEN === "string" ? env.WHATSAPP_ACCESS_TOKEN.trim() : "";
-  const phoneNumberId =
-    typeof env.WHATSAPP_PHONE_NUMBER_ID === "string" ? env.WHATSAPP_PHONE_NUMBER_ID.trim() : "";
-  const graphVersion =
-    typeof env.WHATSAPP_GRAPH_VERSION === "string" && env.WHATSAPP_GRAPH_VERSION.trim()
-      ? env.WHATSAPP_GRAPH_VERSION.trim()
-      : "v22.0";
+  const stripQuotes = (v) => (typeof v === "string" ? v.trim().replace(/^["']+|["']+$/g, "").trim() : "");
+  const accessToken = stripQuotes(env.WHATSAPP_ACCESS_TOKEN);
+  const phoneNumberId = stripQuotes(env.WHATSAPP_PHONE_NUMBER_ID);
+  const rawGraphVer = stripQuotes(env.WHATSAPP_GRAPH_VERSION);
+  const graphVersion = rawGraphVer || "v22.0";
 
   if (!accessToken || !phoneNumberId) {
     return null;

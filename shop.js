@@ -625,6 +625,9 @@ function renderProducts() {
     // Check how many of this item are currently in the cart
     const cartItem = cartItems.find(c => String(c.id) === String(item.id));
     const qtyInCart = cartItem ? cartItem.qty : 0;
+    const hasNumericStock = item.stock !== undefined && item.stock !== null && Number.isFinite(Number(item.stock));
+    const stockCount = hasNumericStock ? Number(item.stock) : null;
+    const isOutOfStock = hasNumericStock && stockCount <= 0;
 
     return `
       <div class="product-card flex flex-col justify-between bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition p-0" data-card-id="${safeId}">
@@ -639,6 +642,11 @@ function renderProducts() {
               ${safePet ? `<span>For ${safePet}</span>` : ''}
             </div>
             <h2 class="product-title font-bold text-[#023047] text-sm line-clamp-2"><a href="/product?id=${safeId}" class="hover:text-[#0f766e] transition">${safeName}</a></h2>
+            ${hasNumericStock ? `
+              <p class="mt-1 text-[11px] font-bold ${isOutOfStock ? 'text-red-600' : (stockCount <= 5 ? 'text-amber-700' : 'text-emerald-700')}">
+                ${isOutOfStock ? 'Out of Stock' : (stockCount <= 5 ? `Only ${stockCount} left` : `In Stock (${stockCount})`)}
+              </p>
+            ` : ''}
             <div class="in-cart-indicator-wrapper mt-2" id="cart-indicator-${safeId}">
               ${qtyInCart > 0 ? `
                 <div class="product-in-cart-indicator">
@@ -654,8 +662,8 @@ function renderProducts() {
             <span class="price-current font-extrabold text-[#023047] text-base">₹${Number(item.price) || 0}</span>
             ${item.mrp ? `<span class="price-mrp text-xs text-slate-400 line-through ml-1.5">₹${Number(item.mrp) || 0}</span>` : ''}
           </div>
-          <button class="add-cart-btn ${qtyInCart > 0 ? 'btn-added-state' : ''}" data-add-cart="${safeId}">
-            ${qtyInCart > 0 ? `+ Add More (${qtyInCart})` : '+ Add to Cart'}
+          <button class="add-cart-btn ${qtyInCart > 0 ? 'btn-added-state' : ''}" data-add-cart="${safeId}" ${isOutOfStock ? 'disabled style="opacity:0.55;cursor:not-allowed;"' : ''}>
+            ${isOutOfStock ? 'Out of Stock' : (qtyInCart > 0 ? `+ Add More (${qtyInCart})` : '+ Add to Cart')}
           </button>
         </div>
       </div>
@@ -670,7 +678,20 @@ function addToCart(productId) {
 
   loadCartFromStorage();
 
+  const hasNumericStock = product.stock !== undefined && product.stock !== null && Number.isFinite(Number(product.stock));
+  const stockCount = hasNumericStock ? Number(product.stock) : null;
   const existingIndex = cartItems.findIndex(item => String(item.id) === String(productId));
+  const currentQty = existingIndex > -1 ? (Number(cartItems[existingIndex].qty) || 0) : 0;
+
+  if (hasNumericStock && stockCount <= 0) {
+    showShopToast(`"${product.name}" is currently out of stock.`);
+    return;
+  }
+  if (hasNumericStock && currentQty + 1 > stockCount) {
+    showShopToast(`Only ${stockCount} unit(s) of "${product.name}" available in stock.`);
+    return;
+  }
+
   let newQty = 1;
   if (existingIndex > -1) {
     cartItems[existingIndex].qty += 1;
@@ -1793,7 +1814,7 @@ async function handleOrderSubmit(e) {
       }
     } catch (err) {
       console.error("[CASHFREE_MODAL_ERROR]", err);
-      alert("Payment network error. Please try again.");
+      alert(err?.message ? `Payment error: ${err.message}` : "Payment network error. Please try again.");
       if (submitBtn) {
         submitBtn.disabled = false;
         submitBtn.textContent = "Confirm & Place Pet Order";

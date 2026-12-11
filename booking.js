@@ -1515,11 +1515,17 @@ const BOOKING_DRAFT_KEY = 'alphatails_booking_draft';
                     }
                     if (draft.phone) {
                         const el = document.getElementById('customerPhone');
-                        if (el) { el.value = draft.phone; hasData = true; }
+                        const localDraftPhone = typeof window.toLocal10Phone === 'function'
+                            ? window.toLocal10Phone(draft.phone)
+                            : String(draft.phone).replace(/\D/g, '').slice(-10);
+                        if (el && localDraftPhone) { el.value = localDraftPhone; hasData = true; }
                     }
                     if (draft.email) {
                         const el = document.getElementById('customerEmail');
-                        if (el) { el.value = draft.email; hasData = true; }
+                        const cleanDraftEmail = typeof window.sanitizeDisplayEmail === 'function'
+                            ? window.sanitizeDisplayEmail(draft.email)
+                            : (/@whatsapp\.alphatails\.in$/i.test(draft.email) ? '' : draft.email);
+                        if (el && cleanDraftEmail) { el.value = cleanDraftEmail; hasData = true; }
                     }
                     if (draft.date) {
                         const el = document.getElementById('bookingDate');
@@ -1594,11 +1600,22 @@ const BOOKING_DRAFT_KEY = 'alphatails_booking_draft';
                         const emailEl = document.getElementById('customerEmail');
                         const phoneEl = document.getElementById('customerPhone');
 
-                        if (emailEl && !emailEl.value) {
-                            emailEl.value = user.email || '';
+                        const toLocal10 = (v) => typeof window.toLocal10Phone === 'function'
+                            ? window.toLocal10Phone(v)
+                            : String(v || '').replace(/\D/g, '').slice(-10);
+                        const cleanUserEmail = typeof window.sanitizeDisplayEmail === 'function'
+                            ? window.sanitizeDisplayEmail(user.email)
+                            : (/@whatsapp\.alphatails\.in$/i.test(String(user.email || '')) ? '' : String(user.email || ''));
+
+                        if (emailEl && !emailEl.value && cleanUserEmail) {
+                            emailEl.value = cleanUserEmail;
                         }
                         if (nameEl && !nameEl.value && user.user_metadata?.full_name) {
                             nameEl.value = user.user_metadata.full_name;
+                        }
+                        if (phoneEl && !phoneEl.value) {
+                            const sessionPhone = toLocal10(user.user_metadata?.phone || user.phone);
+                            if (sessionPhone) phoneEl.value = sessionPhone;
                         }
 
                         // Fetch profile for phone and latest info if available
@@ -1612,8 +1629,9 @@ const BOOKING_DRAFT_KEY = 'alphatails_booking_draft';
                             if (nameEl && !nameEl.value && profile.full_name) {
                                 nameEl.value = profile.full_name;
                             }
-                            if (phoneEl && !phoneEl.value && profile.phone) {
-                                phoneEl.value = profile.phone;
+                            if (phoneEl && profile.phone) {
+                                const cleanProfPhone = toLocal10(profile.phone);
+                                if (cleanProfPhone) phoneEl.value = cleanProfPhone;
                             }
                         }
                     }

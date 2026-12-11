@@ -118,7 +118,7 @@ export async function sendOrderSms(env, order, logger = null) {
     const adminTemplateName =
       typeof env?.WHATSAPP_ADMIN_ORDER_TEMPLATE === "string" && env.WHATSAPP_ADMIN_ORDER_TEMPLATE.trim()
         ? env.WHATSAPP_ADMIN_ORDER_TEMPLATE.trim()
-        : templateName;
+        : "alphatails_admin_order_alert";
 
     const adminCustomerLabel = `${params[0]} (${String(order?.phone || "").trim()})`.slice(0, 60);
     const adminNotify = await notifyAdminWhatsApp({

@@ -7,6 +7,31 @@
  * - Dynamic Header UI (Login button, Customer Account, Admin Portal Badge)
  */
 
+/**
+ * Strip +91 / 91 / leading 0 so 10-digit customer phone inputs fill without country prefix.
+ */
+window.toLocal10Phone = function toLocal10Phone(rawPhone) {
+    const digits = String(rawPhone || '').replace(/\D/g, '');
+    if (!digits) return '';
+    if (digits.length === 10) return digits;
+    if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
+    if (digits.length >= 12 && digits.startsWith('91')) {
+        const tail10 = digits.slice(-10);
+        if (/^[6-9]\d{9}$/.test(tail10)) return tail10;
+        return digits.slice(2, 12);
+    }
+    return digits.length > 10 ? digits.slice(-10) : digits;
+};
+
+/**
+ * Ignore legacy internal @whatsapp.alphatails.in emails in UI displays/prefills.
+ */
+window.sanitizeDisplayEmail = function sanitizeDisplayEmail(rawEmail) {
+    const clean = String(rawEmail || '').trim();
+    if (!clean || /@whatsapp\.alphatails\.in$/i.test(clean)) return '';
+    return clean;
+};
+
 // Global Client Error & Event Logger -> POST /api/log
 (function initAlphaLogger() {
     if (typeof window === 'undefined' || window.alphaLog) return;

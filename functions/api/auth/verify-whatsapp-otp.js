@@ -155,6 +155,7 @@ export async function onRequestPost(context) {
   const fullName = fullNameInput || otpRow.full_name || "AlphaTails User";
   const optionalEmail = emailInput || otpRow.email || "";
   const e164Phone = `+${phoneDigits}`;
+  const localPhone10 = phoneDigits.length >= 10 ? phoneDigits.slice(-10) : phoneDigits;
 
   const createPayload = {
     phone: e164Phone,
@@ -164,7 +165,7 @@ export async function onRequestPost(context) {
     user_metadata: {
       full_name: fullName,
       role: "customer",
-      phone: e164Phone
+      phone: localPhone10
     }
   };
 
@@ -184,7 +185,7 @@ export async function onRequestPost(context) {
   } else {
     // User may already exist in Auth; look up via list users
     const listRes = await fetch(
-      `${supabaseUrl}/auth/v1/admin/users?page=1&per_page=100`,
+      `${supabaseUrl}/auth/v1/admin/users?page=1&per_page=1000`,
       {
         method: "GET",
         headers: {
@@ -200,8 +201,37 @@ export async function onRequestPost(context) {
         (u) =>
           u.phone === e164Phone ||
           u.phone === phoneDigits ||
+          u.phone === localPhone10 ||
           (optionalEmail && u.email === optionalEmail)
       );
+    }
+
+    // Sync password, phone_confirm, and 10-digit metadata so signup seamlessly logs existing/retried users in
+    if (authUser && authUser.id) {
+      const updateRes = await fetch(`${supabaseUrl}/auth/v1/admin/users/${encodeURIComponent(authUser.id)}`, {
+        method: "PUT",
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          phone: e164Phone,
+          phone_confirm: true,
+          ...(optionalEmail ? { email: optionalEmail, email_confirm: true } : {}),
+          ...(password ? { password } : {}),
+          user_metadata: {
+            ...(authUser.user_metadata || {}),
+            full_name: fullName,
+            role: authUser.user_metadata?.role || "customer",
+            phone: localPhone10
+          }
+        })
+      }).catch(() => null);
+      if (updateRes && updateRes.ok) {
+        const updated = await updateRes.json().catch(() => null);
+        if (updated?.id) authUser = updated;
+      }
     }
   }
 
@@ -214,9 +244,10 @@ export async function onRequestPost(context) {
     );
   }
 
-  const finalEmail = typeof authUser.email === "string" && authUser.email.trim() ? authUser.email.trim() : "";
+  const rawAuthEmail = typeof authUser.email === "string" ? authUser.email.trim() : "";
+  const finalEmail = rawAuthEmail && !/@whatsapp\.alphatails\.in$/i.test(rawAuthEmail) ? rawAuthEmail : "";
 
-  // 5. Upsert public.customer_profiles
+  // 5. Upsert public.customer_profiles (store 10-digit number without 91 for direct form prefill)
   await fetch(`${supabaseUrl}/rest/v1/customer_profiles?on_conflict=id`, {
     method: "POST",
     headers: {
@@ -227,14 +258,14 @@ export async function onRequestPost(context) {
     },
     body: JSON.stringify({
       id: authUser.id,
-      phone: e164Phone,
+      phone: localPhone10,
       full_name: fullName,
       ...(optionalEmail ? { email: optionalEmail } : {}),
       updated_at: new Date().toISOString()
     })
   }).catch(() => {});
 
-  // 6a. Phone-only account (no email): sign in with phone + password without creating a fake email
+  // 6a. Phone-only account (no email): sign in directly so account creation is also an instant login
   if (!finalEmail) {
     if (password) {
       const tokenApiKey = (typeof env.SUPABASE_ANON_KEY === "string" && env.SUPABASE_ANON_KEY.trim()) || serviceKey;
@@ -252,7 +283,8 @@ export async function onRequestPost(context) {
           return jsonResponse(
             {
               ok: true,
-              phone: e164Phone,
+              phone: localPhone10,
+              auth_phone: e164Phone,
               email: null,
               access_token: pwData.access_token,
               refresh_token: pwData.refresh_token
@@ -264,7 +296,8 @@ export async function onRequestPost(context) {
       return jsonResponse(
         {
           ok: true,
-          phone: e164Phone,
+          phone: localPhone10,
+          auth_phone: e164Phone,
           email: null,
           auth_mode: "phone_password"
         },
@@ -315,7 +348,9 @@ export async function onRequestPost(context) {
     {
       ok: true,
       token_hash: tokenHash,
-      email: finalEmail
+      email: finalEmail,
+      phone: localPhone10,
+      auth_phone: e164Phone
     },
     200
   );

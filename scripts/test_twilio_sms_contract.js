@@ -293,13 +293,16 @@ async function runWhatsAppContractSuite() {
           return new Response(JSON.stringify({ messages: [{ id: "wamid.e2e" }] }), { status: 200 });
         }
         if (u.includes("/auth/v1/admin/users") && opts.method === "POST") {
-          return new Response(JSON.stringify({ id: "u-e2e", email: "919876543210@whatsapp.alphatails.in" }), { status: 200 });
+          return new Response(JSON.stringify({ id: "u-e2e", phone: "+919876543210", email: null }), { status: 200 });
         }
         if (u.includes("/rest/v1/customer_profiles")) {
+          const profileBody = JSON.parse(opts.body);
+          assert.strictEqual(profileBody.phone, "9876543210");
+          assert.strictEqual(profileBody.email, null);
           return new Response(null, { status: 201 });
         }
-        if (u.includes("/auth/v1/admin/generate_link")) {
-          return new Response(JSON.stringify({ properties: { hashed_token: "e2e_magic_hash" } }), { status: 200 });
+        if (u.includes("/auth/v1/token?grant_type=password")) {
+          return new Response(JSON.stringify({ access_token: "e2e_access_tok", refresh_token: "e2e_refresh_tok" }), { status: 200 });
         }
         throw new Error(`Unexpected fetch: ${opts.method} ${u}`);
       };
@@ -307,6 +310,7 @@ async function runWhatsAppContractSuite() {
       const env = {
         SUPABASE_URL: "https://example.supabase.co",
         SUPABASE_SERVICE_ROLE_KEY: "sb_service_secret",
+        SUPABASE_ANON_KEY: "sb_anon_key",
         OTP_HMAC_SECRET: "dedicated_otp_hmac_secret_123",
         WHATSAPP_ACCESS_TOKEN: "EAAG_test_token",
         WHATSAPP_PHONE_NUMBER_ID: "123456789012345"
@@ -335,10 +339,13 @@ async function runWhatsAppContractSuite() {
       assert.strictEqual(verifyRes.status, 200);
       const verifyData = await verifyRes.json();
       assert.strictEqual(verifyData.ok, true);
-      assert.strictEqual(verifyData.token_hash, "e2e_magic_hash");
+      assert.strictEqual(verifyData.phone, "9876543210");
+      assert.strictEqual(verifyData.auth_phone, "+919876543210");
+      assert.strictEqual(verifyData.email, null);
+      assert.strictEqual(verifyData.access_token, "e2e_access_tok");
     });
 
-    await test("verify-whatsapp-otp validates OTP hash, creates user, and returns magiclink token_hash", async () => {
+    await test("verify-whatsapp-otp validates OTP hash with real email, creates user, and returns magiclink token_hash", async () => {
       const validOtp = "654321";
       const validHash = await sendOtpMod.hashOtp("919876543210", validOtp, "otp_hmac_secret_test");
 
@@ -361,12 +368,16 @@ async function runWhatsAppContractSuite() {
           return new Response(null, { status: 204 });
         }
         if (url.includes("/auth/v1/admin/users") && opts.method === "POST") {
+          const body = JSON.parse(opts.body);
+          assert.strictEqual(body.user_metadata.phone, "9876543210");
           return new Response(
-            JSON.stringify({ id: "user-uuid-123", email: "919876543210@whatsapp.alphatails.in" }),
+            JSON.stringify({ id: "user-uuid-123", email: "trinadh@example.com", phone: "+919876543210" }),
             { status: 200 }
           );
         }
         if (url.includes("/rest/v1/customer_profiles")) {
+          const body = JSON.parse(opts.body);
+          assert.strictEqual(body.phone, "9876543210");
           return new Response(null, { status: 201 });
         }
         if (url.includes("/auth/v1/admin/generate_link")) {
@@ -381,6 +392,7 @@ async function runWhatsAppContractSuite() {
       const req = makeJsonRequest("https://alphatails.in/api/auth/verify-whatsapp-otp", {
         phone: "9876543210",
         token: validOtp,
+        email: "trinadh@example.com",
         password: "Password123!",
         fullName: "Trinadh"
       });
@@ -397,7 +409,99 @@ async function runWhatsAppContractSuite() {
       assert.strictEqual(res.status, 200);
       const data = await res.json();
       assert.strictEqual(data.ok, true);
+      assert.strictEqual(data.phone, "9876543210");
       assert.strictEqual(data.token_hash, "magic_token_hash_xyz");
+    });
+
+    await test("verify-whatsapp-otp strips legacy synthetic email, updates existing user, and logs in directly", async () => {
+      const validOtp = "223344";
+      const validHash = await sendOtpMod.hashOtp("919876543210", validOtp, "otp_hmac_secret_test");
+      let capturedPutBody = null;
+
+      globalThis.fetch = async (url, opts) => {
+        if (url.includes("/rest/v1/whatsapp_otps") && opts.method === "GET") {
+          return new Response(
+            JSON.stringify([
+              {
+                phone: "919876543210",
+                otp_hash: validHash,
+                full_name: "Legacy User",
+                expires_at: new Date(Date.now() + 600000).toISOString(),
+                attempts: 0
+              }
+            ]),
+            { status: 200 }
+          );
+        }
+        if (url.includes("/rest/v1/whatsapp_otps") && opts.method === "DELETE") {
+          return new Response(null, { status: 204 });
+        }
+        if (url.includes("/auth/v1/admin/users") && opts.method === "POST") {
+          return new Response(JSON.stringify({ msg: "Phone already registered" }), { status: 422 });
+        }
+        if (url.includes("/auth/v1/admin/users?") && opts.method === "GET") {
+          return new Response(
+            JSON.stringify({
+              users: [
+                {
+                  id: "legacy-user-1",
+                  phone: "+919876543210",
+                  email: "919876543210@whatsapp.alphatails.in"
+                }
+              ]
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.includes("/auth/v1/admin/users/legacy-user-1") && opts.method === "PUT") {
+          capturedPutBody = JSON.parse(opts.body);
+          return new Response(
+            JSON.stringify({
+              id: "legacy-user-1",
+              phone: "+919876543210",
+              email: "919876543210@whatsapp.alphatails.in"
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.includes("/rest/v1/customer_profiles")) {
+          const body = JSON.parse(opts.body);
+          assert.strictEqual(body.phone, "9876543210");
+          assert.strictEqual(body.email, null);
+          return new Response(null, { status: 201 });
+        }
+        if (url.includes("/auth/v1/token?grant_type=password")) {
+          return new Response(
+            JSON.stringify({ access_token: "legacy_login_tok", refresh_token: "legacy_refresh_tok" }),
+            { status: 200 }
+          );
+        }
+        throw new Error(`Unexpected fetch: ${opts.method} ${url}`);
+      };
+
+      const res = await verifyOtpMod.onRequestPost({
+        request: makeJsonRequest("https://alphatails.in/api/auth/verify-whatsapp-otp", {
+          phone: "+919876543210",
+          token: validOtp,
+          password: "NewPassword123!",
+          fullName: "Legacy User"
+        }),
+        env: {
+          SUPABASE_URL: "https://example.supabase.co",
+          SUPABASE_SERVICE_ROLE_KEY: "sb_service_secret",
+          SUPABASE_ANON_KEY: "sb_anon_key",
+          OTP_HMAC_SECRET: "otp_hmac_secret_test"
+        }
+      });
+
+      assert.strictEqual(res.status, 200);
+      assert.strictEqual(capturedPutBody.phone_confirm, true);
+      assert.strictEqual(capturedPutBody.user_metadata.phone, "9876543210");
+      const data = await res.json();
+      assert.strictEqual(data.ok, true);
+      assert.strictEqual(data.email, null);
+      assert.strictEqual(data.phone, "9876543210");
+      assert.strictEqual(data.access_token, "legacy_login_tok");
     });
 
     await test("verify-whatsapp-otp creates phone-only user with no synthetic email when email omitted", async () => {
@@ -468,12 +572,12 @@ async function runWhatsAppContractSuite() {
     });
 
     console.log("\n[Group 6: Dual Customer + Admin WhatsApp Notifications]");
-    await test("Booking & Order confirmations notify both customer and all WHATSAPP_ADMIN_PHONES", async () => {
-      const sentTo = [];
+    await test("Booking & Order confirmations send dedicated admin alert templates to WHATSAPP_ADMIN_PHONES", async () => {
+      const sentDispatches = [];
       globalThis.fetch = async (url, options = {}) => {
         const body = JSON.parse(options.body || "{}");
-        sentTo.push(body.to);
-        return new Response(JSON.stringify({ messages: [{ id: `wamid.${sentTo.length}` }] }), { status: 200 });
+        sentDispatches.push({ to: body.to, template: body.template && body.template.name });
+        return new Response(JSON.stringify({ messages: [{ id: `wamid.${sentDispatches.length}` }] }), { status: 200 });
       };
 
       const envWithAdmins = {
@@ -505,13 +609,13 @@ async function runWhatsAppContractSuite() {
       });
       assert.strictEqual(orderRes.status, 200);
       assert.strictEqual(orderRes.body.adminNotified, 2);
-      assert.deepStrictEqual(sentTo, [
-        "919876543210",
-        "919111111111",
-        "919222222222",
-        "919876543210",
-        "919111111111",
-        "919222222222"
+      assert.deepStrictEqual(sentDispatches, [
+        { to: "919876543210", template: "alphatails_booking_confirmation" },
+        { to: "919111111111", template: "alphatails_admin_booking_alert" },
+        { to: "919222222222", template: "alphatails_admin_booking_alert" },
+        { to: "919876543210", template: "alphatails_order_confirmation" },
+        { to: "919111111111", template: "alphatails_admin_order_alert" },
+        { to: "919222222222", template: "alphatails_admin_order_alert" }
       ]);
     });
   } finally {

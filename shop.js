@@ -1631,7 +1631,9 @@ function openOrderModal() {
       document.getElementById("cName").value = userSession.fullName;
     }
     if (userSession.phone && document.getElementById("cPhone") && !document.getElementById("cPhone").value) {
-      document.getElementById("cPhone").value = userSession.phone;
+      document.getElementById("cPhone").value = typeof window.toLocal10Phone === 'function'
+        ? window.toLocal10Phone(userSession.phone)
+        : String(userSession.phone).replace(/\D/g, '').slice(-10);
     }
   } catch (e) {
     console.warn(e);

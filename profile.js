@@ -22,7 +22,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Populate header greeting
     const fullName = currentUser.user_metadata?.full_name || 'Pet Parent';
     document.getElementById('profileHeaderName').textContent = `Welcome, ${fullName}`;
-    document.getElementById('profileHeaderEmail').textContent = currentUser.email || currentUser.phone || currentUser.user_metadata?.phone || '';
+    const displayContact = (typeof window.sanitizeDisplayEmail === 'function'
+        ? window.sanitizeDisplayEmail(currentUser.email)
+        : (/@whatsapp\.alphatails\.in$/i.test(String(currentUser.email || '')) ? '' : String(currentUser.email || ''))) ||
+        (typeof window.toLocal10Phone === 'function'
+            ? window.toLocal10Phone(currentUser.user_metadata?.phone || currentUser.phone)
+            : String(currentUser.user_metadata?.phone || currentUser.phone || '').replace(/\D/g, '').slice(-10));
+    document.getElementById('profileHeaderEmail').textContent = displayContact;
     document.getElementById('avatarInitial').textContent = fullName.charAt(0).toUpperCase();
 
     // Load all customer data concurrently
@@ -109,9 +115,10 @@ async function loadCustomerProfile() {
         .single();
 
     // Merge: Supabase row takes priority, fallback to local caches, then auth metadata
+    const rawMergedPhone = data?.phone || localProfile?.phone || localLoc?.phone || currentUser.user_metadata?.phone || currentUser.phone || '';
     const merged = {
         full_name: data?.full_name || localProfile?.full_name || currentUser.user_metadata?.full_name || '',
-        phone:     data?.phone     || localProfile?.phone     || localLoc?.phone     || '',
+        phone:     typeof window.toLocal10Phone === 'function' ? window.toLocal10Phone(rawMergedPhone) : String(rawMergedPhone).replace(/\D/g, '').slice(-10),
         pet_name:  data?.pet_name  || localProfile?.pet_name  || '',
         pet_type:  data?.pet_type  || localProfile?.pet_type  || 'Dog',
         address:   data?.address   || localProfile?.address   || localLoc?.address   || '',

@@ -943,11 +943,15 @@ async function prefillUserProfile() {
     const phoneInput = document.getElementById("customerPhone");
     const addressInput = document.getElementById("customerAddress");
 
+    const toLocal10 = (v) => typeof window.toLocal10Phone === "function"
+      ? window.toLocal10Phone(v)
+      : String(v || "").replace(/\D/g, "").slice(-10);
+
     if (nameInput && !nameInput.value) {
       nameInput.value = user.user_metadata?.full_name || user.user_metadata?.name || "";
     }
     if (phoneInput && !phoneInput.value) {
-      phoneInput.value = user.phone || user.user_metadata?.phone || "";
+      phoneInput.value = toLocal10(user.user_metadata?.phone || user.phone);
     }
 
     // Try fetching customer profile
@@ -959,7 +963,10 @@ async function prefillUserProfile() {
 
     if (profile) {
       if (nameInput && profile.full_name) nameInput.value = profile.full_name;
-      if (phoneInput && profile.phone) phoneInput.value = profile.phone;
+      if (phoneInput && profile.phone) {
+        const cleanProfPhone = toLocal10(profile.phone);
+        if (cleanProfPhone) phoneInput.value = cleanProfPhone;
+      }
       if (addressInput && profile.address) addressInput.value = profile.address;
       const cityInput = document.getElementById("customerCity");
       if (cityInput && profile.city) cityInput.value = profile.city;
@@ -982,9 +989,12 @@ function restoreCheckoutDraft() {
     const raw = localStorage.getItem("alphatails_checkout_draft");
     if (!raw) return;
     const draft = JSON.parse(raw);
+    const toLocal10 = (v) => typeof window.toLocal10Phone === "function"
+      ? window.toLocal10Phone(v)
+      : String(v || "").replace(/\D/g, "").slice(-10);
     const map = {
       customerFullName: draft.name,
-      customerPhone: draft.phone,
+      customerPhone: draft.phone ? toLocal10(draft.phone) : "",
       customerAddress: draft.address,
       customerCity: draft.city,
       customerPincode: draft.pincode

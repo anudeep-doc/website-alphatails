@@ -153,16 +153,27 @@ document.addEventListener('DOMContentLoaded', async () => {
             const phoneInput = document.getElementById('authPhone');
             const emailInput = document.getElementById('authEmail');
             if (idInput && !idInput.value && (activeDraft.phone || activeDraft.email)) {
-                idInput.value = activeDraft.phone || activeDraft.email;
+                const draftPhone = typeof window.toLocal10Phone === 'function'
+                    ? window.toLocal10Phone(activeDraft.phone)
+                    : String(activeDraft.phone || '').replace(/\D/g, '').slice(-10);
+                const draftEmail = typeof window.sanitizeDisplayEmail === 'function'
+                    ? window.sanitizeDisplayEmail(activeDraft.email)
+                    : activeDraft.email;
+                idInput.value = draftPhone || draftEmail || '';
             }
             if (nameInput && !nameInput.value && activeDraft.name) {
                 nameInput.value = activeDraft.name;
             }
             if (phoneInput && !phoneInput.value && activeDraft.phone) {
-                phoneInput.value = activeDraft.phone;
+                phoneInput.value = typeof window.toLocal10Phone === 'function'
+                    ? window.toLocal10Phone(activeDraft.phone)
+                    : String(activeDraft.phone || '').replace(/\D/g, '').slice(-10);
             }
             if (emailInput && !emailInput.value && activeDraft.email) {
-                emailInput.value = activeDraft.email;
+                const cleanDraftEmail = typeof window.sanitizeDisplayEmail === 'function'
+                    ? window.sanitizeDisplayEmail(activeDraft.email)
+                    : activeDraft.email;
+                if (cleanDraftEmail) emailInput.value = cleanDraftEmail;
             }
         }
 
@@ -462,9 +473,10 @@ async function verifySignupOtp() {
                 refresh_token: verifyData.refresh_token
             });
             sessionErr = res.error;
-        } else if (verifyData.phone && password) {
+        } else if ((verifyData.auth_phone || verifyData.phone) && password) {
+            const loginPhone = verifyData.auth_phone || normalizeIndianPhoneE164(verifyData.phone);
             const res = await sb.auth.signInWithPassword({
-                phone: verifyData.phone,
+                phone: loginPhone,
                 password
             });
             sessionErr = res.error;

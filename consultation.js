@@ -26,10 +26,45 @@ document.addEventListener('DOMContentLoaded', () => {
       const phoneEl = document.getElementById('consultPhone');
       const dateEl = document.getElementById('consultDate');
       if (ownerEl && draft.ownerName) ownerEl.value = draft.ownerName;
-      if (phoneEl && draft.phone) phoneEl.value = draft.phone;
+      if (phoneEl && draft.phone) {
+        phoneEl.value = typeof window.toLocal10Phone === 'function'
+          ? window.toLocal10Phone(draft.phone)
+          : String(draft.phone).replace(/\D/g, '').slice(-10);
+      }
       if (dateEl && draft.preferredDate) dateEl.value = draft.preferredDate;
     }
   } catch (_) {}
+
+  // Prefill consultation owner name & 10-digit phone (without +91) from logged-in Supabase session
+  (async () => {
+    try {
+      const sb = (typeof window.ensureSupabaseClient === 'function' ? await window.ensureSupabaseClient() : null) ||
+        (typeof getSupabase === 'function' ? getSupabase() : null) ||
+        window.supabaseClient;
+      if (!sb?.auth) return;
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session?.user) return;
+      const user = session.user;
+      const toLocal10 = (v) => typeof window.toLocal10Phone === 'function'
+        ? window.toLocal10Phone(v)
+        : String(v || '').replace(/\D/g, '').slice(-10);
+      const ownerEl = document.getElementById('consultOwnerName');
+      const phoneEl = document.getElementById('consultPhone');
+      if (ownerEl && !ownerEl.value && user.user_metadata?.full_name) ownerEl.value = user.user_metadata.full_name;
+      if (phoneEl && !phoneEl.value) {
+        const p = toLocal10(user.user_metadata?.phone || user.phone);
+        if (p) phoneEl.value = p;
+      }
+      const { data: profile } = await sb.from('customer_profiles').select('full_name, phone').eq('id', user.id).maybeSingle();
+      if (profile) {
+        if (ownerEl && !ownerEl.value && profile.full_name) ownerEl.value = profile.full_name;
+        if (phoneEl && profile.phone) {
+          const cp = toLocal10(profile.phone);
+          if (cp) phoneEl.value = cp;
+        }
+      }
+    } catch (_) {}
+  })();
 
   // Close mobile menu when clicking a link inside it
   const mobileLinks = document.querySelectorAll('#mobileNav a');

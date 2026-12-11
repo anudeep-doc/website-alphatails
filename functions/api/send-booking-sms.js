@@ -134,7 +134,7 @@ export async function onRequestPost(context) {
     const adminTemplateName =
       typeof env.WHATSAPP_ADMIN_BOOKING_TEMPLATE === "string" && env.WHATSAPP_ADMIN_BOOKING_TEMPLATE.trim()
         ? env.WHATSAPP_ADMIN_BOOKING_TEMPLATE.trim()
-        : templateName;
+        : "alphatails_admin_booking_alert";
 
     const adminNotify = await notifyAdminWhatsApp({
       env,

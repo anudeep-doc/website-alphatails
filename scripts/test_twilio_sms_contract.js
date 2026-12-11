@@ -39,6 +39,9 @@ async function runWhatsAppContractSuite() {
   const verifyOtpMod = await import(
     pathToFileURL(path.resolve(__dirname, "../functions/api/auth/verify-whatsapp-otp.js")).href
   );
+  const profileHistoryMod = await import(
+    pathToFileURL(path.resolve(__dirname, "../functions/api/profile/history.js")).href
+  );
 
   let passedTests = 0;
   let totalTests = 0;
@@ -223,8 +226,14 @@ async function runWhatsAppContractSuite() {
     await test("send-whatsapp-otp stores SHA-256 hash and sends body+button OTP template", async () => {
       let sentOtpToMeta = "";
       let storedHash = "";
-      globalThis.fetch = async (url, opts) => {
+      globalThis.fetch = async (url, opts = {}) => {
         if (url.includes("/rest/v1/customer_profiles")) {
+          return new Response(JSON.stringify([]), { status: 200 });
+        }
+        if (url.includes("/auth/v1/admin/users?")) {
+          return new Response(JSON.stringify({ users: [] }), { status: 200 });
+        }
+        if (url.includes("/rest/v1/whatsapp_otps") && opts.method === "GET") {
           return new Response(JSON.stringify([]), { status: 200 });
         }
         if (url.includes("/rest/v1/whatsapp_otps")) {
@@ -292,13 +301,19 @@ async function runWhatsAppContractSuite() {
           dispatchedOtp = payload.template.components[0].parameters[0].text;
           return new Response(JSON.stringify({ messages: [{ id: "wamid.e2e" }] }), { status: 200 });
         }
+        if (u.includes("/auth/v1/admin/users?") && opts.method === "GET") {
+          return new Response(JSON.stringify({ users: [] }), { status: 200 });
+        }
         if (u.includes("/auth/v1/admin/users") && opts.method === "POST") {
           return new Response(JSON.stringify({ id: "u-e2e", phone: "+919876543210", email: null }), { status: 200 });
+        }
+        if (u.includes("/rest/v1/customer_profiles") && opts.method === "GET") {
+          return new Response(JSON.stringify([]), { status: 200 });
         }
         if (u.includes("/rest/v1/customer_profiles")) {
           const profileBody = JSON.parse(opts.body);
           assert.strictEqual(profileBody.phone, "9876543210");
-          assert.strictEqual(profileBody.email, null);
+          assert.strictEqual(profileBody.email, undefined);
           return new Response(null, { status: 201 });
         }
         if (u.includes("/auth/v1/token?grant_type=password")) {
@@ -413,7 +428,89 @@ async function runWhatsAppContractSuite() {
       assert.strictEqual(data.token_hash, "magic_token_hash_xyz");
     });
 
-    await test("verify-whatsapp-otp strips legacy synthetic email, updates existing user, and logs in directly", async () => {
+    await test("send-whatsapp-otp blocks duplicate signup with 409 and blocks reset for unknown phone with 404", async () => {
+      globalThis.fetch = async (url) => {
+        if (url.includes("/rest/v1/customer_profiles") && url.includes("9876543210")) {
+          return new Response(JSON.stringify([{ id: "existing-cust-1" }]), { status: 200 });
+        }
+        return new Response(JSON.stringify({ users: [] }), { status: 200 });
+      };
+      const env = {
+        SUPABASE_URL: "https://example.supabase.co",
+        SUPABASE_SERVICE_ROLE_KEY: "sb_service_secret",
+        OTP_HMAC_SECRET: "otp_hmac_secret_test"
+      };
+      const dupRes = await sendOtpMod.onRequestPost({
+        request: makeJsonRequest("https://alphatails.in/api/auth/send-whatsapp-otp", {
+          phone: "9876543210",
+          fullName: "Existing User",
+          mode: "signup"
+        }),
+        env
+      });
+      assert.strictEqual(dupRes.status, 409);
+      const dupJson = await dupRes.json();
+      assert.strictEqual(dupJson.error, "PHONE_ALREADY_EXISTS");
+
+      globalThis.fetch = async () => new Response(JSON.stringify({ users: [] }), { status: 200 });
+      const missingRes = await sendOtpMod.onRequestPost({
+        request: makeJsonRequest("https://alphatails.in/api/auth/send-whatsapp-otp", {
+          phone: "9988776655",
+          mode: "reset"
+        }),
+        env
+      });
+      assert.strictEqual(missingRes.status, 404);
+      const missingJson = await missingRes.json();
+      assert.strictEqual(missingJson.error, "ACCOUNT_NOT_FOUND");
+    });
+
+    await test("verify-whatsapp-otp rejects duplicate signup with 409 instead of overwriting password", async () => {
+      const validOtp = "223344";
+      const validHash = await sendOtpMod.hashOtp("919876543210", validOtp, "otp_hmac_secret_test");
+
+      globalThis.fetch = async (url, opts) => {
+        if (url.includes("/rest/v1/whatsapp_otps") && opts.method === "GET") {
+          return new Response(
+            JSON.stringify([{ phone: "919876543210", otp_hash: validHash, expires_at: new Date(Date.now() + 600000).toISOString(), attempts: 0 }]),
+            { status: 200 }
+          );
+        }
+        if (url.includes("/rest/v1/whatsapp_otps") && opts.method === "DELETE") {
+          return new Response(null, { status: 204 });
+        }
+        if (url.includes("/auth/v1/admin/users") && opts.method === "POST") {
+          return new Response(JSON.stringify({ msg: "Phone already registered" }), { status: 422 });
+        }
+        if (url.includes("/auth/v1/admin/users?") && opts.method === "GET") {
+          return new Response(
+            JSON.stringify({ users: [{ id: "existing-user-1", phone: "+919876543210" }] }),
+            { status: 200 }
+          );
+        }
+        throw new Error(`Unexpected fetch: ${opts.method} ${url}`);
+      };
+
+      const res = await verifyOtpMod.onRequestPost({
+        request: makeJsonRequest("https://alphatails.in/api/auth/verify-whatsapp-otp", {
+          phone: "+919876543210",
+          token: validOtp,
+          password: "NewPassword123!",
+          mode: "signup"
+        }),
+        env: {
+          SUPABASE_URL: "https://example.supabase.co",
+          SUPABASE_SERVICE_ROLE_KEY: "sb_service_secret",
+          OTP_HMAC_SECRET: "otp_hmac_secret_test"
+        }
+      });
+
+      assert.strictEqual(res.status, 409);
+      const data = await res.json();
+      assert.strictEqual(data.error, "PHONE_ALREADY_EXISTS");
+    });
+
+    await test("verify-whatsapp-otp mode=reset updates password, strips legacy synthetic email, and logs in directly", async () => {
       const validOtp = "223344";
       const validHash = await sendOtpMod.hashOtp("919876543210", validOtp, "otp_hmac_secret_test");
       let capturedPutBody = null;
@@ -436,9 +533,6 @@ async function runWhatsAppContractSuite() {
         if (url.includes("/rest/v1/whatsapp_otps") && opts.method === "DELETE") {
           return new Response(null, { status: 204 });
         }
-        if (url.includes("/auth/v1/admin/users") && opts.method === "POST") {
-          return new Response(JSON.stringify({ msg: "Phone already registered" }), { status: 422 });
-        }
         if (url.includes("/auth/v1/admin/users?") && opts.method === "GET") {
           return new Response(
             JSON.stringify({
@@ -446,7 +540,8 @@ async function runWhatsAppContractSuite() {
                 {
                   id: "legacy-user-1",
                   phone: "+919876543210",
-                  email: "919876543210@whatsapp.alphatails.in"
+                  email: "919876543210@whatsapp.alphatails.in",
+                  user_metadata: { full_name: "Legacy User" }
                 }
               ]
             }),
@@ -459,7 +554,8 @@ async function runWhatsAppContractSuite() {
             JSON.stringify({
               id: "legacy-user-1",
               phone: "+919876543210",
-              email: "919876543210@whatsapp.alphatails.in"
+              email: "919876543210@whatsapp.alphatails.in",
+              user_metadata: { full_name: "Legacy User", phone: "9876543210" }
             }),
             { status: 200 }
           );
@@ -467,7 +563,7 @@ async function runWhatsAppContractSuite() {
         if (url.includes("/rest/v1/customer_profiles")) {
           const body = JSON.parse(opts.body);
           assert.strictEqual(body.phone, "9876543210");
-          assert.strictEqual(body.email, null);
+          assert.strictEqual(body.email, undefined);
           return new Response(null, { status: 201 });
         }
         if (url.includes("/auth/v1/token?grant_type=password")) {
@@ -484,7 +580,7 @@ async function runWhatsAppContractSuite() {
           phone: "+919876543210",
           token: validOtp,
           password: "NewPassword123!",
-          fullName: "Legacy User"
+          mode: "reset"
         }),
         env: {
           SUPABASE_URL: "https://example.supabase.co",
@@ -496,12 +592,53 @@ async function runWhatsAppContractSuite() {
 
       assert.strictEqual(res.status, 200);
       assert.strictEqual(capturedPutBody.phone_confirm, true);
+      assert.strictEqual(capturedPutBody.password, "NewPassword123!");
       assert.strictEqual(capturedPutBody.user_metadata.phone, "9876543210");
       const data = await res.json();
       assert.strictEqual(data.ok, true);
       assert.strictEqual(data.email, null);
       assert.strictEqual(data.phone, "9876543210");
       assert.strictEqual(data.access_token, "legacy_login_tok");
+    });
+
+    await test("GET /api/profile/history returns bookings, consultations, and orders matched by user_id or phone", async () => {
+      globalThis.fetch = async (url) => {
+        if (url.includes("/auth/v1/user")) {
+          return new Response(JSON.stringify({ id: "user-123", phone: "+919876543210" }), { status: 200 });
+        }
+        if (url.includes("/rest/v1/customer_profiles")) {
+          return new Response(JSON.stringify([{ phone: "9876543210" }]), { status: 200 });
+        }
+        if (url.includes("/rest/v1/bookings")) {
+          assert(url.includes("9876543210"));
+          return new Response(JSON.stringify([{ id: "bk-1", booking_ref: "BK-101" }]), { status: 200 });
+        }
+        if (url.includes("/rest/v1/doctor_consultations")) {
+          return new Response(JSON.stringify([{ id: "cn-1", consultation_ref: "CN-101" }]), { status: 200 });
+        }
+        if (url.includes("/rest/v1/shop_orders")) {
+          return new Response(JSON.stringify([{ id: "ord-1", order_ref: "ORD-101" }]), { status: 200 });
+        }
+        throw new Error(`Unexpected fetch: ${url}`);
+      };
+
+      const res = await profileHistoryMod.onRequestGet({
+        request: new Request("https://alphatails.in/api/profile/history", {
+          method: "GET",
+          headers: { Authorization: "Bearer user_jwt_tok" }
+        }),
+        env: {
+          SUPABASE_URL: "https://example.supabase.co",
+          SUPABASE_SERVICE_ROLE_KEY: "sb_service_secret"
+        }
+      });
+
+      assert.strictEqual(res.status, 200);
+      const data = await res.json();
+      assert.strictEqual(data.ok, true);
+      assert.strictEqual(data.bookings.length, 1);
+      assert.strictEqual(data.consultations.length, 1);
+      assert.strictEqual(data.orders.length, 1);
     });
 
     await test("verify-whatsapp-otp creates phone-only user with no synthetic email when email omitted", async () => {

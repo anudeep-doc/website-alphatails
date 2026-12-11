@@ -20,6 +20,46 @@ function generateSixDigitOtp() {
   return String(100000 + (arr[0] % 900000));
 }
 
+async function findExistingUserByPhone(supabaseUrl, serviceKey, phoneDigits) {
+  const e164Phone = `+${phoneDigits}`;
+  const localPhone10 = phoneDigits.length >= 10 ? phoneDigits.slice(-10) : phoneDigits;
+  const sbHeaders = {
+    apikey: serviceKey,
+    Authorization: `Bearer ${serviceKey}`
+  };
+
+  try {
+    const profileRes = await fetch(
+      `${supabaseUrl}/rest/v1/customer_profiles?or=(phone.eq.${encodeURIComponent(localPhone10)},phone.eq.${encodeURIComponent(e164Phone)},phone.eq.${encodeURIComponent(phoneDigits)})&select=id&limit=1`,
+      { method: "GET", headers: sbHeaders }
+    );
+    if (profileRes.ok) {
+      const rows = await profileRes.json().catch(() => []);
+      if (Array.isArray(rows) && rows.length > 0) return true;
+    }
+  } catch (_) {}
+
+  try {
+    const listRes = await fetch(`${supabaseUrl}/auth/v1/admin/users?page=1&per_page=1000`, {
+      method: "GET",
+      headers: sbHeaders
+    });
+    if (listRes.ok) {
+      const listData = await listRes.json().catch(() => ({}));
+      const users = Array.isArray(listData?.users) ? listData.users : [];
+      return users.some(
+        (u) =>
+          u.phone === e164Phone ||
+          u.phone === phoneDigits ||
+          u.phone === localPhone10 ||
+          u.user_metadata?.phone === localPhone10
+      );
+    }
+  } catch (_) {}
+
+  return false;
+}
+
 /**
  * Cloudflare Pages Function: POST /api/auth/send-whatsapp-otp
  */
@@ -73,9 +113,33 @@ export async function onRequestPost(context) {
 
   const fullName = typeof body?.fullName === "string" ? body.fullName.trim().slice(0, 80) : "";
   const email = typeof body?.email === "string" ? body.email.trim().slice(0, 120) : "";
+  const mode = typeof body?.mode === "string" ? body.mode.trim().toLowerCase() : "signup";
+
+  if (mode === "signup" || mode === "resend" || mode === "reset") {
+    const exists = await findExistingUserByPhone(supabaseUrl, serviceKey, phoneDigits);
+    if ((mode === "signup" || mode === "resend") && exists) {
+      return jsonResponse(
+        {
+          ok: false,
+          error: "PHONE_ALREADY_EXISTS",
+          message: "An account with this WhatsApp number already exists. Please log in instead."
+        },
+        409
+      );
+    }
+    if (mode === "reset" && !exists) {
+      return jsonResponse(
+        {
+          ok: false,
+          error: "ACCOUNT_NOT_FOUND",
+          message: "No account found with this WhatsApp number. Please create an account first."
+        },
+        404
+      );
+    }
+  }
 
   // Enforce 60-second per-phone cooldown & per-phone daily cap (5 OTPs/day)
-  // Note: We intentionally do NOT return 409 PHONE_ALREADY_EXISTS to prevent phone enumeration.
   const todayStr = new Date().toISOString().slice(0, 10);
   let nextDailyCount = 1;
   try {

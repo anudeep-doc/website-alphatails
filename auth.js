@@ -376,16 +376,17 @@ async function syncHeaderAuth() {
             const rawName = session.user.user_metadata?.full_name?.split(' ')[0] || 'Account';
             const displayName = typeof escapeHtml === 'function' ? escapeHtml(rawName) : rawName;
 
-            // 1. Desktop Header Action Button (Profile Icon with Active Indicator)
+            // 1. Desktop Header Action Button (Profile Icon + Visible Logout Pill)
             if (headerAuthArea) {
                 headerAuthArea.innerHTML = `
-                    <div class="flex items-center gap-1.5">
+                    <div class="flex items-center gap-2">
                         <a href="/profile" class="profile-nav-btn" id="headerProfileBtn" title="Hi, ${displayName} — View Account & Bookings" aria-label="My Account">
                             <i class="fa-solid fa-circle-user"></i>
                             <span class="user-active-dot" title="Logged In"></span>
                         </a>
-                        <button type="button" id="headerLogoutBtn" class="p-2 text-slate-400 hover:text-red-500 transition text-sm" title="Log Out" aria-label="Log Out">
+                        <button type="button" id="headerLogoutBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 font-bold text-xs transition whitespace-nowrap" title="Log Out" aria-label="Log Out">
                             <i class="fa-solid fa-right-from-bracket"></i>
+                            <span>Logout</span>
                         </button>
                     </div>
                 `;

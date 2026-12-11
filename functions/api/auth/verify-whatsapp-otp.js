@@ -45,6 +45,7 @@ export async function onRequestPost(context) {
   const password = typeof body?.password === "string" ? body.password : "";
   const fullNameInput = typeof body?.fullName === "string" ? body.fullName.trim().slice(0, 80) : "";
   const emailInput = typeof body?.email === "string" ? body.email.trim().slice(0, 120) : "";
+  const mode = typeof body?.mode === "string" ? body.mode.trim().toLowerCase() : "signup";
 
   if (!phoneDigits) {
     return jsonResponse({ ok: false, error: "INVALID_PHONE_FORMAT", message: "Invalid mobile number." }, 400);
@@ -157,33 +158,46 @@ export async function onRequestPost(context) {
   const e164Phone = `+${phoneDigits}`;
   const localPhone10 = phoneDigits.length >= 10 ? phoneDigits.slice(-10) : phoneDigits;
 
-  const createPayload = {
-    phone: e164Phone,
-    phone_confirm: true,
-    ...(optionalEmail ? { email: optionalEmail, email_confirm: true } : {}),
-    ...(password ? { password } : {}),
-    user_metadata: {
-      full_name: fullName,
-      role: "customer",
-      phone: localPhone10
-    }
-  };
+  if (mode === "reset" && (!password || password.length < 6)) {
+    return jsonResponse(
+      { ok: false, error: "INVALID_PASSWORD", message: "New password must be at least 6 characters." },
+      400
+    );
+  }
 
   let authUser = null;
-  const createUserRes = await fetch(`${supabaseUrl}/auth/v1/admin/users`, {
-    method: "POST",
-    headers: {
-      apikey: serviceKey,
-      Authorization: `Bearer ${serviceKey}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify(createPayload)
-  });
+  let createUserRes = null;
 
-  if (createUserRes.ok) {
-    authUser = await createUserRes.json();
-  } else {
-    // User may already exist in Auth; look up via list users
+  if (mode !== "reset") {
+    const createPayload = {
+      phone: e164Phone,
+      phone_confirm: true,
+      ...(optionalEmail ? { email: optionalEmail, email_confirm: true } : {}),
+      ...(password ? { password } : {}),
+      user_metadata: {
+        full_name: fullName,
+        role: "customer",
+        phone: localPhone10
+      }
+    };
+
+    createUserRes = await fetch(`${supabaseUrl}/auth/v1/admin/users`, {
+      method: "POST",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(createPayload)
+    });
+
+    if (createUserRes.ok) {
+      authUser = await createUserRes.json();
+    }
+  }
+
+  if (!authUser) {
+    // Look up existing Auth user by phone (used for reset, or to reject duplicate signup)
     const listRes = await fetch(
       `${supabaseUrl}/auth/v1/admin/users?page=1&per_page=1000`,
       {
@@ -202,12 +216,36 @@ export async function onRequestPost(context) {
           u.phone === e164Phone ||
           u.phone === phoneDigits ||
           u.phone === localPhone10 ||
+          u.user_metadata?.phone === localPhone10 ||
           (optionalEmail && u.email === optionalEmail)
       );
     }
 
-    // Sync password, phone_confirm, and 10-digit metadata so signup seamlessly logs existing/retried users in
+    if (mode !== "reset" && authUser && authUser.id) {
+      return jsonResponse(
+        {
+          ok: false,
+          error: "PHONE_ALREADY_EXISTS",
+          message: "An account with this WhatsApp number already exists. Please log in instead."
+        },
+        409
+      );
+    }
+
+    if (mode === "reset" && (!authUser || !authUser.id)) {
+      return jsonResponse(
+        {
+          ok: false,
+          error: "ACCOUNT_NOT_FOUND",
+          message: "No account found with this WhatsApp number. Please create an account first."
+        },
+        404
+      );
+    }
+
+    // Password reset: update password, confirm phone, and normalize 10-digit metadata
     if (authUser && authUser.id) {
+      const existingName = authUser.user_metadata?.full_name || fullName;
       const updateRes = await fetch(`${supabaseUrl}/auth/v1/admin/users/${encodeURIComponent(authUser.id)}`, {
         method: "PUT",
         headers: {
@@ -218,11 +256,10 @@ export async function onRequestPost(context) {
         body: JSON.stringify({
           phone: e164Phone,
           phone_confirm: true,
-          ...(optionalEmail ? { email: optionalEmail, email_confirm: true } : {}),
           ...(password ? { password } : {}),
           user_metadata: {
             ...(authUser.user_metadata || {}),
-            full_name: fullName,
+            full_name: existingName,
             role: authUser.user_metadata?.role || "customer",
             phone: localPhone10
           }
@@ -236,7 +273,7 @@ export async function onRequestPost(context) {
   }
 
   if (!authUser || !authUser.id) {
-    const errText = await createUserRes.text().catch(() => "Unknown user creation failure");
+    const errText = createUserRes ? await createUserRes.text().catch(() => "Unknown user creation failure") : "User lookup failed";
     log.error("AUTH_USER_CREATE_FAILED", errText, { phoneLast4: phoneDigits.slice(-4) });
     return jsonResponse(
       { ok: false, error: "USER_PROVISION_FAILED", message: "Unable to create user account." },
@@ -244,6 +281,7 @@ export async function onRequestPost(context) {
     );
   }
 
+  const resolvedFullName = authUser.user_metadata?.full_name || fullName;
   const rawAuthEmail = typeof authUser.email === "string" ? authUser.email.trim() : "";
   const finalEmail = rawAuthEmail && !/@whatsapp\.alphatails\.in$/i.test(rawAuthEmail) ? rawAuthEmail : "";
 
@@ -259,7 +297,7 @@ export async function onRequestPost(context) {
     body: JSON.stringify({
       id: authUser.id,
       phone: localPhone10,
-      full_name: fullName,
+      full_name: resolvedFullName,
       ...(optionalEmail ? { email: optionalEmail } : {}),
       updated_at: new Date().toISOString()
     })

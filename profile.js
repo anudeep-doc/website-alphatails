@@ -10,6 +10,28 @@ function escapeHtml(str) {
 }
 
 let currentUser = null;
+let profileHistoryPromise = null;
+
+async function fetchProfileHistory() {
+    if (profileHistoryPromise) return profileHistoryPromise;
+    profileHistoryPromise = (async () => {
+        try {
+            const { data: sessData } = await supabaseClient.auth.getSession();
+            const tok = sessData?.session?.access_token;
+            if (!tok) return null;
+            const res = await fetch('/api/profile/history', {
+                method: 'GET',
+                headers: { Authorization: `Bearer ${tok}` }
+            });
+            if (!res.ok) return null;
+            const json = await res.json().catch(() => null);
+            return json && json.ok ? json : null;
+        } catch {
+            return null;
+        }
+    })();
+    return profileHistoryPromise;
+}
 
 document.addEventListener('DOMContentLoaded', async () => {
     if (typeof window.ensureSupabaseClient === 'function') {
@@ -212,12 +234,18 @@ async function saveProfileDetails(event) {
 async function loadMyBookings() {
     const container = document.getElementById('bookingsList');
 
-    // Supabase fetch
-    const { data: sbData } = await supabaseClient
-        .from('bookings')
-        .select('*')
-        .eq('user_id', currentUser.id)
-        .order('created_at', { ascending: false });
+    const [historyData, sbRes] = await Promise.all([
+        fetchProfileHistory(),
+        supabaseClient
+            .from('bookings')
+            .select('*')
+            .eq('user_id', currentUser.id)
+            .order('created_at', { ascending: false })
+    ]);
+    const sbData = [
+        ...(Array.isArray(historyData?.bookings) ? historyData.bookings : []),
+        ...(Array.isArray(sbRes?.data) ? sbRes.data : [])
+    ];
 
     // Local storage
     const localBookings = getLocalList('alphatails_bookings').filter(b =>
@@ -296,11 +324,18 @@ async function syncLocalBookings() {
 async function loadMyConsultations() {
     const container = document.getElementById('consultationsList');
 
-    const { data: sbData } = await supabaseClient
-        .from('doctor_consultations')
-        .select('*')
-        .eq('user_id', currentUser.id)
-        .order('created_at', { ascending: false });
+    const [historyData, sbRes] = await Promise.all([
+        fetchProfileHistory(),
+        supabaseClient
+            .from('doctor_consultations')
+            .select('*')
+            .eq('user_id', currentUser.id)
+            .order('created_at', { ascending: false })
+    ]);
+    const sbData = [
+        ...(Array.isArray(historyData?.consultations) ? historyData.consultations : []),
+        ...(Array.isArray(sbRes?.data) ? sbRes.data : [])
+    ];
 
     const localConsults = getLocalList('alphatails_consultations').filter(c =>
         c.user_id === currentUser.id ||
@@ -387,17 +422,20 @@ async function syncLocalConsultations(localConsults) {
 async function loadMyOrders() {
     const container = document.getElementById('ordersList');
 
-    // Try shop_orders first, fallback to orders table
-    let sbData = null;
-    const primary = await supabaseClient
-        .from('shop_orders')
-        .select('*')
-        .eq('user_id', currentUser.id)
-        .order('created_at', { ascending: false });
+    const [historyData, primary] = await Promise.all([
+        fetchProfileHistory(),
+        supabaseClient
+            .from('shop_orders')
+            .select('*')
+            .eq('user_id', currentUser.id)
+            .order('created_at', { ascending: false })
+    ]);
+    let sbData = [
+        ...(Array.isArray(historyData?.orders) ? historyData.orders : []),
+        ...(Array.isArray(primary?.data) ? primary.data : [])
+    ];
 
-    if (primary.data && primary.data.length > 0) {
-        sbData = primary.data;
-    } else {
+    if (sbData.length === 0) {
         const fallback = await supabaseClient
             .from('orders')
             .select('*')

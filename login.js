@@ -59,11 +59,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     const tabSignup = document.getElementById('tabSignup');
     const getOtpBtn = document.getElementById('getOtpBtn');
     const resendOtpBtn = document.getElementById('resendOtpBtn');
+    const forgotPasswordBtn = document.getElementById('forgotPasswordBtn');
+    const backToLoginBtn = document.getElementById('backToLoginBtn');
 
     if (tabLogin) tabLogin.addEventListener('click', () => switchTab('login'));
     if (tabSignup) tabSignup.addEventListener('click', () => switchTab('signup'));
     if (getOtpBtn) getOtpBtn.addEventListener('click', () => requestSignupOtp(false));
     if (resendOtpBtn) resendOtpBtn.addEventListener('click', () => requestSignupOtp(true));
+    if (forgotPasswordBtn) {
+        forgotPasswordBtn.addEventListener('click', () => {
+            const idVal = document.getElementById('authIdentifier')?.value.trim() || '';
+            switchTab('reset');
+            const phoneInput = document.getElementById('authPhone');
+            if (phoneInput && idVal && !idVal.includes('@')) {
+                phoneInput.value = typeof window.toLocal10Phone === 'function' ? window.toLocal10Phone(idVal) : idVal.replace(/\D/g, '').slice(-10);
+            }
+        });
+    }
+    if (backToLoginBtn) backToLoginBtn.addEventListener('click', () => switchTab('login'));
 
     // 2. Form submission listener
     const authForm = document.getElementById('authForm');
@@ -229,9 +242,17 @@ function switchTab(selectedMode) {
     const authPhone = document.getElementById('authPhone');
     const authEmail = document.getElementById('authEmail');
     const authPassword = document.getElementById('authPassword');
+    const authPasswordLabel = document.getElementById('authPasswordLabel');
+    const forgotPasswordBtn = document.getElementById('forgotPasswordBtn');
+    const backToLoginBtn = document.getElementById('backToLoginBtn');
+    const getOtpBtn = document.getElementById('getOtpBtn');
     const authOtpCode = document.getElementById('authOtpCode');
 
     if (authMessage) authMessage.textContent = '';
+    if (getOtpBtn) {
+        getOtpBtn.disabled = false;
+        getOtpBtn.textContent = 'Get OTP';
+    }
 
     const activeCls = "py-2.5 text-xs sm:text-sm font-bold rounded-lg bg-white text-[#0f766e] shadow-sm transition";
     const idleCls = "py-2.5 text-xs sm:text-sm font-bold rounded-lg text-slate-500 hover:text-[#023047] transition";
@@ -246,12 +267,18 @@ function switchTab(selectedMode) {
         if (emailField) emailField.classList.remove('hidden');
         if (otpCodeField) otpCodeField.classList.add('hidden');
         if (signupConsentBox) signupConsentBox.classList.remove('hidden');
+        if (forgotPasswordBtn) forgotPasswordBtn.classList.add('hidden');
+        if (backToLoginBtn) backToLoginBtn.classList.add('hidden');
 
         if (authName) authName.required = true;
         if (authIdentifier) authIdentifier.required = false;
         if (authPhone) authPhone.required = true;
         if (authEmail) authEmail.required = false;
-        if (authPassword) authPassword.required = true;
+        if (authPassword) {
+            authPassword.required = true;
+            authPassword.placeholder = 'Minimum 6 characters';
+        }
+        if (authPasswordLabel) authPasswordLabel.innerHTML = 'Password <span class="text-red-500">*</span>';
         if (authAgeConfirm) authAgeConfirm.checked = false;
         if (authMarketingOptIn) authMarketingOptIn.checked = false;
         if (authOtpCode) {
@@ -259,6 +286,31 @@ function switchTab(selectedMode) {
             authOtpCode.value = '';
         }
         if (submitBtn) submitBtn.textContent = 'Create Account';
+    } else if (mode === 'reset') {
+        if (nameField) nameField.classList.add('hidden');
+        if (loginIdentifierField) loginIdentifierField.classList.add('hidden');
+        if (phoneField) phoneField.classList.remove('hidden');
+        if (emailField) emailField.classList.add('hidden');
+        if (otpCodeField) otpCodeField.classList.add('hidden');
+        if (signupConsentBox) signupConsentBox.classList.add('hidden');
+        if (forgotPasswordBtn) forgotPasswordBtn.classList.add('hidden');
+        if (backToLoginBtn) backToLoginBtn.classList.remove('hidden');
+
+        if (authName) authName.required = false;
+        if (authIdentifier) authIdentifier.required = false;
+        if (authPhone) authPhone.required = true;
+        if (authEmail) authEmail.required = false;
+        if (authPassword) {
+            authPassword.required = true;
+            authPassword.value = '';
+            authPassword.placeholder = 'Enter new password (min 6 chars)';
+        }
+        if (authPasswordLabel) authPasswordLabel.innerHTML = 'New Password <span class="text-red-500">*</span>';
+        if (authOtpCode) {
+            authOtpCode.required = false;
+            authOtpCode.value = '';
+        }
+        if (submitBtn) submitBtn.textContent = 'Reset Password & Login';
     } else {
         if (nameField) nameField.classList.add('hidden');
         if (loginIdentifierField) loginIdentifierField.classList.remove('hidden');
@@ -266,12 +318,18 @@ function switchTab(selectedMode) {
         if (emailField) emailField.classList.add('hidden');
         if (otpCodeField) otpCodeField.classList.add('hidden');
         if (signupConsentBox) signupConsentBox.classList.add('hidden');
+        if (forgotPasswordBtn) forgotPasswordBtn.classList.toggle('hidden', isAdminRequested);
+        if (backToLoginBtn) backToLoginBtn.classList.add('hidden');
 
         if (authName) authName.required = false;
         if (authIdentifier) authIdentifier.required = true;
         if (authPhone) authPhone.required = false;
         if (authEmail) authEmail.required = false;
-        if (authPassword) authPassword.required = true;
+        if (authPassword) {
+            authPassword.required = true;
+            authPassword.placeholder = 'Minimum 6 characters';
+        }
+        if (authPasswordLabel) authPasswordLabel.innerHTML = 'Password <span class="text-red-500">*</span>';
         if (authOtpCode) {
             authOtpCode.required = false;
             authOtpCode.value = '';
@@ -280,20 +338,27 @@ function switchTab(selectedMode) {
     }
 }
 
-function showAlreadyExistsMessage(msgEl) {
-    if (!msgEl) return;
-    msgEl.className = "text-xs text-center font-bold text-amber-800 mt-2";
-    msgEl.innerHTML = `
-        <div class="p-3 bg-amber-50 border border-amber-200 rounded-xl space-y-1.5">
-            <p>Mobile number already exists. Please login.</p>
-            <button type="button" data-switch-login="true" class="text-xs font-extrabold text-[#0f766e] underline">
-                Switch to Login &rarr;
-            </button>
-        </div>
-    `;
+function redirectExistingCustomerToLogin(rawPhone, msgEl) {
+    const local10 = typeof window.toLocal10Phone === 'function'
+        ? window.toLocal10Phone(rawPhone)
+        : String(rawPhone || '').replace(/\D/g, '').slice(-10);
+    switchTab('login');
+    const idInput = document.getElementById('authIdentifier');
+    const pwInput = document.getElementById('authPassword');
+    if (idInput && local10) idInput.value = local10;
+    if (pwInput) pwInput.focus();
+    if (msgEl) {
+        msgEl.className = "text-xs text-center font-bold text-amber-800 mt-2";
+        msgEl.innerHTML = `
+            <div class="p-3 bg-amber-50 border border-amber-200 rounded-xl space-y-1">
+                <p>Account already exists for this WhatsApp number. Please log in (or use Forgot Password).</p>
+            </div>
+        `;
+    }
 }
 
 async function requestSignupOtp(isResend = false) {
+    const isReset = mode === 'reset';
     const fullName = document.getElementById('authName')?.value.trim() || '';
     const rawPhone = document.getElementById('authPhone')?.value.trim() || '';
     const optionalEmail = document.getElementById('authEmail')?.value.trim() || '';
@@ -304,7 +369,7 @@ async function requestSignupOtp(isResend = false) {
     const otpCodeField = document.getElementById('otpCodeField');
     const authOtpCode = document.getElementById('authOtpCode');
 
-    if (!fullName || fullName.length < 2) {
+    if (!isReset && (!fullName || fullName.length < 2)) {
         if (msgEl) {
             msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
             msgEl.textContent = "Please enter your full name.";
@@ -316,7 +381,7 @@ async function requestSignupOtp(isResend = false) {
     if (!normalizedPhone) {
         if (msgEl) {
             msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
-            msgEl.textContent = "Please enter a valid 10-digit Indian mobile number (e.g. 9876543210).";
+            msgEl.textContent = "Please enter a valid 10-digit WhatsApp mobile number (e.g. 9876543210).";
         }
         return;
     }
@@ -324,18 +389,22 @@ async function requestSignupOtp(isResend = false) {
     if (!password || password.length < 6) {
         if (msgEl) {
             msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
-            msgEl.textContent = "Password is mandatory and must be at least 6 characters.";
+            msgEl.textContent = isReset
+                ? "Please enter a new password of at least 6 characters."
+                : "Password is mandatory and must be at least 6 characters.";
         }
         return;
     }
 
-    const ageChecked = Boolean(document.getElementById('authAgeConfirm')?.checked);
-    if (!ageChecked) {
-        if (msgEl) {
-            msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
-            msgEl.textContent = "Please confirm that you are 18 years or older to create an account.";
+    if (!isReset) {
+        const ageChecked = Boolean(document.getElementById('authAgeConfirm')?.checked);
+        if (!ageChecked) {
+            if (msgEl) {
+                msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
+                msgEl.textContent = "Please confirm that you are 18 years or older to create an account.";
+            }
+            return;
         }
-        return;
     }
 
     const sb = (typeof window.ensureSupabaseClient === 'function' ? await window.ensureSupabaseClient() : null) || window.supabaseClient || getSupabase();
@@ -355,20 +424,21 @@ async function requestSignupOtp(isResend = false) {
     if (msgEl) msgEl.textContent = '';
 
     try {
+        const otpMode = isReset ? 'reset' : (isResend && signupOtpSent ? 'resend' : 'signup');
         const res = await fetch('/api/auth/send-whatsapp-otp', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 phone: normalizedPhone,
-                fullName,
-                email: optionalEmail,
-                mode: isResend && signupOtpSent ? 'resend' : 'signup'
+                fullName: isReset ? '' : fullName,
+                email: isReset ? '' : optionalEmail,
+                mode: otpMode
             })
         });
         const data = await res.json().catch(() => ({}));
 
-        if (res.status === 409 || data.error === 'PHONE_ALREADY_EXISTS') {
-            showAlreadyExistsMessage(msgEl);
+        if (!isReset && (res.status === 409 || data.error === 'PHONE_ALREADY_EXISTS')) {
+            redirectExistingCustomerToLogin(rawPhone, msgEl);
             return;
         }
 
@@ -386,9 +456,11 @@ async function requestSignupOtp(isResend = false) {
 
         if (msgEl) {
             msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
-            msgEl.textContent = `WhatsApp OTP sent to ${normalizedPhone}. Enter the 6-digit code once to complete signup.`;
+            msgEl.textContent = isReset
+                ? `WhatsApp reset OTP sent to ${normalizedPhone}. Enter the 6-digit code to reset your password.`
+                : `WhatsApp OTP sent to ${normalizedPhone}. Enter the 6-digit code once to complete signup.`;
         }
-        if (submitBtn) submitBtn.textContent = 'Create Account';
+        if (submitBtn) submitBtn.textContent = isReset ? 'Reset Password & Login' : 'Create Account';
     } catch (err) {
         if (msgEl) {
             msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
@@ -404,6 +476,7 @@ async function requestSignupOtp(isResend = false) {
 }
 
 async function verifySignupOtp() {
+    const isReset = mode === 'reset';
     const fullName = document.getElementById('authName')?.value.trim() || '';
     const rawPhone = document.getElementById('authPhone')?.value.trim() || '';
     const optionalEmail = document.getElementById('authEmail')?.value.trim() || '';
@@ -416,7 +489,7 @@ async function verifySignupOtp() {
     if (!normalizedPhone) {
         if (msgEl) {
             msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
-            msgEl.textContent = "Invalid mobile number.";
+            msgEl.textContent = "Invalid WhatsApp mobile number.";
         }
         return;
     }
@@ -428,13 +501,15 @@ async function verifySignupOtp() {
         return;
     }
 
-    const ageChecked = Boolean(document.getElementById('authAgeConfirm')?.checked);
-    if (!ageChecked) {
-        if (msgEl) {
-            msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
-            msgEl.textContent = "Please confirm that you are 18 years or older to create an account.";
+    if (!isReset) {
+        const ageChecked = Boolean(document.getElementById('authAgeConfirm')?.checked);
+        if (!ageChecked) {
+            if (msgEl) {
+                msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
+                msgEl.textContent = "Please confirm that you are 18 years or older to create an account.";
+            }
+            return;
         }
-        return;
     }
 
     const sb = (typeof window.ensureSupabaseClient === 'function' ? await window.ensureSupabaseClient() : null) || window.supabaseClient || getSupabase();
@@ -453,11 +528,16 @@ async function verifySignupOtp() {
                 phone: normalizedPhone,
                 token,
                 password,
-                fullName,
-                email: optionalEmail
+                fullName: isReset ? '' : fullName,
+                email: isReset ? '' : optionalEmail,
+                mode: isReset ? 'reset' : 'signup'
             })
         });
         const verifyData = await verifyRes.json().catch(() => ({}));
+        if (!isReset && (verifyRes.status === 409 || verifyData.error === 'PHONE_ALREADY_EXISTS')) {
+            redirectExistingCustomerToLogin(rawPhone, msgEl);
+            return;
+        }
         const hasSessionPayload =
             Boolean(verifyData.token_hash) ||
             Boolean(verifyData.access_token && verifyData.refresh_token) ||
@@ -489,7 +569,7 @@ async function verifySignupOtp() {
         }
         if (sessionErr) throw sessionErr;
 
-        if (typeof window.recordDpdpConsent === 'function') {
+        if (!isReset && typeof window.recordDpdpConsent === 'function') {
             const mktOptIn = Boolean(document.getElementById('authMarketingOptIn')?.checked);
             await window.recordDpdpConsent({
                 consents: [
@@ -504,7 +584,9 @@ async function verifySignupOtp() {
 
         if (msgEl) {
             msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
-            msgEl.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i> WhatsApp verified! Redirecting...`;
+            msgEl.innerHTML = isReset
+                ? `<i class="fa-solid fa-circle-check mr-1"></i> Password updated! Signing you in...`
+                : `<i class="fa-solid fa-circle-check mr-1"></i> WhatsApp verified! Redirecting...`;
         }
 
         let target = redirectTarget && redirectTarget !== '/login' ? redirectTarget : '/profile';
@@ -519,7 +601,7 @@ async function verifySignupOtp() {
         }
         if (submitBtn) {
             submitBtn.disabled = false;
-            submitBtn.textContent = 'Create Account';
+            submitBtn.textContent = isReset ? 'Reset Password & Login' : 'Create Account';
         }
     }
 }
@@ -527,7 +609,7 @@ async function verifySignupOtp() {
 async function handleAuth(event) {
     event.preventDefault();
 
-    if (mode === 'signup') {
+    if (mode === 'signup' || mode === 'reset') {
         if (!signupOtpSent) {
             return requestSignupOtp(false);
         }

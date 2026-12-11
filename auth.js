@@ -209,7 +209,7 @@ async function requireAdminLogin() {
                         <i class="fa-solid fa-shield-halved"></i>
                     </div>
                     <h2 style="font-size: 1.5rem; font-weight: 800; color: #f8fafc; margin-bottom: 8px;">Access Denied</h2>
-                    <p style="color: #cbd5e1; font-size: 0.9rem; margin-bottom: 12px;">The signed-in account (<strong>${session.user.email}</strong>) does not have Administrator permissions.</p>
+                    <p style="color: #cbd5e1; font-size: 0.9rem; margin-bottom: 12px;">The signed-in account (<strong>${session.user.email || session.user.phone || 'this account'}</strong>) does not have Administrator permissions.</p>
                     <p style="color: #94a3b8; font-size: 0.8rem; margin-bottom: 24px;">Admin access is strictly restricted to authorized staff and clinic management accounts.</p>
                     <div style="display: flex; gap: 12px; justify-content: center;">
                         <a href="/" style="background: #334155; color: #f8fafc; padding: 10px 18px; border-radius: 12px; font-weight: 700; text-decoration: none; font-size: 0.85rem;">Return Home</a>

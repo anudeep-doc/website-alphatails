@@ -400,6 +400,73 @@ async function runWhatsAppContractSuite() {
       assert.strictEqual(data.token_hash, "magic_token_hash_xyz");
     });
 
+    await test("verify-whatsapp-otp creates phone-only user with no synthetic email when email omitted", async () => {
+      const validOtp = "112233";
+      const validHash = await sendOtpMod.hashOtp("919876543210", validOtp, "otp_hmac_secret_test");
+      let capturedCreateBody = null;
+
+      globalThis.fetch = async (url, opts) => {
+        if (url.includes("/rest/v1/whatsapp_otps") && opts.method === "GET") {
+          return new Response(
+            JSON.stringify([
+              {
+                phone: "919876543210",
+                otp_hash: validHash,
+                full_name: "Phone Only User",
+                expires_at: new Date(Date.now() + 600000).toISOString(),
+                attempts: 0
+              }
+            ]),
+            { status: 200 }
+          );
+        }
+        if (url.includes("/rest/v1/whatsapp_otps") && opts.method === "DELETE") {
+          return new Response(null, { status: 204 });
+        }
+        if (url.includes("/auth/v1/admin/users") && opts.method === "POST") {
+          capturedCreateBody = JSON.parse(opts.body);
+          return new Response(
+            JSON.stringify({ id: "user-phone-only-1", phone: "+919876543210", email: null }),
+            { status: 200 }
+          );
+        }
+        if (url.includes("/rest/v1/customer_profiles")) {
+          return new Response(null, { status: 201 });
+        }
+        if (url.includes("/auth/v1/token?grant_type=password")) {
+          return new Response(
+            JSON.stringify({ access_token: "phone_only_access_tok", refresh_token: "phone_only_refresh_tok" }),
+            { status: 200 }
+          );
+        }
+        throw new Error(`Unexpected fetch: ${opts.method} ${url}`);
+      };
+
+      const res = await verifyOtpMod.onRequestPost({
+        request: makeJsonRequest("https://alphatails.in/api/auth/verify-whatsapp-otp", {
+          phone: "9876543210",
+          token: validOtp,
+          password: "Password123!",
+          fullName: "Phone Only User"
+        }),
+        env: {
+          SUPABASE_URL: "https://example.supabase.co",
+          SUPABASE_SERVICE_ROLE_KEY: "sb_service_secret",
+          SUPABASE_ANON_KEY: "sb_anon_key",
+          OTP_HMAC_SECRET: "otp_hmac_secret_test"
+        }
+      });
+
+      assert.strictEqual(res.status, 200);
+      assert.strictEqual(capturedCreateBody.email, undefined);
+      assert.strictEqual(capturedCreateBody.phone, "+919876543210");
+      assert.strictEqual(capturedCreateBody.phone_confirm, true);
+      const data = await res.json();
+      assert.strictEqual(data.ok, true);
+      assert.strictEqual(data.email, null);
+      assert.strictEqual(data.access_token, "phone_only_access_tok");
+    });
+
     console.log("\n[Group 6: Dual Customer + Admin WhatsApp Notifications]");
     await test("Booking & Order confirmations notify both customer and all WHATSAPP_ADMIN_PHONES", async () => {
       const sentTo = [];

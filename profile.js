@@ -22,7 +22,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Populate header greeting
     const fullName = currentUser.user_metadata?.full_name || 'Pet Parent';
     document.getElementById('profileHeaderName').textContent = `Welcome, ${fullName}`;
-    document.getElementById('profileHeaderEmail').textContent = currentUser.email;
+    document.getElementById('profileHeaderEmail').textContent = currentUser.email || currentUser.phone || currentUser.user_metadata?.phone || '';
     document.getElementById('avatarInitial').textContent = fullName.charAt(0).toUpperCase();
 
     // Load all customer data concurrently
@@ -215,7 +215,7 @@ async function loadMyBookings() {
     // Local storage
     const localBookings = getLocalList('alphatails_bookings').filter(b =>
         b.user_id === currentUser.id ||
-        b.email   === currentUser.email ||
+        (currentUser.email && b.email === currentUser.email) ||
         !b.user_id  // created on this client before login
     );
 
@@ -297,8 +297,8 @@ async function loadMyConsultations() {
 
     const localConsults = getLocalList('alphatails_consultations').filter(c =>
         c.user_id === currentUser.id ||
-        c.email   === currentUser.email ||
-        c.phone   === currentUser.phone  ||
+        (currentUser.email && c.email === currentUser.email) ||
+        (currentUser.phone && c.phone === currentUser.phone) ||
         !c.user_id
     );
 
@@ -402,7 +402,7 @@ async function loadMyOrders() {
     // Local storage orders
     const localOrders = getLocalList('alphatails_orders').filter(o =>
         o.user_id === currentUser.id ||
-        o.email   === currentUser.email ||
+        (currentUser.email && o.email === currentUser.email) ||
         !o.user_id
     );
 

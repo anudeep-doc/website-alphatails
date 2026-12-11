@@ -151,12 +151,22 @@ export async function onRequestPost(context) {
     }
   ).catch(() => {});
 
-  // 4. Find or create Supabase Auth user
+  // 4. Find or create Supabase Auth user (phone-only when optionalEmail is blank; never synthesize fake emails)
   const fullName = fullNameInput || otpRow.full_name || "AlphaTails User";
   const optionalEmail = emailInput || otpRow.email || "";
-  const syntheticEmail = `${phoneDigits}@whatsapp.alphatails.in`;
-  const authEmail = optionalEmail || syntheticEmail;
   const e164Phone = `+${phoneDigits}`;
+
+  const createPayload = {
+    phone: e164Phone,
+    phone_confirm: true,
+    ...(optionalEmail ? { email: optionalEmail, email_confirm: true } : {}),
+    ...(password ? { password } : {}),
+    user_metadata: {
+      full_name: fullName,
+      role: "customer",
+      phone: e164Phone
+    }
+  };
 
   let authUser = null;
   const createUserRes = await fetch(`${supabaseUrl}/auth/v1/admin/users`, {
@@ -166,18 +176,7 @@ export async function onRequestPost(context) {
       Authorization: `Bearer ${serviceKey}`,
       "Content-Type": "application/json"
     },
-    body: JSON.stringify({
-      email: authEmail,
-      phone: e164Phone,
-      ...(password ? { password } : {}),
-      email_confirm: true,
-      phone_confirm: true,
-      user_metadata: {
-        full_name: fullName,
-        role: "customer",
-        phone: e164Phone
-      }
-    })
+    body: JSON.stringify(createPayload)
   });
 
   if (createUserRes.ok) {
@@ -201,8 +200,7 @@ export async function onRequestPost(context) {
         (u) =>
           u.phone === e164Phone ||
           u.phone === phoneDigits ||
-          u.email === authEmail ||
-          u.email === syntheticEmail
+          (optionalEmail && u.email === optionalEmail)
       );
     }
   }
@@ -216,7 +214,7 @@ export async function onRequestPost(context) {
     );
   }
 
-  const finalEmail = authUser.email || authEmail;
+  const finalEmail = typeof authUser.email === "string" && authUser.email.trim() ? authUser.email.trim() : "";
 
   // 5. Upsert public.customer_profiles
   await fetch(`${supabaseUrl}/rest/v1/customer_profiles?on_conflict=id`, {
@@ -236,7 +234,51 @@ export async function onRequestPost(context) {
     })
   }).catch(() => {});
 
-  // 6. Generate magiclink token_hash so client completes session via verifyOtp({ token_hash, type: 'magiclink' })
+  // 6a. Phone-only account (no email): sign in with phone + password without creating a fake email
+  if (!finalEmail) {
+    if (password) {
+      const tokenApiKey = (typeof env.SUPABASE_ANON_KEY === "string" && env.SUPABASE_ANON_KEY.trim()) || serviceKey;
+      const pwRes = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
+        method: "POST",
+        headers: {
+          apikey: tokenApiKey,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ phone: e164Phone, password })
+      }).catch(() => null);
+      if (pwRes && pwRes.ok) {
+        const pwData = await pwRes.json().catch(() => ({}));
+        if (pwData?.access_token && pwData?.refresh_token) {
+          return jsonResponse(
+            {
+              ok: true,
+              phone: e164Phone,
+              email: null,
+              access_token: pwData.access_token,
+              refresh_token: pwData.refresh_token
+            },
+            200
+          );
+        }
+      }
+      return jsonResponse(
+        {
+          ok: true,
+          phone: e164Phone,
+          email: null,
+          auth_mode: "phone_password"
+        },
+        200
+      );
+    }
+
+    return jsonResponse(
+      { ok: false, error: "PASSWORD_REQUIRED", message: "Password is required for phone-only account signup." },
+      400
+    );
+  }
+
+  // 6b. Account with email: generate magiclink token_hash so client completes session via verifyOtp
   const linkRes = await fetch(`${supabaseUrl}/auth/v1/admin/generate_link`, {
     method: "POST",
     headers: {

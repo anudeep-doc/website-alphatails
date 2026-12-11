@@ -447,14 +447,34 @@ async function verifySignupOtp() {
             })
         });
         const verifyData = await verifyRes.json().catch(() => ({}));
-        if (!verifyRes.ok || !verifyData.ok || !verifyData.token_hash) {
+        const hasSessionPayload =
+            Boolean(verifyData.token_hash) ||
+            Boolean(verifyData.access_token && verifyData.refresh_token) ||
+            verifyData.auth_mode === 'phone_password';
+        if (!verifyRes.ok || !verifyData.ok || !hasSessionPayload) {
             throw new Error(verifyData.message || 'Invalid or expired WhatsApp OTP code.');
         }
 
-        const { error: sessionErr } = await sb.auth.verifyOtp({
-            token_hash: verifyData.token_hash,
-            type: 'magiclink'
-        });
+        let sessionErr = null;
+        if (verifyData.access_token && verifyData.refresh_token) {
+            const res = await sb.auth.setSession({
+                access_token: verifyData.access_token,
+                refresh_token: verifyData.refresh_token
+            });
+            sessionErr = res.error;
+        } else if (verifyData.phone && password) {
+            const res = await sb.auth.signInWithPassword({
+                phone: verifyData.phone,
+                password
+            });
+            sessionErr = res.error;
+        } else {
+            const res = await sb.auth.verifyOtp({
+                token_hash: verifyData.token_hash,
+                type: 'magiclink'
+            });
+            sessionErr = res.error;
+        }
         if (sessionErr) throw sessionErr;
 
         if (typeof window.recordDpdpConsent === 'function') {

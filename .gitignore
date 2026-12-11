@@ -10,3 +10,24 @@ node_modules
 dist/
 # Added by code-review-graph
 .code-review-graph/
+
+# AI / IDE assistant kits & local tool configs (kept locally, not tracked in Git)
+.agent/
+.agents/
+.claude/
+.codebuddy/
+.cursor/
+.cursorrules
+.gemini/
+.kiro/
+.qoder/
+.vscode/
+.windsurfrules
+.mcp.json
+opencode.jsonc
+AGENTS.md
+CLAUDE.md
+CODEBUDDY.md
+GEMINI.md
+QODER.md
+.github/instructions/code-review-graph.instructions.md

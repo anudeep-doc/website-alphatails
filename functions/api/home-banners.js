@@ -74,7 +74,7 @@ export async function onRequestGet(context) {
   const { env } = context;
   const cfg = getSupabaseAdminConfig(env);
   if (!cfg.configured) {
-    return jsonResponse({ ok: true, banners: mergeBanners(null) }, 200, "public, max-age=60, must-revalidate");
+    return jsonResponse({ ok: true, banners: mergeBanners(null) }, 200, "no-store");
   }
 
   try {
@@ -88,13 +88,13 @@ export async function onRequestGet(context) {
       }
     );
     if (!res.ok) {
-      return jsonResponse({ ok: true, banners: mergeBanners(null) }, 200, "public, max-age=60, must-revalidate");
+      return jsonResponse({ ok: true, banners: mergeBanners(null) }, 200, "no-store");
     }
     const rows = await res.json().catch(() => []);
     const stored = Array.isArray(rows) ? rows[0]?.setting_value : null;
-    return jsonResponse({ ok: true, banners: mergeBanners(stored) }, 200, "public, max-age=60, must-revalidate");
+    return jsonResponse({ ok: true, banners: mergeBanners(stored) }, 200, "no-store");
   } catch (_) {
-    return jsonResponse({ ok: true, banners: mergeBanners(null) }, 200, "public, max-age=60, must-revalidate");
+    return jsonResponse({ ok: true, banners: mergeBanners(null) }, 200, "no-store");
   }
 }
 

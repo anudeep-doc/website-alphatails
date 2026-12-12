@@ -5920,18 +5920,24 @@ function initHomeBannersAdmin() {
                 const file = fileInput.files?.[0];
                 if (!file) return;
                 try {
-                    const uploadedUrl = await uploadImageToCloudflareR2({
+                    const uploadResult = await uploadImageToCloudflareR2({
                         file,
                         folder: 'banners',
                         statusCallback: (msg) => {
                             if (statusEl) statusEl.textContent = msg;
                         }
                     });
-                    if (uploadedUrl) {
-                        if (urlInput) urlInput.value = uploadedUrl;
-                        if (previewImg) previewImg.src = uploadedUrl;
-                        if (statusEl) statusEl.textContent = 'Uploaded to R2 — click Save All Banners to publish.';
+                    const uploadedUrl = typeof uploadResult === 'string'
+                        ? uploadResult
+                        : (uploadResult?.publicUrl || uploadResult?.url || '');
+                    if (!uploadedUrl) {
+                        throw new Error('Upload succeeded but no public URL was returned.');
                     }
+                    if (urlInput) urlInput.value = uploadedUrl;
+                    if (previewImg) previewImg.src = uploadedUrl;
+                    if (statusEl) statusEl.textContent = 'Uploaded to R2! Saving banner...';
+                    await saveAdminHomeBanners();
+                    if (statusEl) statusEl.textContent = 'Uploaded & live on Home page!';
                 } catch (err) {
                     if (statusEl) statusEl.textContent = err.message || 'Upload failed.';
                     if (typeof showAdminToast === 'function') showAdminToast(err.message || 'Banner upload failed.', 'warning');

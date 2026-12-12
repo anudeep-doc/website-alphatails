@@ -1,3 +1,10 @@
+// Pre-fetch admin-configured home hero banners immediately on script load
+const homeBannersPromise = (typeof fetch === 'function')
+  ? fetch('/api/home-banners', { cache: 'no-store' })
+      .then(res => (res.ok ? res.json() : null))
+      .catch(() => null)
+  : Promise.resolve(null);
+
 // Homepage Featured Pet Products Data
 const homeProducts = [
   {
@@ -152,29 +159,50 @@ document.addEventListener('DOMContentLoaded', () => {
   loadHomeBanners();
 });
 
+function applyHomeBannersData(banners) {
+  if (!banners) return;
+  const applyBanner = (prefix, item) => {
+    if (!item) return;
+    const imgEl = document.getElementById(`${prefix}Img`);
+    const badgeEl = document.getElementById(`${prefix}Badge`);
+    const titleEl = document.getElementById(`${prefix}Title`);
+    const subEl = document.getElementById(`${prefix}Subtitle`);
+    if (imgEl && item.image_url) {
+      const revealImg = () => imgEl.classList.remove('opacity-0');
+      if (imgEl.getAttribute('src') !== item.image_url) {
+        imgEl.addEventListener('load', revealImg, { once: true });
+        imgEl.addEventListener('error', revealImg, { once: true });
+        imgEl.src = item.image_url;
+      }
+      if (imgEl.complete) revealImg();
+    }
+    if (badgeEl && item.badge) badgeEl.textContent = item.badge;
+    if (titleEl && item.title) titleEl.textContent = item.title;
+    if (subEl && item.subtitle) subEl.textContent = item.subtitle;
+  };
+
+  applyBanner('homeBannerVet', banners.vet);
+  applyBanner('homeBannerGrooming', banners.grooming);
+  applyBanner('homeBannerStore', banners.store);
+}
+
 async function loadHomeBanners() {
   try {
-    const res = await fetch('/api/home-banners', { cache: 'no-store' });
-    if (!res.ok) return;
-    const data = await res.json().catch(() => null);
+    const cachedRaw = localStorage.getItem('alphatails_home_banners');
+    if (cachedRaw) {
+      const cached = JSON.parse(cachedRaw);
+      if (cached) applyHomeBannersData(cached);
+    }
+  } catch (_) {}
+
+  try {
+    const data = await homeBannersPromise;
     const banners = data?.banners;
     if (!banners) return;
-
-    const applyBanner = (prefix, item) => {
-      if (!item) return;
-      const imgEl = document.getElementById(`${prefix}Img`);
-      const badgeEl = document.getElementById(`${prefix}Badge`);
-      const titleEl = document.getElementById(`${prefix}Title`);
-      const subEl = document.getElementById(`${prefix}Subtitle`);
-      if (imgEl && item.image_url) imgEl.src = item.image_url;
-      if (badgeEl && item.badge) badgeEl.textContent = item.badge;
-      if (titleEl && item.title) titleEl.textContent = item.title;
-      if (subEl && item.subtitle) subEl.textContent = item.subtitle;
-    };
-
-    applyBanner('homeBannerVet', banners.vet);
-    applyBanner('homeBannerGrooming', banners.grooming);
-    applyBanner('homeBannerStore', banners.store);
+    applyHomeBannersData(banners);
+    try {
+      localStorage.setItem('alphatails_home_banners', JSON.stringify(banners));
+    } catch (_) {}
   } catch (_) {}
 }
 

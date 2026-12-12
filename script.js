@@ -147,7 +147,36 @@ document.addEventListener('DOMContentLoaded', () => {
   // 9. Render Homepage Product Preview Grid & Update Cart UI
   renderHomeProducts('all');
   updateCartUI();
+
+  // 10. Load Admin-Configurable Home Hero Banners
+  loadHomeBanners();
 });
+
+async function loadHomeBanners() {
+  try {
+    const res = await fetch('/api/home-banners', { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json().catch(() => null);
+    const banners = data?.banners;
+    if (!banners) return;
+
+    const applyBanner = (prefix, item) => {
+      if (!item) return;
+      const imgEl = document.getElementById(`${prefix}Img`);
+      const badgeEl = document.getElementById(`${prefix}Badge`);
+      const titleEl = document.getElementById(`${prefix}Title`);
+      const subEl = document.getElementById(`${prefix}Subtitle`);
+      if (imgEl && item.image_url) imgEl.src = item.image_url;
+      if (badgeEl && item.badge) badgeEl.textContent = item.badge;
+      if (titleEl && item.title) titleEl.textContent = item.title;
+      if (subEl && item.subtitle) subEl.textContent = item.subtitle;
+    };
+
+    applyBanner('homeBannerVet', banners.vet);
+    applyBanner('homeBannerGrooming', banners.grooming);
+    applyBanner('homeBannerStore', banners.store);
+  } catch (_) {}
+}
 
 function setupImageFallbacks() {
   document.querySelectorAll('img[data-fallback]').forEach(img => {

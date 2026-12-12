@@ -199,8 +199,8 @@
             <!-- RIGHT: Bento Image & Showcase Cards -->
             <div class="lg:col-span-5 flex flex-col gap-4 sm:gap-5">
                 <!-- Large Clinic Hero Banner -->
-                <div class="bento-card relative h-72 sm:h-80 rounded-[28px] overflow-hidden shadow-card group">
-                    <img src="https://images.unsplash.com/photo-1628009368231-7bb7cfcb0def?auto=format&fit=crop&w=1200&q=80"
+                <div data-href="/consultation" class="bento-card relative h-72 sm:h-80 rounded-[28px] overflow-hidden shadow-card cursor-pointer group">
+                    <img id="homeBannerVetImg" src="https://images.unsplash.com/photo-1628009368231-7bb7cfcb0def?auto=format&fit=crop&w=1200&q=80"
                         data-fallback="https://placehold.co/1000x550/023047/E0F7FA?text=ALPHATAILS+VETERINARY+CLINIC"
                         alt="Alphatails Veterinary Clinic Doctor Examining Pet"
                         class="bento-img w-full h-full object-cover transition-transform duration-700">
@@ -212,44 +212,46 @@
                             8:30PM</span>
                     </div>
                     <div class="absolute bottom-0 inset-x-0 p-5 sm:p-6 text-white">
-                        <span
+                        <span id="homeBannerVetBadge"
                             class="inline-block px-2.5 py-1 rounded-md bg-[#0f766e] text-white text-[11px] font-extrabold tracking-wider uppercase mb-1.5">
                             EXPERT VETERINARY CARE
                         </span>
-                        <h3 class="text-xl sm:text-2xl font-extrabold leading-snug">
+                        <h3 id="homeBannerVetTitle" class="text-xl sm:text-2xl font-extrabold leading-snug">
                             Comprehensive Clinic Consultations
                         </h3>
-                        <p class="text-xs sm:text-sm text-slate-200 mt-1">
+                        <p id="homeBannerVetSubtitle" class="text-xs sm:text-sm text-slate-200 mt-1">
                             Book your pet's clinic or doorstep visit in seconds
                         </p>
                     </div>
                 </div>
 
-                <!-- 2 Side-by-Side Supporting Bento Cards -->
+                <!-- 2 Side-by-Side Supporting Banners -->
                 <div class="grid grid-cols-2 gap-4">
                     <div data-href="/booking"
-                        class="bento-card relative h-36 sm:h-40 rounded-2xl overflow-hidden shadow-card cursor-pointer group">
-                        <img src="https://images.unsplash.com/photo-1516734212186-a967f81ad0d7?auto=format&fit=crop&w=600&q=80"
+                        class="bento-card relative h-40 sm:h-44 rounded-2xl overflow-hidden shadow-card cursor-pointer group">
+                        <img id="homeBannerGroomingImg" src="https://images.unsplash.com/photo-1516734212186-a967f81ad0d7?auto=format&fit=crop&w=600&q=80"
                             data-fallback="https://placehold.co/600x450/00796B/FFFFFF?text=Hygienic+Grooming"
                             alt="Hygienic Dog Grooming"
                             class="bento-img w-full h-full object-cover transition-transform duration-500">
-                        <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent"></div>
+                        <div class="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent"></div>
                         <div class="absolute bottom-0 inset-x-0 p-3 sm:p-4 text-white">
-                            <h4 class="text-sm sm:text-base font-extrabold leading-tight">Hygienic Grooming</h4>
-                            <p class="text-[11px] sm:text-xs text-slate-200 mt-0.5">Stress-free bath & styling</p>
+                            <span class="inline-block px-2 py-0.5 rounded bg-[#0f766e] text-white text-[10px] font-extrabold uppercase tracking-wider mb-1">Grooming</span>
+                            <h4 id="homeBannerGroomingTitle" class="text-sm sm:text-base font-extrabold leading-tight">Hygienic Grooming</h4>
+                            <p id="homeBannerGroomingSubtitle" class="text-[11px] sm:text-xs text-slate-200 mt-0.5">Stress-free bath &amp; styling</p>
                         </div>
                     </div>
 
                     <div data-href="/shop"
-                        class="bento-card relative h-36 sm:h-40 rounded-2xl overflow-hidden shadow-card cursor-pointer group">
-                        <img src="https://images.unsplash.com/photo-1583511655857-d19b40a7a54e?auto=format&fit=crop&w=600&q=80"
+                        class="bento-card relative h-40 sm:h-44 rounded-2xl overflow-hidden shadow-card cursor-pointer group">
+                        <img id="homeBannerStoreImg" src="https://images.unsplash.com/photo-1583511655857-d19b40a7a54e?auto=format&fit=crop&w=600&q=80"
                             data-fallback="https://placehold.co/600x450/023047/E0F7FA?text=Everyday+Pet+Care"
                             alt="Authentic Pet Care"
                             class="bento-img w-full h-full object-cover transition-transform duration-500">
-                        <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent"></div>
+                        <div class="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent"></div>
                         <div class="absolute bottom-0 inset-x-0 p-3 sm:p-4 text-white">
-                            <h4 class="text-sm sm:text-base font-extrabold leading-tight">Everyday Pet Store</h4>
-                            <p class="text-[11px] sm:text-xs text-slate-200 mt-0.5">Authentic food & essentials</p>
+                            <span class="inline-block px-2 py-0.5 rounded bg-[#023047] text-white text-[10px] font-extrabold uppercase tracking-wider mb-1">Pet Store</span>
+                            <h4 id="homeBannerStoreTitle" class="text-sm sm:text-base font-extrabold leading-tight">Everyday Pet Store</h4>
+                            <p id="homeBannerStoreSubtitle" class="text-[11px] sm:text-xs text-slate-200 mt-0.5">Authentic food &amp; essentials</p>
                         </div>
                     </div>
                 </div>
@@ -654,8 +656,8 @@
     </div>
 
     <!-- External JavaScript -->
-    <script src="auth.js"></script>
-    <script src="script.js?v=20261207a"></script>
+    <script src="auth.js?v=20261212a"></script>
+    <script src="script.js?v=20261212a"></script>
 </body>
 
 </html>

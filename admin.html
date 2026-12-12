@@ -70,6 +70,7 @@
                 <li><a href="#" data-admin-tab="delivery-tab"><i class="fa-solid fa-truck-fast"></i> Delivery & KM
                         Pricing</a></li>
                 <li><a href="#" data-admin-tab="coupons-tab"><i class="fa-solid fa-ticket"></i> Coupon Codes</a></li>
+                <li><a href="#" data-admin-tab="banners-tab"><i class="fa-solid fa-images"></i> Home Banners</a></li>
                 <li><a href="#" data-admin-tab="shop-tab"><i class="fa-solid fa-store"></i> Live Shop Preview</a></li>
                 <li><a href="#" data-admin-tab="logs-tab"><i class="fa-solid fa-bug"></i> System Logs</a></li>
                 <li><a href="#" data-admin-tab="walkin-tab"><i class="fa-solid fa-cash-register"></i> Walk-In Counter</a></li>
@@ -1611,6 +1612,98 @@
                 </div>
             </section>
 
+            <!-- TAB: HOME PAGE BANNERS -->
+            <section id="banners-tab" class="tab-section">
+                <div class="section-header" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+                    <div>
+                        <h2>Home Page Hero Banners</h2>
+                        <p>Upload custom images to Cloudflare R2 and update the 3 top hero banners on the Home page.</p>
+                    </div>
+                    <button type="button" id="saveHomeBannersBtn" class="btn-primary" style="display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 10px;">
+                        <i class="fa-solid fa-floppy-disk"></i> Save All Banners
+                    </button>
+                </div>
+
+                <div id="home-banners-status" style="font-size: 0.85rem; font-weight: 700; margin: 10px 0 16px;"></div>
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px;">
+                    <!-- Banner 1: Expert Veterinary Care -->
+                    <div class="form-card" style="padding: 18px; border-radius: 16px; border: 1px solid var(--border); background: #fff;">
+                        <h3 style="margin: 0 0 10px; font-size: 1rem; font-weight: 800; color: var(--navy);">1. Expert Veterinary Care Banner</h3>
+                        <div style="height: 170px; border-radius: 12px; overflow: hidden; background: #f1f5f9; border: 1px solid var(--border); margin-bottom: 12px;">
+                            <img id="bannerPreviewVet" src="" alt="Expert Veterinary Care Preview" style="width: 100%; height: 100%; object-fit: cover;">
+                        </div>
+                        <input type="file" id="bannerFileVet" accept="image/jpeg,image/png,image/webp,image/avif" style="display: none;">
+                        <button type="button" data-banner-upload="vet" class="btn-secondary" style="width: 100%; margin-bottom: 10px; padding: 9px 12px; border-radius: 10px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;">
+                            <i class="fa-solid fa-cloud-arrow-up"></i> Upload Image from Device
+                        </button>
+                        <div id="bannerUploadStatusVet" style="font-size: 0.78rem; font-weight: 600; color: var(--primary); margin-bottom: 8px;"></div>
+                        <div class="form-group" style="margin-bottom: 10px;">
+                            <label style="font-size: 0.76rem; font-weight: 700;">Image URL</label>
+                            <input type="url" id="bannerUrlVet" placeholder="https://..." style="width: 100%; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.82rem;">
+                        </div>
+                        <div class="form-group" style="margin-bottom: 10px;">
+                            <label style="font-size: 0.76rem; font-weight: 700;">Banner Title</label>
+                            <input type="text" id="bannerTitleVet" placeholder="Comprehensive Clinic Consultations" style="width: 100%; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.82rem;">
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label style="font-size: 0.76rem; font-weight: 700;">Subtitle</label>
+                            <input type="text" id="bannerSubVet" placeholder="Book your pet's clinic or doorstep visit in seconds" style="width: 100%; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.82rem;">
+                        </div>
+                    </div>
+
+                    <!-- Banner 2: Hygienic Grooming -->
+                    <div class="form-card" style="padding: 18px; border-radius: 16px; border: 1px solid var(--border); background: #fff;">
+                        <h3 style="margin: 0 0 10px; font-size: 1rem; font-weight: 800; color: var(--navy);">2. Hygienic Grooming Banner</h3>
+                        <div style="height: 170px; border-radius: 12px; overflow: hidden; background: #f1f5f9; border: 1px solid var(--border); margin-bottom: 12px;">
+                            <img id="bannerPreviewGrooming" src="" alt="Hygienic Grooming Preview" style="width: 100%; height: 100%; object-fit: cover;">
+                        </div>
+                        <input type="file" id="bannerFileGrooming" accept="image/jpeg,image/png,image/webp,image/avif" style="display: none;">
+                        <button type="button" data-banner-upload="grooming" class="btn-secondary" style="width: 100%; margin-bottom: 10px; padding: 9px 12px; border-radius: 10px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;">
+                            <i class="fa-solid fa-cloud-arrow-up"></i> Upload Image from Device
+                        </button>
+                        <div id="bannerUploadStatusGrooming" style="font-size: 0.78rem; font-weight: 600; color: var(--primary); margin-bottom: 8px;"></div>
+                        <div class="form-group" style="margin-bottom: 10px;">
+                            <label style="font-size: 0.76rem; font-weight: 700;">Image URL</label>
+                            <input type="url" id="bannerUrlGrooming" placeholder="https://..." style="width: 100%; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.82rem;">
+                        </div>
+                        <div class="form-group" style="margin-bottom: 10px;">
+                            <label style="font-size: 0.76rem; font-weight: 700;">Banner Title</label>
+                            <input type="text" id="bannerTitleGrooming" placeholder="Hygienic Grooming" style="width: 100%; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.82rem;">
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label style="font-size: 0.76rem; font-weight: 700;">Subtitle</label>
+                            <input type="text" id="bannerSubGrooming" placeholder="Stress-free bath & styling" style="width: 100%; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.82rem;">
+                        </div>
+                    </div>
+
+                    <!-- Banner 3: Everyday Pet Store -->
+                    <div class="form-card" style="padding: 18px; border-radius: 16px; border: 1px solid var(--border); background: #fff;">
+                        <h3 style="margin: 0 0 10px; font-size: 1rem; font-weight: 800; color: var(--navy);">3. Everyday Pet Store Banner</h3>
+                        <div style="height: 170px; border-radius: 12px; overflow: hidden; background: #f1f5f9; border: 1px solid var(--border); margin-bottom: 12px;">
+                            <img id="bannerPreviewStore" src="" alt="Everyday Pet Store Preview" style="width: 100%; height: 100%; object-fit: cover;">
+                        </div>
+                        <input type="file" id="bannerFileStore" accept="image/jpeg,image/png,image/webp,image/avif" style="display: none;">
+                        <button type="button" data-banner-upload="store" class="btn-secondary" style="width: 100%; margin-bottom: 10px; padding: 9px 12px; border-radius: 10px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;">
+                            <i class="fa-solid fa-cloud-arrow-up"></i> Upload Image from Device
+                        </button>
+                        <div id="bannerUploadStatusStore" style="font-size: 0.78rem; font-weight: 600; color: var(--primary); margin-bottom: 8px;"></div>
+                        <div class="form-group" style="margin-bottom: 10px;">
+                            <label style="font-size: 0.76rem; font-weight: 700;">Image URL</label>
+                            <input type="url" id="bannerUrlStore" placeholder="https://..." style="width: 100%; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.82rem;">
+                        </div>
+                        <div class="form-group" style="margin-bottom: 10px;">
+                            <label style="font-size: 0.76rem; font-weight: 700;">Banner Title</label>
+                            <input type="text" id="bannerTitleStore" placeholder="Everyday Pet Store" style="width: 100%; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.82rem;">
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label style="font-size: 0.76rem; font-weight: 700;">Subtitle</label>
+                            <input type="text" id="bannerSubStore" placeholder="Authentic food & essentials" style="width: 100%; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.82rem;">
+                        </div>
+                    </div>
+                </div>
+            </section>
+
         </main>
     </div> <!-- /#admin-app -->
 
@@ -1858,8 +1951,8 @@
 
     <!-- Supabase Connection & Admin Script -->
     <script src="vendor/supabase.min.js"></script>
-    <script src="auth.js?v=20261204f"></script>
-    <script src="admin.js?v=20261207g"></script>
+    <script src="auth.js?v=20261212a"></script>
+    <script src="admin.js?v=20261212a"></script>
 </body>
 
 </html>

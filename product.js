@@ -226,7 +226,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
     }
 
-    void loadRecommendedProducts(sb, data);
+    await loadRecommendedProducts(sb, data);
   } catch (err) {
     if (loadingEl) loadingEl.classList.add("hidden");
     if (errorTextEl) errorTextEl.textContent = err.message || "Could not load product.";
@@ -241,14 +241,14 @@ async function loadRecommendedProducts(sb, current) {
   if (!section || !track || !sb || !current) return;
 
   try {
-    const { data: rows, error } = await sb
+    const { data: rawRows, error } = await sb
       .from("products")
       .select("*")
-      .eq("is_active", true)
       .neq("id", current.id)
-      .limit(30);
+      .limit(40);
 
-    if (error || !Array.isArray(rows) || rows.length === 0) return;
+    const rows = Array.isArray(rawRows) ? rawRows.filter((item) => item && item.is_active !== false) : [];
+    if (error || rows.length === 0) return;
 
     const currentCat = String(current.category || "").trim().toLowerCase();
     const currentName = String(current.name || "").trim().toLowerCase();
@@ -292,6 +292,9 @@ async function loadRecommendedProducts(sb, current) {
     };
 
     const sorted = [...rows].sort((a, b) => getRank(a) - getRank(b)).slice(0, 24);
+
+    track.classList.toggle("grid-rows-1", sorted.length <= 4);
+    track.classList.toggle("grid-rows-2", sorted.length > 4);
 
     if (subtitleEl && isFoodProduct) {
       subtitleEl.textContent = "Pair this meal with tasty treats & essentials";

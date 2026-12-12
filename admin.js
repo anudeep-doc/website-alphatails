@@ -95,6 +95,9 @@ function switchTab(tabId, event) {
     if (tabId === 'coupons-tab' && typeof loadAdminCoupons === 'function') {
         loadAdminCoupons();
     }
+    if (tabId === 'banners-tab' && typeof loadAdminHomeBanners === 'function') {
+        loadAdminHomeBanners();
+    }
     if (tabId === 'billing-tab' && typeof loadAndRenderBillingLedger === 'function') {
         loadAndRenderBillingLedger();
     }
@@ -107,6 +110,7 @@ function switchTab(tabId, event) {
 // Attach all static & delegated listeners for Admin Portal (Zero Inline Handlers for Strict CSP)
 function attachAdminEventListeners() {
     // 1. Sidebar Tab Switching
+    initHomeBannersAdmin();
     document.querySelectorAll('[data-admin-tab]').forEach(link => {
         link.addEventListener('click', (e) => {
             e.preventDefault();
@@ -5890,4 +5894,148 @@ function exportBillingLedgerCsv() {
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
 }
+
+const BANNER_SLOTS = [
+    { key: 'vet', suffix: 'Vet' },
+    { key: 'grooming', suffix: 'Grooming' },
+    { key: 'store', suffix: 'Store' }
+];
+
+function initHomeBannersAdmin() {
+    BANNER_SLOTS.forEach(({ suffix }) => {
+        const fileInput = document.getElementById(`bannerFile${suffix}`);
+        const urlInput = document.getElementById(`bannerUrl${suffix}`);
+        const previewImg = document.getElementById(`bannerPreview${suffix}`);
+        const statusEl = document.getElementById(`bannerUploadStatus${suffix}`);
+
+        if (urlInput && previewImg) {
+            urlInput.addEventListener('input', () => {
+                const v = urlInput.value.trim();
+                if (v) previewImg.src = v;
+            });
+        }
+
+        if (fileInput) {
+            fileInput.addEventListener('change', async () => {
+                const file = fileInput.files?.[0];
+                if (!file) return;
+                try {
+                    const uploadedUrl = await uploadImageToCloudflareR2({
+                        file,
+                        folder: 'banners',
+                        statusCallback: (msg) => {
+                            if (statusEl) statusEl.textContent = msg;
+                        }
+                    });
+                    if (uploadedUrl) {
+                        if (urlInput) urlInput.value = uploadedUrl;
+                        if (previewImg) previewImg.src = uploadedUrl;
+                        if (statusEl) statusEl.textContent = 'Uploaded to R2 — click Save All Banners to publish.';
+                    }
+                } catch (err) {
+                    if (statusEl) statusEl.textContent = err.message || 'Upload failed.';
+                    if (typeof showAdminToast === 'function') showAdminToast(err.message || 'Banner upload failed.', 'warning');
+                } finally {
+                    fileInput.value = '';
+                }
+            });
+        }
+    });
+
+    document.querySelectorAll('[data-banner-upload]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const key = btn.getAttribute('data-banner-upload');
+            const slot = BANNER_SLOTS.find(s => s.key === key);
+            if (!slot) return;
+            document.getElementById(`bannerFile${slot.suffix}`)?.click();
+        });
+    });
+
+    document.getElementById('saveHomeBannersBtn')?.addEventListener('click', saveAdminHomeBanners);
+}
+
+async function loadAdminHomeBanners() {
+    const statusEl = document.getElementById('home-banners-status');
+    if (statusEl) {
+        statusEl.style.color = 'var(--text-muted)';
+        statusEl.textContent = 'Loading banners...';
+    }
+    try {
+        const res = await fetch('/api/home-banners', { cache: 'no-store' });
+        const data = await parseAdminJsonSafe(res);
+        if (!res.ok || !data.ok) throw new Error(data.message || 'Failed to load banners.');
+        const banners = data.banners || {};
+
+        BANNER_SLOTS.forEach(({ key, suffix }) => {
+            const item = banners[key] || {};
+            const previewImg = document.getElementById(`bannerPreview${suffix}`);
+            const urlInput = document.getElementById(`bannerUrl${suffix}`);
+            const titleInput = document.getElementById(`bannerTitle${suffix}`);
+            const subInput = document.getElementById(`bannerSub${suffix}`);
+            if (previewImg && item.image_url) previewImg.src = item.image_url;
+            if (urlInput) urlInput.value = item.image_url || '';
+            if (titleInput) titleInput.value = item.title || '';
+            if (subInput) subInput.value = item.subtitle || '';
+        });
+
+        if (statusEl) statusEl.textContent = '';
+    } catch (err) {
+        if (statusEl) {
+            statusEl.style.color = 'var(--danger)';
+            statusEl.textContent = err.message || 'Unable to load banners.';
+        }
+    }
+}
+
+async function saveAdminHomeBanners() {
+    const btn = document.getElementById('saveHomeBannersBtn');
+    const statusEl = document.getElementById('home-banners-status');
+    if (btn) btn.disabled = true;
+    if (statusEl) {
+        statusEl.style.color = 'var(--primary)';
+        statusEl.textContent = 'Saving banners...';
+    }
+
+    try {
+        const banners = {};
+        BANNER_SLOTS.forEach(({ key, suffix }) => {
+            banners[key] = {
+                image_url: document.getElementById(`bannerUrl${suffix}`)?.value.trim() || '',
+                title: document.getElementById(`bannerTitle${suffix}`)?.value.trim() || '',
+                subtitle: document.getElementById(`bannerSub${suffix}`)?.value.trim() || ''
+            };
+        });
+
+        const headers = {
+            ...(await getAdminBearerHeaders()),
+            'Content-Type': 'application/json'
+        };
+        const res = await fetch('/api/home-banners', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ banners })
+        });
+        const data = await parseAdminJsonSafe(res);
+        if (!res.ok || !data.ok) throw new Error(data.message || 'Failed to save banners.');
+
+        if (statusEl) {
+            statusEl.style.color = '#0f766e';
+            statusEl.textContent = 'Home banners saved and live across desktop & mobile!';
+        }
+        if (typeof showAdminToast === 'function') {
+            showAdminToast('Home banners updated successfully!', 'success');
+        }
+    } catch (err) {
+        if (statusEl) {
+            statusEl.style.color = 'var(--danger)';
+            statusEl.textContent = err.message || 'Failed to save banners.';
+        }
+        if (typeof showAdminToast === 'function') {
+            showAdminToast(err.message || 'Failed to save banners.', 'warning');
+        }
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
 
